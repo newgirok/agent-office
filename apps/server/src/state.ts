@@ -67,6 +67,16 @@ function workingOnTool(toolName: string, input: ToolInputDigest): NextView {
   };
 }
 
+/** 도구 이름을 못 찾으면 콜론 없이 "승인 기다림"만 보여준다. */
+function permissionBubbleText(toolName: string): string {
+  return toolName ? `승인 기다림: ${toolName}` : "승인 기다림";
+}
+
+interface FinishedTool {
+  sessionId: string;
+  expiresAt: number;
+}
+
 export function createOfficeState(deps: {
   branchOf(cwd: string): string | null;
 }): OfficeState {
@@ -74,8 +84,10 @@ export function createOfficeState(deps: {
   const sessionKeys = new Map<string, Set<string>>();
   const sessionLastEventAt = new Map<string, number>();
   const lastPreTool = new Map<string, string>();
-  // tool_use_id -> 이 시각까지는 "이미 끝남"으로 본다(순서 뒤바뀜 대비).
-  const finishedTools = new Map<string, number>();
+  // tool_use_id -> 이 시각까지는 "이미 끝남"으로 본다(순서 뒤바뀜 대비). 세션이 없어질 때
+  // (SessionEnd·30분 정리) 그 세션 몫을 바로 지우고, 그 밖에는 sweep에서 만료분을 지운다
+  // — 안 그러면 서버가 켜진 동안 도구 호출 수만큼 무한히 커진다.
+  const finishedTools = new Map<string, FinishedTool>();
 
   function trackSession(sessionId: string, key: string): void {
     let keys = sessionKeys.get(sessionId);
@@ -90,6 +102,14 @@ export function createOfficeState(deps: {
     rows.delete(key);
     lastPreTool.delete(key);
     sessionKeys.get(sessionId)?.delete(key);
+  }
+
+  function forgetFinishedToolsForSession(sessionId: string): void {
+    for (const [toolUseId, record] of finishedTools) {
+      if (record.sessionId === sessionId) {
+        finishedTools.delete(toolUseId);
+      }
+    }
   }
 
   function upsert(
@@ -151,9 +171,9 @@ export function createOfficeState(deps: {
           });
 
         case "PreToolUse": {
-          const finishedUntil = finishedTools.get(input.tool_use_id);
-          if (finishedUntil !== undefined) {
-            if (meta.receivedAt < finishedUntil) {
+          const finished = finishedTools.get(input.tool_use_id);
+          if (finished !== undefined) {
+            if (meta.receivedAt < finished.expiresAt) {
               return [];
             }
             finishedTools.delete(input.tool_use_id);
@@ -184,10 +204,10 @@ export function createOfficeState(deps: {
 
         case "PostToolUse":
         case "PostToolUseFailure":
-          finishedTools.set(
-            input.tool_use_id,
-            meta.receivedAt + FINISHED_TOOL_MEMORY_MS,
-          );
+          finishedTools.set(input.tool_use_id, {
+            sessionId,
+            expiresAt: meta.receivedAt + FINISHED_TOOL_MEMORY_MS,
+          });
           return upsert(key, sessionId, agentId, agentType, input.cwd, meta, {
             status: "working",
             waitingReason: null,
@@ -201,7 +221,7 @@ export function createOfficeState(deps: {
             status: "waiting",
             waitingReason: "permission",
             activity: null,
-            bubbleText: `승인 기다림: ${toolName}`,
+            bubbleText: permissionBubbleText(toolName),
           });
         }
 
@@ -220,7 +240,7 @@ export function createOfficeState(deps: {
                   status: "waiting",
                   waitingReason: "permission",
                   activity: null,
-                  bubbleText: `승인 기다림: ${toolName}`,
+                  bubbleText: permissionBubbleText(toolName),
                 },
               );
             }
@@ -300,6 +320,7 @@ export function createOfficeState(deps: {
           const keys = sessionKeys.get(sessionId);
           sessionKeys.delete(sessionId);
           sessionLastEventAt.delete(sessionId);
+          forgetFinishedToolsForSession(sessionId);
           if (!keys || keys.size === 0) {
             return [];
           }
@@ -319,6 +340,14 @@ export function createOfficeState(deps: {
     },
 
     sweep(now: number): ScreenMessage[] {
+      // 만료된(60초 지난) "끝난 도구" 기억은 세션이 조용한지와 상관없이 늘 지운다 —
+      // 안 그러면 서버가 켜진 동안 도구 호출 수만큼 무한히 쌓인다.
+      for (const [toolUseId, record] of finishedTools) {
+        if (now >= record.expiresAt) {
+          finishedTools.delete(toolUseId);
+        }
+      }
+
       const messages: ScreenMessage[] = [];
       for (const [sessionId, lastAt] of sessionLastEventAt) {
         if (now - lastAt <= QUIET_SESSION_MS) {
@@ -334,6 +363,7 @@ export function createOfficeState(deps: {
           sessionKeys.delete(sessionId);
         }
         sessionLastEventAt.delete(sessionId);
+        forgetFinishedToolsForSession(sessionId);
       }
       return messages;
     },

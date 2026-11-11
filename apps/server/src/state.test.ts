@@ -431,6 +431,106 @@ describe("createOfficeState — 순서 뒤바뀜·그 밖의 규칙", () => {
     expect(result[0]).toMatchObject({ type: "upsert" });
   });
 
+  it("sweep(now)은 만료된(60초 지난) 끝난 도구 기억을 지운다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "PostToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+      },
+      meta(100),
+    );
+
+    // sweep에서 만료분을 지우면, 60초가 아직 안 지난 receivedAt으로 와도(sweep이 없었다면
+    // 막혔을 시각) 더는 "끝남" 기억이 없어 상태가 바뀐다.
+    state.sweep(100 + FINISHED_TOOL_MEMORY_MS + 1);
+
+    const lateInput: HookInput = {
+      hook_event_name: "PreToolUse",
+      session_id: "s1",
+      cwd: "/w",
+      tool_name: "Bash",
+      tool_use_id: "t1",
+      tool_input: {},
+    };
+    const result = state.apply(lateInput, meta(200));
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ type: "upsert" });
+  });
+
+  it("SessionEnd는 그 세션의 끝난 도구 기억도 지운다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "PostToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+      },
+      meta(100),
+    );
+
+    state.apply(
+      {
+        hook_event_name: "SessionEnd",
+        session_id: "s1",
+        cwd: "/w",
+        reason: "clear",
+      },
+      meta(150),
+    );
+
+    // SessionEnd가 기억을 지우지 않았다면 60초가 안 지난 이 Pre는 계속 막혔을 것이다.
+    const lateInput: HookInput = {
+      hook_event_name: "PreToolUse",
+      session_id: "s1",
+      cwd: "/w",
+      tool_name: "Bash",
+      tool_use_id: "t1",
+      tool_input: {},
+    };
+    const result = state.apply(lateInput, meta(200));
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ type: "upsert" });
+  });
+
+  it("도구 이름을 전혀 못 찾으면 PermissionRequest 말풍선은 콜론 없이 승인 기다림", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    const input: HookInput = {
+      hook_event_name: "PermissionRequest",
+      session_id: "s1",
+      cwd: "/w",
+      tool_name: "",
+      tool_input: {},
+    };
+
+    const [message] = state.apply(input, meta(100));
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: { bubble: "승인 기다림" },
+    });
+  });
+
+  it("도구 이름을 전혀 못 찾으면 Notification(permission_prompt) 말풍선도 콜론 없이 승인 기다림", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    const input: HookInput = {
+      hook_event_name: "Notification",
+      session_id: "s1",
+      cwd: "/w",
+      notification_type: "permission_prompt",
+    };
+
+    const [message] = state.apply(input, meta(100));
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: { bubble: "승인 기다림" },
+    });
+  });
+
   it("sweep(now): 마지막 이벤트로부터 30분이 지난 세션만 remove", () => {
     const state = createOfficeState({ branchOf: noBranch });
     state.apply(
