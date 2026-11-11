@@ -78,8 +78,10 @@ export function createHub(opts?: {
 
     closeAll(): void {
       clearInterval(heartbeat);
+      // `close()`는 상대가 close 핸드셰이크에 응답할 때까지(응답 안 하면 기본 30초)
+      // 기다린다 — 서버를 끄는 자리이므로 기다리지 않고 바로 소켓을 끊는다.
       for (const ws of clients) {
-        ws.close();
+        ws.terminate();
       }
       clients.clear();
       alive.clear();

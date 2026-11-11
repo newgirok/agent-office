@@ -100,3 +100,32 @@ describe("GET /ws", () => {
     ws.close();
   });
 });
+
+describe("startServer — 빈 토큰", () => {
+  it('startServer(0, { token: "" })는 토큰 없음처럼 모든 이벤트를 버린다(상태도 안 바뀜)', async () => {
+    const s = await startServer(0, { token: "", webPort: WEB_PORT });
+    running.push(s);
+
+    const res = await fetch(`http://127.0.0.1:${s.port}/events`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: "Bearer ",
+      },
+      body: JSON.stringify({
+        hook_event_name: "SessionStart",
+        session_id: "empty-token-s1",
+        cwd: "/tmp",
+        source: "startup",
+      }),
+    });
+    expect(res.status).toBe(204);
+
+    const ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws`, {
+      origin: `http://127.0.0.1:${WEB_PORT}`,
+    });
+    const snapshot = await waitForMessage(ws);
+    expect(snapshot).toEqual({ type: "snapshot", agents: [] });
+    ws.close();
+  });
+});

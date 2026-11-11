@@ -80,4 +80,10 @@ describe("tokenMatches", () => {
   it("authorization이 undefined면 false", () => {
     expect(tokenMatches("secret-token", undefined)).toBe(false);
   });
+
+  it("expected가 빈 문자열이면 무엇과도 안 맞는다(빈 값끼리도 false)", () => {
+    expect(tokenMatches("", "Bearer ")).toBe(false);
+    expect(tokenMatches("", "Bearer anything")).toBe(false);
+    expect(tokenMatches("", undefined)).toBe(false);
+  });
 });

@@ -41,7 +41,8 @@ export function tokenMatches(
   expected: string,
   authorization: string | undefined,
 ): boolean {
-  if (authorization === undefined) {
+  // 빈 토큰은 무엇과도 맞지 않는다 — 빈 값끼리 우연히 같아져 통과하면 안 된다.
+  if (expected === "" || authorization === undefined) {
     return false;
   }
   const prefix = "Bearer ";

@@ -23,7 +23,10 @@ const fakeAgent: AgentView = {
   latencyMs: null,
 };
 
-function makeApp(): {
+// 기본 매개변수는 인자를 "안 줬을" 때만 적용되고(`undefined`), `null`을 그대로
+// 넘기면(token: null 케이스) 적용되지 않는다 — `token?: ... = TOKEN` 식으로 옵션
+// 객체의 `??` 기본값을 쓰면 `null`도 "없음"으로 오인된다(nullish).
+function makeApp(token: string | null = TOKEN): {
   app: ReturnType<typeof createApp>;
   broadcastCalls: ScreenMessage[][];
 } {
@@ -40,7 +43,7 @@ function makeApp(): {
   };
   const app = createApp({
     state,
-    token: TOKEN,
+    token,
     serverPort: SERVER_PORT,
     webPort: WEB_PORT,
     hub,
@@ -120,6 +123,40 @@ describe("POST /events", () => {
     expect(broadcastCalls).toHaveLength(0);
   });
 
+  it("content-type 헤더가 전혀 없으면 204, broadcast 없음", async () => {
+    const { app, broadcastCalls } = makeApp();
+    const headers = baseHeaders();
+    delete headers["content-type"];
+    const res = await postEvents(app, headers, JSON.stringify(validEvent));
+    expect(res.status).toBe(204);
+    expect(broadcastCalls).toHaveLength(0);
+  });
+
+  it.each(["application/jsonx", "application/json-patch+json"])(
+    "content-type이 %s처럼 접두사만 같으면 204, broadcast 없음",
+    async (contentType) => {
+      const { app, broadcastCalls } = makeApp();
+      const res = await postEvents(
+        app,
+        { ...baseHeaders(), "content-type": contentType },
+        JSON.stringify(validEvent),
+      );
+      expect(res.status).toBe(204);
+      expect(broadcastCalls).toHaveLength(0);
+    },
+  );
+
+  it("content-type이 대소문자·매개변수가 달라도(Application/JSON; charset=utf-8) 받는다", async () => {
+    const { app, broadcastCalls } = makeApp();
+    const res = await postEvents(
+      app,
+      { ...baseHeaders(), "content-type": "Application/JSON; charset=utf-8" },
+      JSON.stringify(validEvent),
+    );
+    expect(res.status).toBe(204);
+    expect(broadcastCalls).toHaveLength(1);
+  });
+
   it("authorization 헤더가 없으면 204, broadcast 없음", async () => {
     const { app, broadcastCalls } = makeApp();
     const headers = baseHeaders();
@@ -165,6 +202,17 @@ describe("POST /events", () => {
     expect(res.status).toBe(204);
     expect(broadcastCalls).toHaveLength(0);
   });
+
+  it("token이 null이면(설치 전) 정상 요청도 204, broadcast 없음", async () => {
+    const { app, broadcastCalls } = makeApp(null);
+    const res = await postEvents(
+      app,
+      baseHeaders(),
+      JSON.stringify(validEvent),
+    );
+    expect(res.status).toBe(204);
+    expect(broadcastCalls).toHaveLength(0);
+  });
 });
 
 describe("GET /ws", () => {
@@ -174,6 +222,27 @@ describe("GET /ws", () => {
       headers: {
         host: `127.0.0.1:${SERVER_PORT}`,
         origin: "http://evil.com",
+      },
+    });
+    expect(res.status).toBe(403);
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
+  });
+
+  it("Origin 헤더가 없으면 403", async () => {
+    const { app } = makeApp();
+    const res = await app.request("/ws", {
+      headers: { host: `127.0.0.1:${SERVER_PORT}` },
+    });
+    expect(res.status).toBe(403);
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
+  });
+
+  it("Host가 틀리면(Origin은 맞아도) 403", async () => {
+    const { app } = makeApp();
+    const res = await app.request("/ws", {
+      headers: {
+        host: "evil.com:4280",
+        origin: `http://127.0.0.1:${WEB_PORT}`,
       },
     });
     expect(res.status).toBe(403);

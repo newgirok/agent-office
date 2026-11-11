@@ -46,6 +46,17 @@ export function createApp(deps: {
       : null;
   }
 
+  // `;charset=...` 같은 매개변수는 떼고, 대소문자 없이 정확히 "application/json"만
+  // 받는다 — `application/jsonx`·`application/json-patch+json`처럼 접두사만 같은
+  // 값은 걸러낸다.
+  function isJsonContentType(contentType: string | undefined): boolean {
+    if (contentType === undefined) {
+      return false;
+    }
+    const mediaType = (contentType.split(";")[0] ?? "").trim().toLowerCase();
+    return mediaType === "application/json";
+  }
+
   const app = new Hono();
 
   app.onError((err, c) => {
@@ -70,11 +81,7 @@ export function createApp(deps: {
       return next();
     },
     async (c, next) => {
-      const contentType = c.req.header("content-type");
-      if (
-        contentType === undefined ||
-        !contentType.startsWith("application/json")
-      ) {
+      if (!isJsonContentType(c.req.header("content-type"))) {
         return countDrop("content-type");
       }
       return next();
