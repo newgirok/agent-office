@@ -62,6 +62,177 @@ describe("redact", () => {
     expect(redact(input)).toContain(mustContain);
   });
 
+  // I-1: 환경 변수 꼴 이름(핵심어 앞뒤에 영숫자·_가 붙음)의 값도 가려야 한다.
+  it.each([
+    ["DB_PASSWORD=hunter2", "hunter2"],
+    ["export MYSQL_PWD=hunter2", "hunter2"],
+    ["PGPASSWORD=hunter2 psql", "hunter2"],
+    ["GITHUB_TOKEN=plainvalue123", "plainvalue123"],
+    ["OPENAI_API_KEY=plainvalue123", "plainvalue123"],
+    [
+      "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+      "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+    ],
+    ["SECRET_KEY=abc", "=abc"],
+    ["access_token=abc123", "abc123"],
+    ["auth_token=x", "=x"],
+    ["refresh_token=y", "=y"],
+  ] as const)("I-1 환경 변수 꼴 이름: %s", (input, forbidden) => {
+    const result = redact(input);
+    expect(result).not.toContain(forbidden);
+    expect(result).toContain("[가림:secret-assignment]");
+  });
+
+  // I-1 확인: 이름(핵심어가 들어간 전체 식별자)은 그대로 남아야 한다.
+  it.each([
+    ["DB_PASSWORD=hunter2", "DB_PASSWORD"],
+    [
+      "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+      "AWS_SECRET_ACCESS_KEY",
+    ],
+  ] as const)("I-1 이름은 남는다: %s", (input, name) => {
+    expect(redact(input)).toContain(name);
+  });
+
+  // I-2: JSON 꼴("password":"x")도 값만 가려야 한다.
+  it.each([
+    [`{"password":"x"}`, "x"],
+    [`{"password": "hunter 2"}`, "hunter 2"],
+  ] as const)("I-2 JSON 꼴: %s", (input, forbidden) => {
+    const result = redact(input);
+    expect(result).not.toContain(forbidden);
+    expect(result).toContain('"password":');
+    expect(result).toContain("[가림:secret-assignment]");
+  });
+
+  // I-3: 길이 상한 때문에 긴 토큰이 통째로 남거나 꼬리가 새면 안 된다.
+  it("I-3 긴 github-token이 꼬리까지 가려진다", () => {
+    const token = "ghp_" + "a".repeat(256);
+    const result = redact(`cmd ${token} end`);
+    expect(result).not.toContain("a".repeat(10));
+    expect(result).toContain("[가림:github-token]");
+  });
+
+  it("I-3 긴 github_pat_가 꼬리까지 가려진다", () => {
+    const token = "github_pat_" + "b".repeat(300);
+    const result = redact(`cmd ${token} end`);
+    expect(result).not.toContain("b".repeat(10));
+  });
+
+  it("I-3 긴 sk-ant-가 꼬리까지 가려진다", () => {
+    const token = "sk-ant-" + "c".repeat(250);
+    const result = redact(`cmd ${token} end`);
+    expect(result).not.toContain("c".repeat(10));
+  });
+
+  it("I-3 긴 sk_live_가 통째로 가려진다", () => {
+    const token = "sk_live_" + "d1".repeat(60); // 120자
+    const result = redact(`cmd ${token} end`);
+    expect(result).not.toContain("d1".repeat(5));
+  });
+
+  it("I-3 1200자 payload의 JWT가 Bearer 뒤에서 꼬리까지 가려진다", () => {
+    const jwt =
+      "eyJhbGciOiJIUzI1NiJ9.ey" + "A".repeat(1200) + "." + "B".repeat(50);
+    const result = redact(`curl -H 'Authorization: Bearer ${jwt}'`);
+    expect(result).not.toContain("A".repeat(50));
+    expect(result).not.toContain("B".repeat(10));
+  });
+
+  it("I-3 1200자 payload의 JWT가 export TOKEN= 뒤에서 꼬리까지 가려진다", () => {
+    const jwt =
+      "eyJhbGciOiJIUzI1NiJ9.ey" + "A".repeat(1200) + "." + "B".repeat(50);
+    const result = redact(`export TOKEN=${jwt}`);
+    expect(result).not.toContain("A".repeat(50));
+    expect(result).not.toContain("B".repeat(10));
+  });
+
+  it("I-3 password= 뒤 500자+꼬리 비밀이 가려진다", () => {
+    const input = "password=" + "a".repeat(500) + "SECRETTAIL ./run";
+    const result = redact(input);
+    expect(result).not.toContain("SECRETTAIL");
+  });
+
+  it("I-3 Bearer 뒤 500자+꼬리 비밀이 가려진다", () => {
+    const input = "Authorization: Bearer " + "a".repeat(500) + "TAILSECRET";
+    const result = redact(input);
+    expect(result).not.toContain("TAILSECRET");
+  });
+
+  it("I-3 2만자 넘는 개인 키 본문이 끝까지 가려진다", () => {
+    const input = "-----BEGIN PRIVATE KEY-----\n" + "A".repeat(21000);
+    const result = redact(input);
+    expect(result).not.toContain("A".repeat(50));
+  });
+
+  // I-4: 앞뒤 \b 때문에 붙은 토큰이 새면 안 된다.
+  it.each([
+    ["printf 느낌(글자 그대로 \\n)", "x\\nghp_" + "a".repeat(36), "ghp_"],
+    [
+      "echo 느낌(글자 그대로 \\n)",
+      "a\\nsk-ant-api03-" + "A".repeat(93) + "AA",
+      "sk-ant-",
+    ],
+    [
+      "tab 느낌(글자 그대로 \\t)",
+      "\\tAKIAIOSFODNN7EXAMPLE",
+      "AKIAIOSFODNN7EXAMPLE",
+    ],
+    ["foo_ 접두", "foo_ghp_" + "a".repeat(36), "ghp_"],
+    ["_ 접두", "_ghp_" + "a".repeat(36), "ghp_"],
+    ["숫자 접두", "1ghp_" + "a".repeat(36), "ghp_"],
+    ["id_ 접두 AKIA", "id_AKIAIOSFODNN7EXAMPLE", "AKIAIOSFODNN7EXAMPLE"],
+  ] as const)("I-4 붙은 토큰: %s", (_label, input, forbidden) => {
+    expect(redact(input)).not.toContain(forbidden);
+  });
+
+  it("I-4 x_ 접두 JWT가 가려진다", () => {
+    const jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.c2lnbmF0dXJl";
+    const result = redact(`x_${jwt}`);
+    expect(result).not.toContain("eyJzdWIiOiIxMjM0NTY3ODkwIn0");
+  });
+
+  it("I-4 ghp_<36>_suffix에서 토큰 자체는 가려진다", () => {
+    const token = "ghp_" + "a".repeat(36);
+    const result = redact(`${token}_suffix`);
+    expect(result).not.toContain(token);
+  });
+
+  it("I-4 key=AIzaSy<35>_more에서 토큰 자체는 가려진다", () => {
+    const value = "A".repeat(35);
+    const result = redact(`key=AIza${value}_more`);
+    expect(result).not.toContain(value);
+  });
+
+  // I-5: 사용자 이름 없는 URL 자격 증명도 가려야 한다.
+  it.each([
+    ["redis://:hunter2@localhost", "hunter2"],
+    ["https://:token123@host", "token123"],
+  ] as const)("I-5 사용자 이름 없는 URL: %s", (input, forbidden) => {
+    const result = redact(input);
+    expect(result).not.toContain(forbidden);
+    expect(result).toContain("[가림:url-credentials]");
+  });
+
+  // M-1: URL 비밀번호 속 날것 @·/·#는 마지막 @까지 먹어야 한다.
+  it.each([
+    ["https://user:p@ss@example.com", "p@ss", "example.com"],
+    ["postgres://user:pa/ss@db", "pa/ss", "db"],
+    ["https://user:pass#word@host", "pass#word", "host"],
+  ] as const)("M-1 날것 문자 섞인 비밀번호: %s", (input, forbidden, kept) => {
+    const result = redact(input);
+    expect(result).not.toContain(forbidden);
+    expect(result).toContain(kept);
+  });
+
+  // M-4: 이미 가린 값은 전체가 [가림:...] 꼴일 때만 건너뛴다.
+  it("M-4 이미 가려진 값에 조각이 덧붙으면 통째로 다시 가린다", () => {
+    const token = "ghp_" + "a".repeat(36);
+    const result = redact(`token=${token}-moresecret`);
+    expect(result).not.toContain("moresecret");
+    expect(result).not.toContain(token);
+  });
+
   it.each([
     ["일반 명령은 그대로", "git push origin main"],
     ["sk-learn 설치 안내는 그대로", "sk-learn 설치"],
@@ -77,6 +248,7 @@ describe("redact", () => {
     ["eyJ로 시작하지 않으면 그대로", "eyes 감았다"],
     ["bear는 bearer가 아니므로 그대로", "bear in mind"],
     ["= 나 : 없는 password는 그대로", "my password is strong"],
+    ["password 바꾸는 법도 그대로", "password 바꾸는 법"],
   ] as const)("%s", (_label, input) => {
     expect(redact(input)).toBe(input);
   });
@@ -109,8 +281,15 @@ describe("redactAndTruncate", () => {
     expect(result.endsWith("…")).toBe(true);
   });
 
-  it("stays well under 100ms for 200,000-char inputs", () => {
-    const inputs = ["a".repeat(200000), "=".repeat(200000)];
+  it("stays well under 100ms for adversarial 200,000-char-ish inputs", () => {
+    const inputs = [
+      "a".repeat(200000),
+      "=".repeat(200000),
+      "a=".repeat(50000),
+      "-----BEGIN PRIVATE KEY-----" + "A".repeat(100000),
+      ("a://" + ":".repeat(396)).repeat(500),
+      "DB_PASSWORD".repeat(20000),
+    ];
     for (const input of inputs) {
       const start = performance.now();
       redactAndTruncate(input);
@@ -123,5 +302,13 @@ describe("redactAndTruncate", () => {
     for (const input of inputs) {
       expect(() => redactAndTruncate(input)).not.toThrow();
     }
+  });
+
+  // M-5: 자르기가 서로게이트 쌍(이모지)을 반으로 자르지 않는다.
+  it("does not split a surrogate pair when truncating", () => {
+    const s = "x".repeat(78) + "🙂🙂";
+    const result = redactAndTruncate(s);
+    expect(result).not.toMatch(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+    expect(result).not.toMatch(/(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
   });
 });

@@ -2,105 +2,261 @@
  * 비밀값 가리기 — 설계 §4.5.
  *
  * 정규식은 gitleaks(MIT, v8.30.1) 규칙(config/gitleaks.toml,
- * https://raw.githubusercontent.com/gitleaks/gitleaks/master/config/gitleaks.toml)에서
+ * https://raw.githubusercontent.com/gitleaks/gitleaks/v8.30.1/config/gitleaks.toml)에서
  * 옮겼다. Go RE2 문법(`(?-i:…)`·`(?i)`)은 JS로 풀어 쓰고, 길이는 설계 문서·작업 지시에 따라
  * 느슨하게(최소 길이만 확인) 두어 실제 토큰 형식이 조금 달라도 가려지게 했다.
- * 모든 정규식은 `g` 플래그를 쓰고, 중첩 수량자 없이 길이 상한(`{n,m}`)을 둬 재앙적
- * 백트래킹을 피한다.
+ * 모든 정규식은 `g` 플래그를 쓰고, 중첩 수량자 없이 쓴다. 값 부분은 단일 문자 클래스
+ * 수량자(상한 없는 `+`·`*`도 포함)만 써서 선형으로 끝나게 하고, 접두사가 흔한 단어와
+ * 겹치지 않는 규칙(GitHub·Slack·AWS·Google·JWT)은 앞뒤 `\b`를 모두 없앤다 — `\b`는 "단어
+ * 문자 ↔ 비단어 문자" 전환만 보므로 `_`·숫자에 바로 붙은 토큰은 원래 못 잡았다.
+ * `sk-`·`sk_`·`rk_`처럼 흔한 단어 일부와 겹치는 접두사만 `(?<![A-Za-z0-9])`로 좁혀서 쓴다.
+ * `secret-assignment`는 핵심어 앞뒤에 다른 글자가 붙는 이름(`DB_PASSWORD` 등)까지 잡아야 해서
+ * 정규식 대신 `redactSecretAssignment`로 직접 문자열을 훑는다 — 핵심어를 먼저 찾고(리터럴
+ * 교대라 선형) 찾은 자리에서만 앞뒤로 상한 있게 수동으로 살펴 재앙적 백트래킹을 원천적으로 없앤다.
  */
 
 export const BUBBLE_MAX = 80;
 
 type Rule = {
   readonly name: string;
-  readonly regex: RegExp;
+  readonly regex?: RegExp;
   /** 기본은 일치한 전체를 `[가림:<name>]`로 바꾼다. 일부 규칙만 앞부분(스킴·이름)을 남긴다. */
   readonly replace?: (...match: string[]) => string;
+  /** `regex`로는 선형 성능을 보장하기 어려운 규칙(secret-assignment)만 직접 문자열을 훑는다. */
+  readonly apply?: (text: string) => string;
 };
 
 const tag = (name: string): string => `[가림:${name}]`;
 
+const REDACTED_TAG_RE = /^\[가림:[a-z-]+\]$/;
+
+/** 값 전체가 이미 다른 규칙이 남긴 `[가림:...]` 꼴이면(따옴표로 감쌌어도) 다시 안 가린다. */
+function isAlreadyRedacted(value: string): boolean {
+  const inner =
+    (value.startsWith('"') && value.endsWith('"') && value.length >= 2) ||
+    (value.startsWith("'") && value.endsWith("'") && value.length >= 2)
+      ? value.slice(1, -1)
+      : value;
+  return REDACTED_TAG_RE.test(inner);
+}
+
+// secret-assignment 전용: 핵심어 앞뒤에 영숫자·`_`·`-`가 붙은 이름(`DB_PASSWORD` 등)까지 허용해야
+// 하는데, `접두사{0,24}핵심어` 꼴 정규식은 구분자가 하나도 없는 긴 문자열(`"DB_PASSWORD".repeat(2만)`)
+// 에서 매 위치마다 접두사 길이 25가지 × 핵심어 8개를 되짚어 재앙적으로 느려진다(측정상 수십ms).
+// 그래서 핵심어만 먼저 접두사 없이 찾고(리터럴 교대라 선형), 찾은 자리에서만 앞뒤로 최대 24자
+// 수동으로 훑는다 — 정규식 백트래킹을 전혀 쓰지 않아 입력 길이에 선형이다.
+const SECRET_KEYWORD_RE =
+  /password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|client[_-]?secret/gi;
+const AFFIX_MAX = 24;
+
+// 문자 코드로 직접 비교한다 — 한 글자씩 정규식 `.test()`를 부르면(수만 번 반복될 수 있어) 호출
+// 오버헤드가 쌓여 느려진다(측정상 20만 글자에서 수십ms 차이).
+// `charCodeAt`은 범위 밖 인덱스에서 `NaN`을 주는데, 아래 비교는 전부 `NaN`에서 자연히
+// `false`가 되므로 따로 범위를 검사하지 않는다.
+function isAffixCode(code: number): boolean {
+  return (
+    (code >= 48 && code <= 57) || // 0-9
+    (code >= 65 && code <= 90) || // A-Z
+    (code >= 97 && code <= 122) || // a-z
+    code === 95 || // _
+    code === 45 // -
+  );
+}
+
+const CODE_SPACE = 0x20,
+  CODE_TAB = 0x09,
+  CODE_LF = 0x0a,
+  CODE_CR = 0x0d,
+  CODE_AMP = 0x26,
+  CODE_SEMI = 0x3b,
+  CODE_DQUOTE = 0x22,
+  CODE_SQUOTE = 0x27,
+  CODE_EQ = 0x3d,
+  CODE_COLON = 0x3a;
+
+function isBlankCode(code: number): boolean {
+  return code === CODE_SPACE || code === CODE_TAB;
+}
+
+function redactSecretAssignment(text: string): string {
+  let result = "";
+  let cursor = 0;
+  for (const m of text.matchAll(SECRET_KEYWORD_RE)) {
+    const kwStart = m.index;
+    const kwEnd = kwStart + m[0].length;
+    if (kwStart < cursor) {
+      continue; // 이미 처리한 구간과 겹치면 건너뛴다.
+    }
+
+    let nameStart = kwStart;
+    while (
+      nameStart > cursor &&
+      kwStart - nameStart < AFFIX_MAX &&
+      isAffixCode(text.charCodeAt(nameStart - 1))
+    ) {
+      nameStart--;
+    }
+    let nameEnd = kwEnd;
+    while (
+      nameEnd - kwEnd < AFFIX_MAX &&
+      isAffixCode(text.charCodeAt(nameEnd))
+    ) {
+      nameEnd++;
+    }
+
+    // 구분자: ["']? \s* [=:] \s*  ({"password":"x"} 같은 JSON도 잡는다)
+    let i = nameEnd;
+    let code = text.charCodeAt(i);
+    if (code === CODE_DQUOTE || code === CODE_SQUOTE) {
+      i++;
+    }
+    while (isBlankCode(text.charCodeAt(i))) {
+      i++;
+    }
+    code = text.charCodeAt(i);
+    if (code !== CODE_EQ && code !== CODE_COLON) {
+      continue;
+    }
+    i++;
+    while (isBlankCode(text.charCodeAt(i))) {
+      i++;
+    }
+    const sepEnd = i;
+
+    // 값: 따옴표로 감쌌으면 따옴표 안 전체, 아니면 공백·&·; 전까지(상한 없음).
+    let valueEnd: number;
+    code = text.charCodeAt(i);
+    if (code === CODE_DQUOTE || code === CODE_SQUOTE) {
+      const close = text.indexOf(String.fromCharCode(code), i + 1);
+      if (close === -1) {
+        continue;
+      }
+      valueEnd = close + 1;
+    } else {
+      let j = i;
+      while (j < text.length) {
+        const c = text.charCodeAt(j);
+        if (
+          c === CODE_SPACE ||
+          c === CODE_TAB ||
+          c === CODE_LF ||
+          c === CODE_CR ||
+          c === CODE_AMP ||
+          c === CODE_SEMI
+        ) {
+          break;
+        }
+        j++;
+      }
+      if (j === i) {
+        continue; // 값이 없다.
+      }
+      valueEnd = j;
+    }
+
+    const name = text.slice(nameStart, nameEnd);
+    const sep = text.slice(nameEnd, sepEnd);
+    const value = text.slice(sepEnd, valueEnd);
+    result += text.slice(cursor, nameStart);
+    result += isAlreadyRedacted(value)
+      ? `${name}${sep}${value}`
+      : `${name}${sep}${tag("secret-assignment")}`;
+    cursor = valueEnd;
+  }
+  result += text.slice(cursor);
+  return result;
+}
+
 const rules: readonly Rule[] = [
   {
     // gitleaks "private-key": (?i)-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----[\s\S-]{64,}?KEY(?: BLOCK)?-----
-    // 끝이 잘려도(닫는 줄 없이 로그가 끊겨도) 끝까지 가리도록, 닫는 줄이 없으면 문자열 끝까지 본다.
+    // 끝이 잘려도(닫는 줄 없이 로그가 끊겨도) 끝까지 가리도록, 닫는 줄을 못 찾으면 문자열 끝까지
+    // 가져간다. 둘 다 단일 `[\s\S]` 수량자 하나뿐이라(중첩 없음) 길이와 무관하게 선형이다.
     name: "private-key",
     regex:
-      /-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----(?:[\s\S]{0,20000}?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----|[\s\S]{0,20000})/gi,
+      /-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----(?:[\s\S]*?-----END[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----|[\s\S]*)/gi,
   },
   {
-    // gitleaks에 해당 이름의 규칙 없음(자체 규칙, 설계 §4.5 표 2행): scheme://user:pass@ → 스킴은 남기고 자격 증명만 가린다.
+    // gitleaks에 해당 이름의 규칙 없음(자체 규칙, 설계 §4.5 표 2행): scheme://user:pass@ → 스킴은 남기고
+    // 자격 증명만 가린다. 사용자 이름은 없을 수 있고(`scheme://:pass@host`), 비밀번호 안에
+    // `@`·`/`·`#`가 날것으로 섞여도 **마지막** `@` 앞까지를 비밀번호로 본다(탐욕적 매칭이 자동으로
+    // 가장 긴 후보에서 뒤로 물러나며 찾아 준다). 재앙적 백트래킹을 피하려고 사용자·비밀번호 모두
+    // 길이 상한을 둔다(실제 URL 자격 증명이 이보다 길 일은 거의 없다). 스킴 이름도 15자로 넉넉히
+    // 좁혀 둔다(가장 긴 흔한 스킴 `postgresql`도 10자) — 넓게 두면 스킴이 전혀 없는 긴 글에서
+    // 글자마다 "://"를 못 찾고 되짚는 비용이 쌓인다.
     name: "url-credentials",
     regex:
-      /([a-zA-Z][a-zA-Z0-9+.-]{0,30}:\/\/)[^\s/?#@'"`]{1,100}:[^\s/?#@'"`]{1,300}@/g,
+      /([a-zA-Z][a-zA-Z0-9+.-]{0,15}:\/\/)[^\s'"`:]{0,200}:[^\s'"`]{0,2000}@/g,
     replace: (_m, scheme) => `${scheme}${tag("url-credentials")}`,
   },
   {
     // gitleaks "github-pat": ghp_[0-9a-zA-Z]{36} · "github-fine-grained-pat": github_pat_\w{82}
-    // 작업 지시대로 길이를 느슨하게: 접두사 뒤 [0-9a-zA-Z]{36,}.
+    // 작업 지시대로 길이를 느슨하게: 접두사 뒤 [0-9a-zA-Z]{36,}(상한 없음 — 단일 클래스라 선형).
+    // `gh[pousr]_`·`github_pat_`는 일반 단어와 안 겹치는 접두사라 앞뒤 `\b`를 없앤다 — `_`·숫자에
+    // 바로 붙은 토큰(`foo_ghp_…`·`ghp_…_suffix`)도 잡는다.
     name: "github-token",
-    regex:
-      /\bgh[pousr]_[0-9a-zA-Z]{36,255}\b|\bgithub_pat_[0-9a-zA-Z_]{36,255}\b/g,
+    regex: /gh[pousr]_[0-9a-zA-Z]{36,}|github_pat_[0-9a-zA-Z_]{36,}/g,
   },
   {
     // gitleaks "anthropic-api-key": \b(sk-ant-api03-[a-zA-Z0-9_-]{93}AA)…
-    // 작업 지시대로 느슨하게: sk-ant- 뒤 영숫자·-·_ 20자 이상(OAuth sk-ant-oat01-… 포함).
+    // 작업 지시대로 느슨하게: sk-ant- 뒤 영숫자·-·_ 20자 이상(OAuth sk-ant-oat01-… 포함, 상한 없음).
+    // `sk-ant-`는 `sk-`만 있는 것보다 특이해서(일반 단어와 안 겹침) 앞뒤 `\b` 없이 그냥 찾는다.
     name: "anthropic-key",
-    regex: /\bsk-ant-[A-Za-z0-9_-]{20,200}\b/g,
+    regex: /sk-ant-[A-Za-z0-9_-]{20,}/g,
   },
   {
     // gitleaks "openai-api-key": \b(sk-(?:proj|svcacct|admin)-…T3BlbkFJ…|sk-[a-zA-Z0-9]{20}T3BlbkFJ…)…
-    // 느슨하게: sk-(proj-|svcacct-|admin-)? 뒤 영숫자·-·_ 20자 이상.
+    // 느슨하게: sk-(proj-|svcacct-|admin-)? 뒤 영숫자·-·_ 20자 이상(상한 없음). `sk-`는 `ask-`·`desk-`
+    // 같은 일반 단어 조각과 겹치므로 `(?<![A-Za-z0-9])`로 앞에 영숫자가 없을 때만 찾는다.
     name: "openai-key",
-    regex: /\bsk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,200}\b/g,
+    regex: /(?<![A-Za-z0-9])sk-(?:proj-|svcacct-|admin-)?[A-Za-z0-9_-]{20,}/g,
   },
   {
     // gitleaks "aws-access-token": \b((?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16})\b
+    // 접두사가 특이해 앞뒤 `\b`를 없앤다(`id_AKIA…`처럼 붙어도 잡는다). 값은 고정 16자라 상한 문제 없음.
     name: "aws-access-key",
-    regex: /\b(?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16}\b/g,
+    regex: /(?:A3T[A-Z0-9]|AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16}/g,
   },
   {
-    // gitleaks "slack-bot-token": xoxb-[0-9]{10,13}-[0-9]{10,13}[a-zA-Z0-9-]* · "slack-app-token": (?i)xapp-\d-[A-Z0-9]+-\d-[a-z0-9]+
-    // 설계 §4.5 표 3행대로 xox[baprs]- 전체로 느슨하게 넓히고 길이 상한을 둔다.
+    // gitleaks "slack-bot-token": xoxb-[0-9]{10,13}-[0-9]{10,13}[a-zA-Z0-9-]* · "slack-app-token":
+    // (?i)xapp-\d-[A-Z0-9]+-\d-[a-z0-9]+ — 설계 §4.5 표 3행대로 xox[baprs]- 전체로 느슨화. 접두사가
+    // 특이해 앞뒤 `\b`를 없애고, 값은 단일 클래스 상한 없음으로 긴 토큰이 안 잘리게 한다.
     name: "slack-token",
-    regex:
-      /\bxox[baprs]-[A-Za-z0-9-]{10,200}\b|\bxapp-[A-Za-z0-9-]{10,200}\b/gi,
+    regex: /xox[baprs]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,}/gi,
   },
   {
     // gitleaks "gcp-api-key": \b(AIza[\w-]{35})(?:[\x60'"\s;]|\\[nr]|$)
+    // 접두사가 특이해 앞뒤 `\b`를 없앤다 — 뒤에 `_more`처럼 단어 문자가 바로 붙어도(`\b`라면 못
+    // 잡는다) 35자 고정 길이라 상한 문제 없이 그대로 잡는다.
     name: "google-api-key",
-    regex: /\bAIza[\w-]{35}\b/g,
+    regex: /AIza[\w-]{35}/g,
   },
   {
     // gitleaks "stripe-access-token": \b((?:sk|rk)_(?:test|live|prod)_[a-zA-Z0-9]{10,99})…
+    // `sk_`·`rk_`는 일반 단어와 겹칠 수 있어 `(?<![A-Za-z0-9])`만 쓰고, 값은 상한 없음(단일 클래스).
     name: "stripe-key",
-    regex: /\b(?:sk|rk)_(?:test|live|prod)_[a-zA-Z0-9]{10,99}\b/g,
+    regex: /(?<![A-Za-z0-9])(?:sk|rk)_(?:test|live|prod)_[a-zA-Z0-9]{10,}/g,
   },
   {
     // gitleaks "jwt": \b(ey[a-zA-Z0-9]{17,}\.ey[a-zA-Z0-9/\\_-]{17,}\.(?:[a-zA-Z0-9/\\_-]{10,}={0,2})?)…
-    // 길이 상한을 둬 재앙적 백트래킹을 피한다.
+    // 접두사가 특이해 앞 `\b`를 없앤다(`x_eyJ….eyJ….sig`처럼 붙어도 잡는다). 각 구간은 단일 클래스
+    // 상한 없음이라 긴 payload도 꼬리까지 가린다.
     name: "jwt",
     regex:
-      /\bey[a-zA-Z0-9]{17,1000}\.ey[a-zA-Z0-9/\\_-]{17,1000}\.(?:[a-zA-Z0-9/\\_-]{10,1000}={0,2})?/g,
+      /ey[a-zA-Z0-9]{17,}\.ey[a-zA-Z0-9/\\_-]{17,}\.(?:[a-zA-Z0-9/\\_-]{10,}={0,2})?/g,
   },
   {
-    // gitleaks에 별도 규칙 없음(Authorization 헤더 값, 설계 §4.5 표 5행).
+    // gitleaks에 별도 규칙 없음(Authorization 헤더 값, 설계 §4.5 표 5행). 값은 상한 없음(단일 클래스)
+    // 이라 500자가 넘는 토큰도 꼬리까지 가린다.
     name: "bearer",
-    regex: /\bBearer\s+[^\s'"`;]{1,500}/gi,
+    regex: /\bBearer\s+[^\s'"`;]+/gi,
   },
   {
     // gitleaks "generic-api-key"를 작업 지시의 고정 이름 목록으로 좁힌 버전(설계 §4.5 표 6행).
-    // 이름은 남기고 값만 가린다: 따옴표로 감쌌으면 따옴표 안 전체, 아니면 공백·&·; 전까지.
+    // 핵심어 앞뒤에 영숫자·`_`·`-`가 붙은 환경 변수 꼴(`DB_PASSWORD`·`AWS_SECRET_ACCESS_KEY` 등)까지
+    // 이름으로 잡는다. 정규식이 아니라 `redactSecretAssignment`로 직접 훑는다(위 설명 참고).
     name: "secret-assignment",
-    regex:
-      /\b(password|passwd|pwd|token|secret|api_key|apikey|api-key|access_key|access-key|client_secret)(\s*[=:]\s*)("[^"]{0,500}"|'[^']{0,500}'|[^\s&;]{1,500})/gi,
-    replace: (_m, name: string, sep: string, value: string) => {
-      // 이미 다른 규칙이 가린 값은 다시 가리지 않는다(더 구체적인 규칙 이름을 남겨 둔다).
-      if (value.startsWith("[가림:")) {
-        return `${name}${sep}${value}`;
-      }
-      return `${name}${sep}${tag("secret-assignment")}`;
-    },
+    apply: redactSecretAssignment,
   },
 ];
 
@@ -108,9 +264,27 @@ const rules: readonly Rule[] = [
 export function redact(text: string): string {
   let result = text;
   for (const rule of rules) {
-    result = result.replace(rule.regex, rule.replace ?? (() => tag(rule.name)));
+    if (rule.apply) {
+      result = rule.apply(result);
+    } else if (rule.regex) {
+      result = result.replace(
+        rule.regex,
+        rule.replace ?? (() => tag(rule.name)),
+      );
+    }
   }
   return result;
+}
+
+/** 자르는 자리가 서로게이트 쌍(이모지 등) 한가운데면 한 글자 앞으로 물러난다. */
+function safeSliceEnd(text: string, end: number): number {
+  if (end > 0 && end < text.length) {
+    const code = text.charCodeAt(end - 1);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      return end - 1;
+    }
+  }
+  return end;
 }
 
 /** 가린 뒤 자른다(먼저 자르면 접두사 규칙이 조각을 못 잡는다). */
@@ -122,5 +296,5 @@ export function redactAndTruncate(
   if (redacted.length <= max) {
     return redacted;
   }
-  return redacted.slice(0, max - 1) + "…";
+  return redacted.slice(0, safeSliceEnd(redacted, max - 1)) + "…";
 }
