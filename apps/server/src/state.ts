@@ -22,6 +22,12 @@ import { BUBBLE_MAX, redactAndTruncate } from "./redact.ts";
 export const QUIET_SESSION_MS = 30 * 60_000;
 export const FINISHED_TOOL_MEMORY_MS = 60_000;
 export const MAX_SESSION_AGE_MS = 12 * 60 * 60_000;
+/** 설계 §3.3-1: 승인 창(PermissionRequest·Notification(permission_prompt))이 도구 시작보다
+ * 먼저 왔을 때, 그 직후 오는 PreToolUse가 상태를 덮어쓰지 못하게 거는 순서 가드의 폭. */
+export const PERMISSION_PRE_GRACE_MS = 2_000;
+/** 설계 §3.3-2·3: SubagentStop·SessionEnd로 지운 key·세션에 그 뒤 늦게 온 이벤트가 행을
+ * 다시 만들지 못하게 막는 기억 기간. */
+export const ENDED_MEMORY_MS = 60_000;
 
 export interface EventMeta {
   receivedAt: number;
@@ -91,6 +97,13 @@ interface FinishedTool {
   expiresAt: number;
 }
 
+/** 설계 §3.3-1: `toolName`이 `null`이면(Notification(permission_prompt)처럼 도구 이름을
+ * 모를 때) 도구 이름과 상관없이 어떤 PreToolUse도 가드에 걸린다. */
+interface PendingPermission {
+  toolName: string | null;
+  at: number;
+}
+
 export function createOfficeState(deps: {
   branchOf(cwd: string): string | null;
 }): OfficeState {
@@ -102,6 +115,12 @@ export function createOfficeState(deps: {
   // (SessionEnd·30분 정리) 그 세션 몫을 바로 지우고, 그 밖에는 sweep에서 만료분을 지운다
   // — 안 그러면 서버가 켜진 동안 도구 호출 수만큼 무한히 커진다.
   const finishedTools = new Map<string, FinishedTool>();
+  // 설계 §3.3-1: key -> 승인 창이 걸어 둔 가드. sweep에서 만료분을 지운다.
+  const pendingPermission = new Map<string, PendingPermission>();
+  // 설계 §3.3-2: SubagentStop으로 지운 key -> 이 시각까지는 "끝남"으로 본다.
+  const endedKeys = new Map<string, number>();
+  // 설계 §3.3-3: SessionEnd로 지운 sessionId -> 이 시각까지는 "끝남"으로 본다.
+  const endedSessions = new Map<string, number>();
 
   function trackSession(sessionId: string, key: string): void {
     let keys = sessionKeys.get(sessionId);
@@ -115,6 +134,7 @@ export function createOfficeState(deps: {
   function forgetKey(sessionId: string, key: string): void {
     rows.delete(key);
     lastPreTool.delete(key);
+    pendingPermission.delete(key);
     sessionKeys.get(sessionId)?.delete(key);
   }
 
@@ -163,6 +183,20 @@ export function createOfficeState(deps: {
       const sessionId = input.session_id;
       const agentId = input.agent_id ?? null;
       const key = agentId === null ? sessionId : `${sessionId}:${agentId}`;
+
+      // 설계 §3.3-2·3: 끝난 세션·key로 늦게 온 이벤트는 행을 다시 만들지 않고 버린다.
+      const endedSessionUntil = endedSessions.get(sessionId);
+      if (
+        endedSessionUntil !== undefined &&
+        meta.receivedAt < endedSessionUntil
+      ) {
+        return [];
+      }
+      const endedKeyUntil = endedKeys.get(key);
+      if (endedKeyUntil !== undefined && meta.receivedAt < endedKeyUntil) {
+        return [];
+      }
+
       const existing = rows.get(key);
       const agentType =
         agentId === null
@@ -181,6 +215,8 @@ export function createOfficeState(deps: {
           });
 
         case "UserPromptSubmit":
+          // 설계 §3.3-1: 새 차례가 시작됐으니 이전 승인 가드는 더 의미가 없다.
+          pendingPermission.delete(key);
           return upsert(key, sessionId, agentId, agentType, input.cwd, meta, {
             status: "working",
             waitingReason: null,
@@ -198,6 +234,17 @@ export function createOfficeState(deps: {
           }
 
           lastPreTool.set(key, input.tool_name);
+
+          // 설계 §3.3-1: 승인 창이 건 가드 안이고(2초 안) 도구 이름이 같거나(가드가 도구
+          // 이름을 모르면 어떤 도구든) 맞으면, 상태는 그대로 두고 lastPreTool만 갱신한다.
+          const guard = pendingPermission.get(key);
+          if (
+            guard !== undefined &&
+            meta.receivedAt - guard.at < PERMISSION_PRE_GRACE_MS &&
+            (guard.toolName === null || guard.toolName === input.tool_name)
+          ) {
+            return [];
+          }
 
           const next: NextView =
             input.tool_name === "AskUserQuestion"
@@ -221,20 +268,42 @@ export function createOfficeState(deps: {
         }
 
         case "PostToolUse":
-        case "PostToolUseFailure":
+        case "PostToolUseFailure": {
           finishedTools.set(input.tool_use_id, {
             sessionId,
             expiresAt: meta.receivedAt + FINISHED_TOOL_MEMORY_MS,
           });
+
+          // 설계 §3.3-1: 이 도구의 Post(승인됨·거절됨)가 왔으니 가드를 푼다.
+          const guard = pendingPermission.get(key);
+          if (
+            guard !== undefined &&
+            (guard.toolName === null || guard.toolName === input.tool_name)
+          ) {
+            pendingPermission.delete(key);
+          }
+
+          // 설계 §3.3-4: Stop 뒤 늦게 온 Post는 "끝남" 기억만 남기고 상태를 바꾸지 않는다
+          // — 새 차례는 항상 UserPromptSubmit으로 시작하므로 안전하다.
+          if (rows.get(key)?.status === "done") {
+            return [];
+          }
+
           return upsert(key, sessionId, agentId, agentType, input.cwd, meta, {
             status: "working",
             waitingReason: null,
             activity: "think",
             bubbleText: BUBBLE.think,
           });
+        }
 
         case "PermissionRequest": {
           const toolName = input.tool_name || lastPreTool.get(key) || "";
+          // 설계 §3.3-1: 이 승인 창은 그 tool_name으로 가드를 건다.
+          pendingPermission.set(key, {
+            toolName: input.tool_name,
+            at: meta.receivedAt,
+          });
           const bubbleText =
             toolName === "ExitPlanMode"
               ? BUBBLE.planApproval
@@ -251,6 +320,12 @@ export function createOfficeState(deps: {
           switch (input.notification_type) {
             case "permission_prompt": {
               const toolName = lastPreTool.get(key) ?? "";
+              // 컨트롤러 결정: 이 알림에는 tool_name이 없으니 가드를 도구 이름 없이
+              // 건다(toolName: null) — 2초 안에 오는 어떤 PreToolUse도 막는다.
+              pendingPermission.set(key, {
+                toolName: null,
+                at: meta.receivedAt,
+              });
               return upsert(
                 key,
                 sessionId,
@@ -315,6 +390,8 @@ export function createOfficeState(deps: {
         }
 
         case "Stop":
+          // 설계 §3.3-1: 차례가 끝났으니 이전 승인 가드는 더 의미가 없다.
+          pendingPermission.delete(key);
           return upsert(key, sessionId, agentId, agentType, input.cwd, meta, {
             status: "done",
             waitingReason: null,
@@ -343,6 +420,8 @@ export function createOfficeState(deps: {
             return [];
           }
           forgetKey(sessionId, key);
+          // 설계 §3.3-2: 지운 key로 늦게 온 이벤트가 행을 다시 만들지 못하게 기억한다.
+          endedKeys.set(key, meta.receivedAt + ENDED_MEMORY_MS);
           return [{ type: "remove", key }];
         }
 
@@ -351,6 +430,8 @@ export function createOfficeState(deps: {
           sessionKeys.delete(sessionId);
           sessionLastEventAt.delete(sessionId);
           forgetFinishedToolsForSession(sessionId);
+          // 설계 §3.3-3: 지운 세션으로 늦게 온 이벤트가 행을 다시 만들지 못하게 기억한다.
+          endedSessions.set(sessionId, meta.receivedAt + ENDED_MEMORY_MS);
           if (!keys || keys.size === 0) {
             return [];
           }
@@ -358,6 +439,7 @@ export function createOfficeState(deps: {
           for (const k of keys) {
             rows.delete(k);
             lastPreTool.delete(k);
+            pendingPermission.delete(k);
             messages.push({ type: "remove", key: k });
           }
           return messages;
@@ -375,6 +457,24 @@ export function createOfficeState(deps: {
       for (const [toolUseId, record] of finishedTools) {
         if (now >= record.expiresAt) {
           finishedTools.delete(toolUseId);
+        }
+      }
+
+      // 설계 §3.3: 만료된 승인 가드·유령 key·유령 세션 기억도 지운다 — 안 그러면
+      // 서버가 켜진 동안 무한히 커진다.
+      for (const [key, guard] of pendingPermission) {
+        if (now - guard.at >= PERMISSION_PRE_GRACE_MS) {
+          pendingPermission.delete(key);
+        }
+      }
+      for (const [key, expiresAt] of endedKeys) {
+        if (now >= expiresAt) {
+          endedKeys.delete(key);
+        }
+      }
+      for (const [id, expiresAt] of endedSessions) {
+        if (now >= expiresAt) {
+          endedSessions.delete(id);
         }
       }
 
@@ -400,6 +500,7 @@ export function createOfficeState(deps: {
           for (const k of keys) {
             rows.delete(k);
             lastPreTool.delete(k);
+            pendingPermission.delete(k);
             messages.push({ type: "remove", key: k });
           }
           sessionKeys.delete(sessionId);

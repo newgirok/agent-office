@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import type { HookInput } from "@agent-office/shared";
 import {
   createOfficeState,
+  ENDED_MEMORY_MS,
   FINISHED_TOOL_MEMORY_MS,
   MAX_SESSION_AGE_MS,
+  PERMISSION_PRE_GRACE_MS,
   QUIET_SESSION_MS,
   type EventMeta,
 } from "./state.ts";
@@ -607,7 +609,10 @@ describe("createOfficeState — 순서 뒤바뀜·그 밖의 규칙", () => {
     expect(result[0]).toMatchObject({ type: "upsert" });
   });
 
-  it("SessionEnd는 그 세션의 끝난 도구 기억도 지운다", () => {
+  // 설계 §3.3-3(Task 2): SessionEnd 뒤 60초는 세션 전체가 "끝남"으로 기억되어 어떤 이벤트도
+  // 행을 다시 만들지 않는다 — 예전에는 같은 tool_use_id의 늦은 Pre가 새 행을 만들었지만,
+  // 이제는 세션 가드가 먼저 걸려 버린다(아래 "유령 세션" 테스트와 같은 규칙).
+  it("SessionEnd 뒤에는 같은 tool_use_id의 늦은 PreToolUse도 세션 가드에 막혀 버려진다", () => {
     const state = createOfficeState({ branchOf: noBranch });
     state.apply(
       {
@@ -630,7 +635,6 @@ describe("createOfficeState — 순서 뒤바뀜·그 밖의 규칙", () => {
       meta(150),
     );
 
-    // SessionEnd가 기억을 지우지 않았다면 60초가 안 지난 이 Pre는 계속 막혔을 것이다.
     const lateInput: HookInput = {
       hook_event_name: "PreToolUse",
       session_id: "s1",
@@ -640,8 +644,8 @@ describe("createOfficeState — 순서 뒤바뀜·그 밖의 규칙", () => {
       tool_input: {},
     };
     const result = state.apply(lateInput, meta(200));
-    expect(result).toHaveLength(1);
-    expect(result[0]).toMatchObject({ type: "upsert" });
+    expect(result).toEqual([]);
+    expect(state.snapshot()).toEqual([]);
   });
 
   it("도구 이름을 전혀 못 찾으면 PermissionRequest 말풍선은 콜론 없이 승인 기다림", () => {
@@ -898,5 +902,361 @@ describe("createOfficeState — 순서 뒤바뀜·그 밖의 규칙", () => {
     };
     const [m2] = state.apply(withSentAt, meta(500, 420));
     expect(m2?.type === "upsert" ? m2.agent.latencyMs : undefined).toBe(80);
+  });
+});
+
+describe("createOfficeState — 순서 가드·유령 행 (설계 §3.3)", () => {
+  it("가드: PermissionRequest 뒤 2초 안 같은 도구 PreToolUse는 상태를 바꾸지 않고, 그 도구의 PostToolUse가 오면 풀린다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "PermissionRequest",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_input: {},
+      },
+      meta(1_000),
+    );
+
+    const preResult = state.apply(
+      {
+        hook_event_name: "PreToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+        tool_input: {},
+      },
+      meta(1_500),
+    );
+    expect(preResult).toEqual([]);
+    expect(state.snapshot()[0]).toMatchObject({ status: "waiting" });
+
+    const [postMessage] = state.apply(
+      {
+        hook_event_name: "PostToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+      },
+      meta(4_000),
+    );
+    expect(postMessage).toMatchObject({
+      type: "upsert",
+      agent: { status: "working", activity: "think" },
+    });
+  });
+
+  it("가드: PERMISSION_PRE_GRACE_MS가 지나면 같은 도구 PreToolUse도 정상 처리된다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "PermissionRequest",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_input: {},
+      },
+      meta(1_000),
+    );
+
+    const [message] = state.apply(
+      {
+        hook_event_name: "PreToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+        tool_input: {},
+      },
+      meta(1_000 + PERMISSION_PRE_GRACE_MS + 500),
+    );
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: { status: "working", activity: "execute" },
+    });
+  });
+
+  it("가드: 다른 도구 이름의 PreToolUse는 가드에 걸리지 않는다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "PermissionRequest",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_input: {},
+      },
+      meta(1_000),
+    );
+
+    const [message] = state.apply(
+      {
+        hook_event_name: "PreToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Read",
+        tool_use_id: "t1",
+        tool_input: { file_path: "/tmp/a.txt" },
+      },
+      meta(1_500),
+    );
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: { status: "working", activity: "read" },
+    });
+  });
+
+  it("가드: Notification(permission_prompt)은 도구 이름 없이 걸어, 2초 안 어떤 PreToolUse도 상태를 바꾸지 않는다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "Notification",
+        session_id: "s1",
+        cwd: "/w",
+        notification_type: "permission_prompt",
+      },
+      meta(1_000),
+    );
+
+    const preResult = state.apply(
+      {
+        hook_event_name: "PreToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+        tool_input: {},
+      },
+      meta(1_500),
+    );
+    expect(preResult).toEqual([]);
+    expect(state.snapshot()[0]).toMatchObject({ status: "waiting" });
+  });
+
+  it("sweep(now)은 만료된 승인 가드를 지운다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "PermissionRequest",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_input: {},
+      },
+      meta(100),
+    );
+
+    state.sweep(100 + PERMISSION_PRE_GRACE_MS + 1);
+
+    // sweep이 가드를 지우지 않았다면, receivedAt=150은 guard.at+2000보다 작아 막혔을 것이다.
+    const [message] = state.apply(
+      {
+        hook_event_name: "PreToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+        tool_input: {},
+      },
+      meta(150),
+    );
+    expect(message).toMatchObject({ type: "upsert" });
+  });
+
+  it("유령 서브에이전트: SubagentStop 뒤 60초 안에 오는 이벤트는 버리고, 60초+1ms 뒤 같은 key의 SubagentStart는 행을 다시 만든다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "SubagentStart",
+        session_id: "s1",
+        cwd: "/w",
+        agent_id: "a1",
+        agent_type: "general-purpose",
+      },
+      meta(1_000),
+    );
+    state.apply(
+      {
+        hook_event_name: "SubagentStop",
+        session_id: "s1",
+        cwd: "/w",
+        agent_id: "a1",
+      },
+      meta(1_100),
+    );
+
+    const postResult = state.apply(
+      {
+        hook_event_name: "PostToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        agent_id: "a1",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+      },
+      meta(1_200),
+    );
+    expect(postResult).toEqual([]);
+    expect(state.snapshot()).toEqual([]);
+
+    const [message] = state.apply(
+      {
+        hook_event_name: "SubagentStart",
+        session_id: "s1",
+        cwd: "/w",
+        agent_id: "a1",
+        agent_type: "general-purpose",
+      },
+      meta(1_100 + ENDED_MEMORY_MS + 1),
+    );
+    expect(message).toMatchObject({ type: "upsert", agent: { key: "s1:a1" } });
+  });
+
+  it("sweep(now)은 만료된 유령 서브에이전트 기억을 지운다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "SubagentStart",
+        session_id: "s1",
+        cwd: "/w",
+        agent_id: "a1",
+        agent_type: "general-purpose",
+      },
+      meta(1_000),
+    );
+    state.apply(
+      {
+        hook_event_name: "SubagentStop",
+        session_id: "s1",
+        cwd: "/w",
+        agent_id: "a1",
+      },
+      meta(1_100),
+    );
+
+    state.sweep(1_100 + ENDED_MEMORY_MS + 1);
+
+    // sweep이 기억을 지우지 않았다면, receivedAt=1_200은 여전히 60초 창 안이라 막혔을 것이다.
+    const [message] = state.apply(
+      {
+        hook_event_name: "SubagentStart",
+        session_id: "s1",
+        cwd: "/w",
+        agent_id: "a1",
+        agent_type: "general-purpose",
+      },
+      meta(1_200),
+    );
+    expect(message).toMatchObject({ type: "upsert", agent: { key: "s1:a1" } });
+  });
+
+  it("유령 세션: SessionEnd 뒤 60초 안에 오는 이벤트는 버린다(행이 생기지 않는다)", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "SessionStart",
+        session_id: "s1",
+        cwd: "/w",
+        source: "startup",
+      },
+      meta(1_000),
+    );
+    state.apply(
+      {
+        hook_event_name: "SessionEnd",
+        session_id: "s1",
+        cwd: "/w",
+        reason: "clear",
+      },
+      meta(1_100),
+    );
+
+    const result = state.apply(
+      {
+        hook_event_name: "PreToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+        tool_input: {},
+      },
+      meta(1_200),
+    );
+    expect(result).toEqual([]);
+    expect(state.snapshot()).toEqual([]);
+  });
+
+  it("sweep(now)은 만료된 유령 세션 기억을 지운다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "SessionEnd",
+        session_id: "s1",
+        cwd: "/w",
+        reason: "clear",
+      },
+      meta(1_000),
+    );
+
+    state.sweep(1_000 + ENDED_MEMORY_MS + 1);
+
+    // sweep이 기억을 지우지 않았다면, receivedAt=1_050은 여전히 60초 창 안이라 막혔을 것이다.
+    const [message] = state.apply(
+      {
+        hook_event_name: "SessionStart",
+        session_id: "s1",
+        cwd: "/w",
+        source: "startup",
+      },
+      meta(1_050),
+    );
+    expect(message).toMatchObject({ type: "upsert", agent: { key: "s1" } });
+  });
+
+  it("Stop 뒤 늦게 온 PostToolUse는 done을 바꾸지 않고, 이어진 UserPromptSubmit이 working으로 바꾼다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "PreToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+        tool_input: {},
+      },
+      meta(1_000),
+    );
+    state.apply(
+      { hook_event_name: "Stop", session_id: "s1", cwd: "/w" },
+      meta(1_100),
+    );
+
+    const postResult = state.apply(
+      {
+        hook_event_name: "PostToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+      },
+      meta(1_200),
+    );
+    expect(postResult).toEqual([]);
+    expect(state.snapshot()[0]).toMatchObject({
+      status: "done",
+      bubble: "끝났어요",
+    });
+
+    const [message] = state.apply(
+      { hook_event_name: "UserPromptSubmit", session_id: "s1", cwd: "/w" },
+      meta(1_300),
+    );
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: { status: "working", activity: "think" },
+    });
   });
 });
