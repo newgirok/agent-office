@@ -1,0 +1,19 @@
+node_modules/
+dist/
+.turbo/
+*.log
+.env*
+!.env.example
+
+# 에이전트 이벤트 기록은 저장소에 두지 않는다 (docs/security/local-data.md S6)
+events/
+*.events.jsonl
+
+# Claude Code 개인 설정·작업 공간
+.claude/settings.local.json
+.claude/worktrees/
+# Playwright CLI output (may contain credentials)
+.playwright-cli/
+
+# impeccable 엔진 실행 파일(21MB)은 저장소에 두지 않는다
+.claude/skills/impeccable/scripts/bin/
