@@ -1,6 +1,7 @@
 node_modules/
 dist/
 .turbo/
+.vitest/
 *.log
 .env*
 !.env.example
