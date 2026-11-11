@@ -1,0 +1,498 @@
+import { describe, expect, it } from "vitest";
+import type { HookInput } from "@agent-office/shared";
+import {
+  createOfficeState,
+  FINISHED_TOOL_MEMORY_MS,
+  QUIET_SESSION_MS,
+  type EventMeta,
+} from "./state.ts";
+
+const noBranch = (): string | null => null;
+
+function meta(receivedAt: number, sentAt: number | null = null): EventMeta {
+  return { receivedAt, sentAt };
+}
+
+describe("createOfficeState — 상태 규칙 표", () => {
+  it("SessionStart → 메인 행이 생기고 idle", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    const input: HookInput = {
+      hook_event_name: "SessionStart",
+      session_id: "s1",
+      cwd: "/w",
+      source: "startup",
+    };
+
+    const [message] = state.apply(input, meta(100));
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: {
+        key: "s1",
+        sessionId: "s1",
+        agentId: null,
+        agentType: null,
+        status: "idle",
+        waitingReason: null,
+        activity: null,
+        bubble: "쉬는 중",
+      },
+    });
+  });
+
+  it("UserPromptSubmit → working/think, 말풍선 생각 중", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    const input: HookInput = {
+      hook_event_name: "UserPromptSubmit",
+      session_id: "s1",
+      cwd: "/w",
+    };
+
+    const [message] = state.apply(input, meta(100));
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: {
+        status: "working",
+        activity: "think",
+        waitingReason: null,
+        bubble: "생각 중",
+      },
+    });
+  });
+
+  it("PreToolUse → working/classifyTool, 말풍선은 summarizeTool 결과", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    const input: HookInput = {
+      hook_event_name: "PreToolUse",
+      session_id: "s1",
+      cwd: "/w",
+      tool_name: "Read",
+      tool_use_id: "t1",
+      tool_input: { file_path: "/tmp/foo.txt" },
+    };
+
+    const [message] = state.apply(input, meta(100));
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: {
+        status: "working",
+        activity: "read",
+        waitingReason: null,
+        bubble: "foo.txt 읽는 중",
+      },
+    });
+  });
+
+  it("PreToolUse(AskUserQuestion) → waiting/question, 말풍선 답을 기다림", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    const input: HookInput = {
+      hook_event_name: "PreToolUse",
+      session_id: "s1",
+      cwd: "/w",
+      tool_name: "AskUserQuestion",
+      tool_use_id: "t1",
+      tool_input: {},
+    };
+
+    const [message] = state.apply(input, meta(100));
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: {
+        status: "waiting",
+        waitingReason: "question",
+        activity: null,
+        bubble: "답을 기다림",
+      },
+    });
+  });
+
+  it.each(["PostToolUse", "PostToolUseFailure"] as const)(
+    "%s → working/think, 기다림 풀림",
+    (eventName) => {
+      const state = createOfficeState({ branchOf: noBranch });
+      state.apply(
+        {
+          hook_event_name: "PermissionRequest",
+          session_id: "s1",
+          cwd: "/w",
+          tool_name: "Bash",
+          tool_input: {},
+        },
+        meta(100),
+      );
+
+      const input: HookInput = {
+        hook_event_name: eventName,
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+      };
+      const [message] = state.apply(input, meta(200));
+      expect(message).toMatchObject({
+        type: "upsert",
+        agent: {
+          status: "working",
+          activity: "think",
+          waitingReason: null,
+          bubble: "생각 중",
+        },
+      });
+    },
+  );
+
+  it("PermissionRequest → waiting/permission, 말풍선 승인 기다림: <도구>", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    const input: HookInput = {
+      hook_event_name: "PermissionRequest",
+      session_id: "s1",
+      cwd: "/w",
+      tool_name: "Bash",
+      tool_input: {},
+    };
+
+    const [message] = state.apply(input, meta(100));
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: {
+        status: "waiting",
+        waitingReason: "permission",
+        activity: null,
+        bubble: "승인 기다림: Bash",
+      },
+    });
+  });
+
+  it("Notification(permission_prompt) → waiting/permission, 도구 이름은 마지막 Pre에서", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "PreToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+        tool_input: {},
+      },
+      meta(100),
+    );
+
+    const input: HookInput = {
+      hook_event_name: "Notification",
+      session_id: "s1",
+      cwd: "/w",
+      notification_type: "permission_prompt",
+    };
+    const [message] = state.apply(input, meta(200));
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: {
+        status: "waiting",
+        waitingReason: "permission",
+        bubble: "승인 기다림: Bash",
+      },
+    });
+  });
+
+  it.each([
+    "agent_needs_input",
+    "elicitation_dialog",
+    "elicitation_url_dialog",
+  ] as const)("Notification(%s) → waiting/question", (notificationType) => {
+    const state = createOfficeState({ branchOf: noBranch });
+    const input: HookInput = {
+      hook_event_name: "Notification",
+      session_id: "s1",
+      cwd: "/w",
+      notification_type: notificationType,
+    };
+
+    const [message] = state.apply(input, meta(100));
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: {
+        status: "waiting",
+        waitingReason: "question",
+        bubble: "답을 기다림",
+      },
+    });
+  });
+
+  it("Notification(idle_prompt) → idle", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    const input: HookInput = {
+      hook_event_name: "Notification",
+      session_id: "s1",
+      cwd: "/w",
+      notification_type: "idle_prompt",
+    };
+
+    const [message] = state.apply(input, meta(100));
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: { status: "idle", bubble: "쉬는 중" },
+    });
+  });
+
+  it("그 밖의 Notification은 버린다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    const input: HookInput = {
+      hook_event_name: "Notification",
+      session_id: "s1",
+      cwd: "/w",
+      notification_type: "something_else",
+    };
+
+    expect(state.apply(input, meta(100))).toEqual([]);
+    expect(state.snapshot()).toEqual([]);
+  });
+
+  it("Stop → done, 말풍선 끝났어요", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    const input: HookInput = {
+      hook_event_name: "Stop",
+      session_id: "s1",
+      cwd: "/w",
+    };
+
+    const [message] = state.apply(input, meta(100));
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: { status: "done", bubble: "끝났어요" },
+    });
+  });
+
+  it("StopFailure → failed, 말풍선 막힘: <error 종류>", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    const input: HookInput = {
+      hook_event_name: "StopFailure",
+      session_id: "s1",
+      cwd: "/w",
+      error: "timeout",
+    };
+
+    const [message] = state.apply(input, meta(100));
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: { status: "failed", bubble: "막힘: timeout" },
+    });
+  });
+
+  it("SubagentStart → 서브에이전트 행 생김(key = sessionId:agentId)", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    const input: HookInput = {
+      hook_event_name: "SubagentStart",
+      session_id: "s1",
+      cwd: "/w",
+      agent_id: "a1",
+      agent_type: "general-purpose",
+    };
+
+    const [message] = state.apply(input, meta(100));
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: {
+        key: "s1:a1",
+        agentId: "a1",
+        agentType: "general-purpose",
+        status: "idle",
+      },
+    });
+  });
+
+  it("SubagentStop → 서브에이전트 행 없어짐(remove)", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "SubagentStart",
+        session_id: "s1",
+        cwd: "/w",
+        agent_id: "a1",
+        agent_type: "general-purpose",
+      },
+      meta(100),
+    );
+
+    const input: HookInput = {
+      hook_event_name: "SubagentStop",
+      session_id: "s1",
+      cwd: "/w",
+      agent_id: "a1",
+    };
+    expect(state.apply(input, meta(200))).toEqual([
+      { type: "remove", key: "s1:a1" },
+    ]);
+    expect(state.snapshot()).toEqual([]);
+  });
+
+  it("SessionEnd → 그 세션의 행 모두 없어짐", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "SessionStart",
+        session_id: "s1",
+        cwd: "/w",
+        source: "startup",
+      },
+      meta(100),
+    );
+    state.apply(
+      {
+        hook_event_name: "SubagentStart",
+        session_id: "s1",
+        cwd: "/w",
+        agent_id: "a1",
+        agent_type: "general-purpose",
+      },
+      meta(100),
+    );
+
+    const input: HookInput = {
+      hook_event_name: "SessionEnd",
+      session_id: "s1",
+      cwd: "/w",
+      reason: "clear",
+    };
+    const result = state.apply(input, meta(200));
+    expect(result).toHaveLength(2);
+    expect(
+      result.map((m) => (m.type === "remove" ? m.key : null)).sort(),
+    ).toEqual(["s1", "s1:a1"].sort());
+    expect(state.snapshot()).toEqual([]);
+  });
+});
+
+describe("createOfficeState — 순서 뒤바뀜·그 밖의 규칙", () => {
+  it("SessionStart 없이 PreToolUse가 와도 행이 생긴다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    const input: HookInput = {
+      hook_event_name: "PreToolUse",
+      session_id: "s1",
+      cwd: "/w",
+      tool_name: "Bash",
+      tool_use_id: "t1",
+      tool_input: {},
+    };
+
+    const [message] = state.apply(input, meta(100));
+    expect(message).toMatchObject({ type: "upsert", agent: { key: "s1" } });
+    expect(state.snapshot()).toHaveLength(1);
+  });
+
+  it("같은 tool_use_id의 PostToolUse가 먼저 오고 PreToolUse가 늦게 오면 늦은 Pre는 무시한다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "PostToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+      },
+      meta(100),
+    );
+
+    const lateInput: HookInput = {
+      hook_event_name: "PreToolUse",
+      session_id: "s1",
+      cwd: "/w",
+      tool_name: "Bash",
+      tool_use_id: "t1",
+      tool_input: {},
+    };
+    expect(state.apply(lateInput, meta(150))).toEqual([]);
+  });
+
+  it("FINISHED_TOOL_MEMORY_MS가 지나면 같은 tool_use_id의 Pre를 다시 받는다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "PostToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+      },
+      meta(100),
+    );
+
+    const lateInput: HookInput = {
+      hook_event_name: "PreToolUse",
+      session_id: "s1",
+      cwd: "/w",
+      tool_name: "Bash",
+      tool_use_id: "t1",
+      tool_input: {},
+    };
+    const result = state.apply(
+      lateInput,
+      meta(100 + FINISHED_TOOL_MEMORY_MS + 1),
+    );
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({ type: "upsert" });
+  });
+
+  it("sweep(now): 마지막 이벤트로부터 30분이 지난 세션만 remove", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "SessionStart",
+        session_id: "s1",
+        cwd: "/w",
+        source: "startup",
+      },
+      meta(1_000),
+    );
+    state.apply(
+      {
+        hook_event_name: "SessionStart",
+        session_id: "s2",
+        cwd: "/w",
+        source: "startup",
+      },
+      meta(1_000 + QUIET_SESSION_MS),
+    );
+
+    const stillQuiet = state.sweep(1_000 + QUIET_SESSION_MS);
+    expect(stillQuiet).toEqual([]);
+
+    const result = state.sweep(1_000 + QUIET_SESSION_MS + 1);
+    expect(result).toEqual([{ type: "remove", key: "s1" }]);
+    expect(state.snapshot().map((a) => a.sessionId)).toEqual(["s2"]);
+  });
+
+  it("폴더 이름 속 비밀값도 가려진다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    const input: HookInput = {
+      hook_event_name: "SessionStart",
+      session_id: "s1",
+      cwd: `C:/w/ghp_${"a".repeat(36)}`,
+      source: "startup",
+    };
+
+    const [message] = state.apply(input, meta(100));
+    const folder =
+      message?.type === "upsert" ? message.agent.folder : undefined;
+    expect(folder).toBeDefined();
+    expect(folder).not.toContain("ghp_");
+  });
+
+  it("latencyMs = sentAt이 없으면 null, 있으면 receivedAt - sentAt", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    const withoutSentAt: HookInput = {
+      hook_event_name: "SessionStart",
+      session_id: "s1",
+      cwd: "/w",
+      source: "startup",
+    };
+    const [m1] = state.apply(withoutSentAt, meta(500, null));
+    expect(m1?.type === "upsert" ? m1.agent.latencyMs : undefined).toBeNull();
+
+    const withSentAt: HookInput = {
+      hook_event_name: "UserPromptSubmit",
+      session_id: "s1",
+      cwd: "/w",
+    };
+    const [m2] = state.apply(withSentAt, meta(500, 420));
+    expect(m2?.type === "upsert" ? m2.agent.latencyMs : undefined).toBe(80);
+  });
+});
