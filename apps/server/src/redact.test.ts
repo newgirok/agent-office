@@ -233,6 +233,75 @@ describe("redact", () => {
     expect(result).not.toContain(token);
   });
 
+  // N-1(2회차): 닫히지 않은 따옴표 값도 가려야 한다(공백·&·;·줄바꿈 전까지, 없으면 끝까지).
+  it.each([
+    [`password="hunter2`, "hunter2"],
+    [`password='hunter2 psql`, "hunter2"],
+    [`password="hunter2\nnext line`, "hunter2"],
+    [`password="abc" token="def`, "def"],
+    [`{"password": "hunter2`, "hunter2"],
+    [`DB_PASSWORD="hunter2 ./run`, "hunter2"],
+    [`export GITHUB_TOKEN='plainvalue123`, "plainvalue123"],
+  ] as const)("N-1 닫히지 않은 따옴표 값: %s", (input, forbidden) => {
+    const result = redact(input);
+    expect(result).not.toContain(forbidden);
+    expect(result).toContain("[가림:secret-assignment]");
+  });
+
+  it("N-1 닫히지 않은 따옴표 뒤 텍스트는 남는다", () => {
+    const result = redact(`password='hunter2 psql`);
+    expect(result).toContain("psql");
+  });
+
+  it("N-1 제대로 닫힌 값은 그대로 가려진다(회귀 확인)", () => {
+    const result = redact(`password="abc" token="def`);
+    expect(result).not.toContain("abc");
+    expect(result).not.toContain("def");
+  });
+
+  // N-2(2회차): url-credentials의 마지막 @까지 가리는 동작은 유지돼야 한다(재확인).
+  it.each([
+    ["https://user:p@ss@example.com", "p@ss", "example.com"],
+    ["postgres://user:pa/ss@db", "pa/ss", "db"],
+    ["https://user:pass#word@host", "pass#word", "host"],
+    ["redis://:hunter2@localhost", "hunter2", "localhost"],
+  ] as const)("N-2 확인용(M-1 재확인): %s", (input, forbidden, kept) => {
+    const result = redact(input);
+    expect(result).not.toContain(forbidden);
+    expect(result).toContain(kept);
+  });
+
+  // Minor(2회차, secret-assignment): 구분자 꼴을 넓힌다.
+  it.each([
+    ["DB_PASSWORD := hunter2", "hunter2"],
+    ["PASSWORD ?= hunter2", "hunter2"],
+    [`'password' => 'hunter2'`, "hunter2"],
+    ["password=: hunter2", "hunter2"],
+    ["password=\nhunter2", "hunter2"],
+  ] as const)("Minor 구분자 꼴: %s", (input, forbidden) => {
+    const result = redact(input);
+    expect(result).not.toContain(forbidden);
+    expect(result).toContain("[가림:secret-assignment]");
+  });
+
+  // Minor(2회차): 핵심어 뒤 긴 접미사(상한 64자)와 private_key 핵심어.
+  it("Minor 핵심어 뒤 긴 접미사(상한 64자)도 이름으로 남고 값은 가려진다", () => {
+    const result = redact("TOKEN_FOR_DEPLOYMENT_PRODUCTION_ENV=plainvalue");
+    expect(result).not.toContain("plainvalue");
+    expect(result).toContain("TOKEN_FOR_DEPLOYMENT_PRODUCTION_ENV");
+  });
+
+  it("Minor private_key 핵심어도 가려진다", () => {
+    const result = redact("PRIVATE_KEY=abc");
+    expect(result).not.toContain("=abc");
+    expect(result).toContain("PRIVATE_KEY");
+  });
+
+  // 남겨 둘 것(2회차 확인): DB_PASS=는 pass 오탐 방지를 위해 그대로 둔다.
+  it("DB_PASS=는 pass 핵심어가 없어 그대로", () => {
+    expect(redact("DB_PASS=hunter2")).toBe("DB_PASS=hunter2");
+  });
+
   it.each([
     ["일반 명령은 그대로", "git push origin main"],
     ["sk-learn 설치 안내는 그대로", "sk-learn 설치"],
@@ -282,19 +351,38 @@ describe("redactAndTruncate", () => {
   });
 
   it("stays well under 100ms for adversarial 200,000-char-ish inputs", () => {
-    const inputs = [
-      "a".repeat(200000),
-      "=".repeat(200000),
-      "a=".repeat(50000),
-      "-----BEGIN PRIVATE KEY-----" + "A".repeat(100000),
-      ("a://" + ":".repeat(396)).repeat(500),
-      "DB_PASSWORD".repeat(20000),
-    ];
-    for (const input of inputs) {
+    const inputs: Record<string, string> = {
+      "a*200000": "a".repeat(200000),
+      "=*200000": "=".repeat(200000),
+      "a=*50000": "a=".repeat(50000),
+      "BEGIN PRIVATE KEY+A*100000":
+        "-----BEGIN PRIVATE KEY-----" + "A".repeat(100000),
+      "a://:*396 *500": ("a://" + ":".repeat(396)).repeat(500),
+      "DB_PASSWORD*20000": "DB_PASSWORD".repeat(20000),
+      // N-2(2회차): 넓힌 url-credentials 허용 글자 때문에 느려졌던 적대적 입력.
+      "abcdefghijklmnop://:*10000": "abcdefghijklmnop://:".repeat(10000),
+      "a://u:p*60 *3000": ("a://u:" + "p".repeat(60)).repeat(3000),
+      "a://:*40000": "a://:".repeat(40000),
+      // 확인 요청: password=" 반복 20만 자 안팎(닫히지 않은 따옴표가 계속 나옴).
+      'password="*20000': 'password="'.repeat(20000),
+    };
+    let worst = { label: "", ms: 0 };
+    for (const [label, input] of Object.entries(inputs)) {
+      redactAndTruncate(input); // JIT 예열(첫 실행 비용이 측정에 섞이지 않게)
       const start = performance.now();
       redactAndTruncate(input);
-      expect(performance.now() - start).toBeLessThan(100);
+      const ms = performance.now() - start;
+      if (ms > worst.ms) {
+        worst = { label, ms };
+      }
+      expect(ms, `${label}: ${ms.toFixed(2)}ms`).toBeLessThan(100);
     }
+    // 가장 느린 입력을 리포트에 적기 위해 테스트 출력에 남긴다.
+    console.log(
+      "가장 느린 적대적 입력:",
+      worst.label,
+      worst.ms.toFixed(2) + "ms",
+    );
   });
 
   it("never throws regardless of input shape", () => {

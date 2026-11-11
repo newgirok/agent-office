@@ -13,6 +13,10 @@
  * `secret-assignment`는 핵심어 앞뒤에 다른 글자가 붙는 이름(`DB_PASSWORD` 등)까지 잡아야 해서
  * 정규식 대신 `redactSecretAssignment`로 직접 문자열을 훑는다 — 핵심어를 먼저 찾고(리터럴
  * 교대라 선형) 찾은 자리에서만 앞뒤로 상한 있게 수동으로 살펴 재앙적 백트래킹을 원천적으로 없앤다.
+ * 값에 닫는 따옴표가 없으면(글이 중간에 끊긴 경우) 따옴표 없는 값처럼 공백 등 앞까지로 본다 —
+ * 그냥 건너뛰면 값이 하나도 안 가려진다. `url-credentials`는 스킴을 임의의 영문자가 아니라
+ * 흔히 쓰는 이름 목록으로 좁혔다 — 그래야 스킴이 전혀 없는 글에서 글자마다 스킴처럼 시도하다
+ * 비밀번호 쪽 되짚기까지 가는 경로 자체가 막힌다(수량자 상한만으로는 부족했다).
  */
 
 export const BUBBLE_MAX = 80;
@@ -41,13 +45,20 @@ function isAlreadyRedacted(value: string): boolean {
 }
 
 // secret-assignment 전용: 핵심어 앞뒤에 영숫자·`_`·`-`가 붙은 이름(`DB_PASSWORD` 등)까지 허용해야
-// 하는데, `접두사{0,24}핵심어` 꼴 정규식은 구분자가 하나도 없는 긴 문자열(`"DB_PASSWORD".repeat(2만)`)
-// 에서 매 위치마다 접두사 길이 25가지 × 핵심어 8개를 되짚어 재앙적으로 느려진다(측정상 수십ms).
-// 그래서 핵심어만 먼저 접두사 없이 찾고(리터럴 교대라 선형), 찾은 자리에서만 앞뒤로 최대 24자
-// 수동으로 훑는다 — 정규식 백트래킹을 전혀 쓰지 않아 입력 길이에 선형이다.
+// 하는데, `접두사{0,N}핵심어` 꼴 정규식은 구분자가 하나도 없는 긴 문자열(`"DB_PASSWORD".repeat(2만)`)
+// 에서 매 위치마다 접두사 길이 N+1가지 × 핵심어 개수를 되짚어 재앙적으로 느려진다(측정상 수십ms).
+// 그래서 핵심어만 먼저 접두사 없이 찾고(리터럴 교대라 선형), 찾은 자리에서만 앞뒤로 상한(아래
+// `AFFIX_MAX`) 안에서만 수동으로 훑는다 — 정규식 백트래킹을 전혀 쓰지 않아 입력 길이에 선형이다.
 const SECRET_KEYWORD_RE =
-  /password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|client[_-]?secret/gi;
-const AFFIX_MAX = 24;
+  /password|passwd|pwd|token|secret|api[_-]?key|access[_-]?key|client[_-]?secret|private[_-]?key/gi;
+// 핵심어 앞뒤에 붙는 접두사·접미사 상한. 64자면 `TOKEN_FOR_DEPLOYMENT_PRODUCTION_ENV` 같은
+// 긴 환경 변수 이름도 전부 담긴다(수동 스캔이라 상한을 올려도 입력 길이에는 선형).
+const AFFIX_MAX = 64;
+
+// 뒤쪽(접미사) 탐색은 `sticky`(`y`) 정규식으로 한다 — `lastIndex` 위치에서만 매치를 시도하므로
+// 백트래킹이 없고, 상한 있는 문자 클래스 하나짜리라 V8이 글자 하나씩 수동 반복문보다 빠르게
+// 처리한다(실측: `"DB_PASSWORD".repeat(2만)`에서 눈에 띄게 더 빠름).
+const AFFIX_FORWARD_RE = new RegExp(`[A-Za-z0-9_-]{0,${AFFIX_MAX}}`, "y");
 
 // 문자 코드로 직접 비교한다 — 한 글자씩 정규식 `.test()`를 부르면(수만 번 반복될 수 있어) 호출
 // 오버헤드가 쌓여 느려진다(측정상 20만 글자에서 수십ms 차이).
@@ -72,10 +83,39 @@ const CODE_SPACE = 0x20,
   CODE_DQUOTE = 0x22,
   CODE_SQUOTE = 0x27,
   CODE_EQ = 0x3d,
-  CODE_COLON = 0x3a;
+  CODE_COLON = 0x3a,
+  CODE_QMARK = 0x3f,
+  CODE_GT = 0x3e;
 
+// 구분자 앞뒤의 "빈 자리"는 줄바꿈도 포함한다 — `password=`로 줄이 끝나고 다음 줄에 값이
+// 오는 경우도 값을 찾아 가린다.
 function isBlankCode(code: number): boolean {
-  return code === CODE_SPACE || code === CODE_TAB;
+  return (
+    code === CODE_SPACE ||
+    code === CODE_TAB ||
+    code === CODE_LF ||
+    code === CODE_CR
+  );
+}
+
+/** 공백·탭·줄바꿈·`&`·`;`를 만나거나 문자열이 끝날 때까지(상한 없음) 값의 끝을 찾는다. */
+function scanBareValueEnd(text: string, start: number): number {
+  let j = start;
+  while (j < text.length) {
+    const c = text.charCodeAt(j);
+    if (
+      c === CODE_SPACE ||
+      c === CODE_TAB ||
+      c === CODE_LF ||
+      c === CODE_CR ||
+      c === CODE_AMP ||
+      c === CODE_SEMI
+    ) {
+      break;
+    }
+    j++;
+  }
+  return j;
 }
 
 function redactSecretAssignment(text: string): string {
@@ -88,6 +128,25 @@ function redactSecretAssignment(text: string): string {
       continue; // 이미 처리한 구간과 겹치면 건너뛴다.
     }
 
+    AFFIX_FORWARD_RE.lastIndex = kwEnd;
+    const forwardMatch = AFFIX_FORWARD_RE.exec(text);
+    const nameEnd = kwEnd + (forwardMatch ? forwardMatch[0].length : 0);
+
+    // 뒤이어 구분자가 될 수 있는 글자(따옴표·공백·`=`·`:`)가 하나도 없으면 애초에 구분자를
+    // 못 찾는다 — 이 경우 접두사 역탐색(앞으로 최대 `AFFIX_MAX`자)까지 할 필요가 없다.
+    // `"DB_PASSWORD".repeat(2만)`처럼 구분자가 전혀 없는 긴 글에서 이 조기 종료가 매 일치마다
+    // 역탐색 비용을 없애 준다.
+    const peek = text.charCodeAt(nameEnd);
+    if (
+      peek !== CODE_DQUOTE &&
+      peek !== CODE_SQUOTE &&
+      peek !== CODE_EQ &&
+      peek !== CODE_COLON &&
+      !isBlankCode(peek)
+    ) {
+      continue;
+    }
+
     let nameStart = kwStart;
     while (
       nameStart > cursor &&
@@ -96,15 +155,10 @@ function redactSecretAssignment(text: string): string {
     ) {
       nameStart--;
     }
-    let nameEnd = kwEnd;
-    while (
-      nameEnd - kwEnd < AFFIX_MAX &&
-      isAffixCode(text.charCodeAt(nameEnd))
-    ) {
-      nameEnd++;
-    }
 
-    // 구분자: ["']? \s* [=:] \s*  ({"password":"x"} 같은 JSON도 잡는다)
+    // 구분자: ["']? \s* (= · : · := · ?= · => · =:) \s*
+    // (`{"password":"x"}` JSON, `DB_PASSWORD := hunter2`(Makefile·Go), `PASSWORD ?= hunter2`
+    // (Makefile), `'password' => 'hunter2'`(PHP·Ruby), `password=: hunter2`까지 잡는다.)
     let i = nameEnd;
     let code = text.charCodeAt(i);
     if (code === CODE_DQUOTE || code === CODE_SQUOTE) {
@@ -113,45 +167,40 @@ function redactSecretAssignment(text: string): string {
     while (isBlankCode(text.charCodeAt(i))) {
       i++;
     }
-    code = text.charCodeAt(i);
-    if (code !== CODE_EQ && code !== CODE_COLON) {
+    // 문자 코드 두 개를 직접 비교한다 — `text.slice()`로 2자를 떼어 문자열 비교하면 매번
+    // 작은 문자열을 새로 만들어야 해서, 구분자 없는 글이 아주 길 때(예: `"DB_PASSWORD"`
+    // 반복) 전체 성능에 눈에 띄게 더해진다.
+    const c0 = text.charCodeAt(i);
+    const c1 = text.charCodeAt(i + 1);
+    if (
+      (c0 === CODE_COLON && c1 === CODE_EQ) || // :=
+      (c0 === CODE_QMARK && c1 === CODE_EQ) || // ?=
+      (c0 === CODE_EQ && c1 === CODE_GT) || // =>
+      (c0 === CODE_EQ && c1 === CODE_COLON) // =:
+    ) {
+      i += 2;
+    } else if (c0 === CODE_EQ || c0 === CODE_COLON) {
+      i += 1;
+    } else {
       continue;
     }
-    i++;
     while (isBlankCode(text.charCodeAt(i))) {
       i++;
     }
     const sepEnd = i;
 
-    // 값: 따옴표로 감쌌으면 따옴표 안 전체, 아니면 공백·&·; 전까지(상한 없음).
+    // 값: 따옴표로 감쌌으면 따옴표 안 전체, 닫는 따옴표가 없으면(예: `password="hunter2`로
+    // 글이 끊김) 따옴표 없는 값처럼 공백·&·; 전까지(상한 없음, 하나도 없으면 끝까지) 가린다.
     let valueEnd: number;
     code = text.charCodeAt(i);
     if (code === CODE_DQUOTE || code === CODE_SQUOTE) {
       const close = text.indexOf(String.fromCharCode(code), i + 1);
-      if (close === -1) {
-        continue;
-      }
-      valueEnd = close + 1;
+      valueEnd = close === -1 ? scanBareValueEnd(text, i) : close + 1;
     } else {
-      let j = i;
-      while (j < text.length) {
-        const c = text.charCodeAt(j);
-        if (
-          c === CODE_SPACE ||
-          c === CODE_TAB ||
-          c === CODE_LF ||
-          c === CODE_CR ||
-          c === CODE_AMP ||
-          c === CODE_SEMI
-        ) {
-          break;
-        }
-        j++;
-      }
-      if (j === i) {
-        continue; // 값이 없다.
-      }
-      valueEnd = j;
+      valueEnd = scanBareValueEnd(text, i);
+    }
+    if (valueEnd === i) {
+      continue; // 값이 없다.
     }
 
     const name = text.slice(nameStart, nameEnd);
@@ -179,15 +228,17 @@ const rules: readonly Rule[] = [
   {
     // gitleaks에 해당 이름의 규칙 없음(자체 규칙, 설계 §4.5 표 2행): scheme://user:pass@ → 스킴은 남기고
     // 자격 증명만 가린다. 사용자 이름은 없을 수 있고(`scheme://:pass@host`), 비밀번호 안에
-    // `@`·`/`·`#`가 날것으로 섞여도 **마지막** `@` 앞까지를 비밀번호로 본다(탐욕적 매칭이 자동으로
-    // 가장 긴 후보에서 뒤로 물러나며 찾아 준다). 재앙적 백트래킹을 피하려고 사용자·비밀번호 모두
-    // 길이 상한을 둔다(실제 URL 자격 증명이 이보다 길 일은 거의 없다). 스킴 이름도 15자로 넉넉히
-    // 좁혀 둔다(가장 긴 흔한 스킴 `postgresql`도 10자) — 넓게 두면 스킴이 전혀 없는 긴 글에서
-    // 글자마다 "://"를 못 찾고 되짚는 비용이 쌓인다.
+    // `@`·`/`·`#`가 날것으로 섞여도 **마지막** `@` 앞까지를 비밀번호로 본다 — 비밀번호를
+    // "`@`가 아닌 꾸러미(상한 300자) + `@`"의 반복으로 써서, 탐욕적 매칭이 반복 횟수를 하나씩
+    // 줄여가며(글자 하나씩이 아니라) 마지막 `@`를 찾는다. 스킴은 임의의 글자가 아니라 흔히 쓰는
+    // 이름만 받는다 — 임의의 영문자를 다 받으면 스킴이 전혀 없는 글에서 글자마다 스킴처럼
+    // 시도하다 비밀번호 쪽까지 가서 되짚는 시도가 쌓여 재앙적으로 느려진다(실측: 20만 자
+    // 안팎에서 수백 ms). 사용자 이름·비밀번호 꾸러미 모두 상한을 둬 한 자리에서의 되짚기도 작게
+    // 막는다.
     name: "url-credentials",
     regex:
-      /([a-zA-Z][a-zA-Z0-9+.-]{0,15}:\/\/)[^\s'"`:]{0,200}:[^\s'"`]{0,2000}@/g,
-    replace: (_m, scheme) => `${scheme}${tag("url-credentials")}`,
+      /(https?|ftps?|sftp|ssh|git|rediss?|postgres(?:ql)?|mongodb(?:\+srv)?|mysql|amqps?|wss?|smtps?|ldaps?|file):\/\/[^\s'"`:]{0,100}:(?:[^\s@'"`]{0,300}@)*[^\s@'"`]{0,300}@/gi,
+    replace: (_m, scheme) => `${scheme}://${tag("url-credentials")}`,
   },
   {
     // gitleaks "github-pat": ghp_[0-9a-zA-Z]{36} · "github-fine-grained-pat": github_pat_\w{82}
