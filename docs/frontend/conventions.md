@@ -1,6 +1,6 @@
 # 프론트엔드 개발 컨벤션
 
-화면 기술(프레임워크·렌더러)은 0단계에서 정한다([ADR 001](../adr/001-local-only-hook-events.md#0단계에서-정할-것)). 아래는 기술과 관계없이 지키는 규칙이다.
+화면 기술은 0단계에서 정했다([ADR 002](../adr/002-stage-0-stack.md)): **Vite 8 + React 19 SPA**, 렌더러는 **PixiJS 8**을 `useEffect` 안에서 명령형으로 사용(`@pixi/react` 없이, 2단계에서 설치 — Pixi 자체 ticker가 렌더 루프). 아래는 그 결정과 기술과 관계없이 지키는 규칙이다.
 
 ---
 
@@ -25,15 +25,17 @@
 
 ## 픽셀아트 렌더링
 
-- 그림을 키울 때 흐려지지 않게 한다 — 캔버스 `imageSmoothingEnabled = false`, CSS `image-rendering: pixelated`.
+- 그림을 키울 때 흐려지지 않게 한다 — 텍스처를 불러오기 전에 `TextureStyle.defaultOptions.scaleMode = 'nearest'`, `roundPixels: true`, CSS `image-rendering: pixelated`.
 - 확대는 정수 배율로만 한다(1×·2×·3×…). 화면 크기에 맞출 때도 정수 배율 중 가장 큰 것을 고른다.
 - 캐릭터·물건의 좌표는 정수 픽셀로 반올림해 그린다(번짐 방지).
-- 렌더 루프는 하나만 둔다(`requestAnimationFrame`). 탭이 안 보이면 멈춘다.
-- 스프라이트 시트·타일 크기는 0단계에서 하나로 정해 여기에 적는다.
+- 렌더 루프는 하나만 둔다 — PixiJS의 ticker. 탭이 안 보이면 멈춘다.
+- 타일 크기는 **16×16**, 정수 3~4배 확대(2단계에서 에셋과 함께 확정).
+- 짧은 활동은 화면에서 최소 ~300ms는 보여 준다 — 빠른 도구가 깜빡이지 않게(2단계 규칙).
+- 패널(말풍선 바깥 UI) 스타일은 **CSS Modules**(Vite 내장, 의존성 없음).
 
 ## 말풍선
 
-- **텍스트로만 그린다** — DOM이면 `textContent`, 캔버스면 `fillText`. `innerHTML`·`dangerouslySetInnerHTML` 금지([보안 S5](../security/local-data.md#s5-화면에-그리기)).
+- **DOM 오버레이**(캐릭터 좌표에 맞춘 요소)에 **`textContent`만** 적는다. `innerHTML`·`dangerouslySetInnerHTML` 금지([보안 S5](../security/local-data.md#s5-화면에-그리기)). 캔버스(PixiJS) 위에 글자를 직접 그리지 않는다 — 한글 비트맵 글꼴은 11,172자라 비현실적이고, DOM 규칙 하나로 S5를 지킬 수 있다.
 - 비밀값 가리기는 서버가 한다. 화면은 받은 글을 그대로(길이만 줄여) 그린다.
 
 ## 바깥 자원

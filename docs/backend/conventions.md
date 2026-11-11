@@ -1,6 +1,6 @@
 # 백엔드 개발 컨벤션 — 로컬 서버 · hook · 이벤트 계약
 
-서버 기술은 0단계에서 정한다([ADR 001](../adr/001-local-only-hook-events.md#0단계에서-정할-것)). 아래는 기술과 관계없이 지키는 규칙이다. 보안 규칙은 [로컬 데이터 보안](../security/local-data.md)이 우선한다.
+서버·hook 기술은 0단계에서 정했다([ADR 002](../adr/002-stage-0-stack.md)). 아래는 그 결정과 지켜야 하는 규칙이다. 보안 규칙은 [로컬 데이터 보안](../security/local-data.md)이 우선한다.
 
 ---
 
@@ -16,15 +16,28 @@ packages/shared/  ← 이벤트 계약 (hook 원본 이벤트 → 화면용 이�
 ## 이벤트 계약 (`packages/shared`)
 
 - 두 층으로 나눈다.
-  - **받는 이벤트** — Claude Code hook이 주는 모양. 0단계에서 hook 문서로 확인해 적는다. 모르는 필드는 버린다.
+  - **받는 이벤트** — Claude Code hook이 주는 모양. [ADR 002](../adr/002-stage-0-stack.md#결정) §hook 이벤트에 받는 이벤트 이름·필드를 적었다(1단계에서 실제 세션으로 다시 확인). 모르는 필드·모르는 이벤트는 버린다.
   - **화면 이벤트** — 서버가 정규화해 화면에 보내는 모양. 화면은 이것만 안다.
-- 화면 이벤트에는 캐릭터를 그리는 데 필요한 것만 둔다: 세션 ID, 에이전트 ID·종류, 상태(PRD의 상태 → 행동 표), 말풍선 글(가린 뒤), 시각.
+- 화면 이벤트에는 캐릭터를 그리는 데 필요한 것만 둔다: 세션 ID, 에이전트 ID·종류, **상태 + 활동**(아래 "상태·활동 분류"), 말풍선 글(가린 뒤), 시각.
 - 계약을 바꾸는 작업은 동시에 하나만 한다(병렬 규칙). 바꾸면 web·server 테스트를 같이 돌린다.
+
+### 상태·활동 분류
+
+캐릭터 하나는 언제나 **상태 하나 + 활동 하나**를 갖는다([PRD](../prd.md#2-상태활동--행동), ADR 002).
+
+- **상태**(5): `working`·`waiting`·`done`·`idle`·`failed`. `waiting`은 이유(`permission`·`question`)를 같이 둔다.
+- **활동**(10, `status = working`일 때만): `think`·`read`·`search`·`fetch`·`edit`·`delete`·`execute`·`send`·`delegate`·`other`. 이름은 ACP `ToolKind`를 그대로 쓰고 `send`·`delegate`만 더했다.
+- **도구 → 분류**는 `packages/shared`의 순수 함수 하나로 한다. 순서: ① 내장 도구는 직접 적은 표 → ② MCP 도구(`mcp__<서버>__<도구>`)는 이름의 동사 규칙(`send|post|reply|publish|invite|pay`→`send`, `delete|remove`→`delete`, `create|update|write|edit`→`edit`, `search|find|query`→`search`, `get|list|read`→`read`) → ③ `other`. **Bash는 명령 내용을 보지 않고 언제나 `execute`** — 명령 원문 해석은 비밀값·오판 위험이 크다.
+- 이 표 전체를 1단계에서 Zod 스키마 + 단위 테스트로 고정한다.
 
 ## 서버
 
-- `127.0.0.1`에만 바인딩한다(보안 S1). 포트는 설정 한 곳에서만.
+서버는 **Hono + `@hono/node-server` 2 + `ws`**(Node에 WebSocket 서버가 내장되어 있지 않다). 계약 검사는 **Zod 4**(1단계에서 설치). 실행은 Node 내장 TS 형 제거.
+
+- `127.0.0.1`에만 바인딩한다(보안 S1). **호스트는 코드에 고정**하고 환경 변수로 바꿀 수 없다. 포트만 `packages/shared`의 설정 모듈에서 읽고 환경 변수(`AGENT_OFFICE_SERVER_PORT`·`AGENT_OFFICE_WEB_PORT`)로 덮을 수 있다.
+- `startServer(port): Promise<RunningServer>` 함수로 둔다(`apps/server/src/server.ts`) — 포트를 주입받게 해서, 3단계 데스크톱 앱(Electron 트레이)이 같은 함수를 그대로 가져다 쓸 수 있게 한다.
 - 경로는 두 개로 시작한다 — 이벤트 받기(`POST /events`, hook 전용 — 보안 S3)와 화면 연결(WebSocket — 보안 S2).
+- `/events`는 **항상 본문 없는 `204`**로 답한다. 받은 이벤트 내용이 무엇이든 응답은 같다 — 응답 본문이 Claude Code에 결정으로 읽힐 수 있어서다(보안 S8).
 - 받은 이벤트는 **검사 → 가리기 → 정규화 → 중계** 순서로만 흐른다. 가리기 전의 글을 로그·메모리·소켓 어디에도 남기지 않는다.
 - 상태는 메모리에만 둔다(보안 S6). 세션·에이전트가 일정 시간 조용하면 정리한다.
 - 화면이 새로 연결하면 지금 상태(에이전트 목록·마지막 말풍선)를 먼저 보내고, 그 뒤 이벤트를 이어 보낸다.
@@ -32,11 +45,15 @@ packages/shared/  ← 이벤트 계약 (hook 원본 이벤트 → 화면용 이�
 
 ## hook 스크립트
 
-- 보안 S8을 그대로 지킨다: stdout 없음, 항상 종료 코드 0, 짧은 시간 제한, 실패는 조용히 버림, 입력을 실행하거나 셸에 끼워 넣지 않음.
-- Windows·macOS·Linux에서 같은 스크립트가 돌게 Node로 쓴다(셸 스크립트 금지).
-- 설치는 사용자 설정을 바꾸므로 설치 스크립트가 바뀔 내용을 먼저 보여 주고 확인을 받는다.
+**백그라운드 명령형 hook**(설정에 `async: true`) + 빌드 없이 그대로 도는 순수 JS(`.mjs`), 의존성 없음([ADR 002](../adr/002-stage-0-stack.md)).
+
+- 표준 입력을 읽어, 설치 때 만든 **설치별 비밀 토큰**을 헤더에 붙여 `fetch`로 `/events`에 POST한다(보안 S3). 시간 제한 1초, 오류는 모두 무시, stdout 없음, **항상 종료 코드 0**(보안 S8).
+- 받은 입력 내용을 실행하거나 셸에 끼워 넣지 않는다. 표준 입력을 그대로 넘기기만 한다.
+- Windows에서 셸 차이를 피하려고 **셸을 거치지 않는 실행 형태**(`node <절대 경로>`)로 등록한다.
+- `onFailure: "block"`을 쓰지 않는다(보안 S8) — hook은 관찰만 한다.
+- `hooks/`에는 이 스크립트와 **설치·제거 스크립트**를 둔다. 설치 스크립트는 `~/.claude/settings.json`에 바뀔 내용을 먼저 보여 주고 확인을 받으며, Windows 경로는 대소문자 무시로 비교한다(재설치 때 중복 항목이 쌓이는 것을 막음). 설치·제거 구현은 1단계, 🔴.
 
 ## 코드
 
 - TypeScript strict, `any` 금지. 꼭 넓게 받아야 하는 곳(hook 원본 JSON)은 `unknown`으로 받아 계약 스키마로 좁힌다.
-- 환경 설정(포트 등)은 설정 모듈 한 곳에서 읽는다.
+- 환경 설정(포트 등)은 설정 모듈(`packages/shared`) 한 곳에서 읽는다.
