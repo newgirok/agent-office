@@ -63,6 +63,7 @@ superpowers 플러그인의 흐름을 따르고, 아래 ★ 지점에서는 반�
 - 에이전트 이벤트를 디스크에 남기는 기능과 그 보관 기간
 - 새 에셋(그림·소리·글꼴) — 출처·라이선스를 [에셋 출처 대장](docs/operations/asset-provenance.md)에 먼저 적는다
 - 새 의존성 추가
+- git hook(`.githooks/`) 추가·수정 — push 때 이 PC에서 자동으로 실행된다
 - main 머지
 
 ## 병렬 규칙
