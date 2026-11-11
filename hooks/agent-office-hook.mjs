@@ -14,7 +14,9 @@ import { join } from "node:path";
 
 const HOME_DIR_NAME = ".agent-office";
 const MAX_BODY_BYTES = 1024 * 1024; // 1MiB
-const REQUEST_TIMEOUT_MS = 1000;
+// 로컬 서버는 수 ms 안에 응답한다 — 시간 초과 경로가 워치독(1500ms)보다
+// 넉넉히(~800ms) 먼저 끝나도록 짧게 잡는다.
+const REQUEST_TIMEOUT_MS = 700;
 const WATCHDOG_MS = 1500;
 
 // 무슨 일이 있어도 1.5초 안에 끝난다.

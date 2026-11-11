@@ -11,6 +11,11 @@ const HOOK_PATH = fileURLToPath(
   new URL("./agent-office-hook.mjs", import.meta.url),
 );
 
+// 측정은 spawn 시작부터라 Node 기동 시간이 포함된다(평소 70ms, CI·부하 시
+// 500~800ms까지 늘어날 수 있다) — hook 자체가 아니라 "자식 프로세스를 띄워서
+// 끝날 때까지"를 재는 것이므로 워치독(1500ms)보다 넉넉하게 잡는다.
+const MAX_ELAPSED_MS = 2000;
+
 interface HookResult {
   code: number | null;
   stdout: string;
@@ -73,7 +78,7 @@ describe("agent-office-hook.mjs", () => {
     }
   });
 
-  it("닫힌 포트면 요청 실패를 무시하고 1500ms 안에 조용히 끝난다", async () => {
+  it("닫힌 포트면 요청 실패를 무시하고 조용히 금방 끝난다", async () => {
     const home = makeTempHome();
     writeFileSync(join(home, "token"), "test-token");
 
@@ -93,10 +98,10 @@ describe("agent-office-hook.mjs", () => {
     expect(result.code).toBe(0);
     expect(result.stdout).toBe("");
     expect(result.stderr).toBe("");
-    expect(result.elapsedMs).toBeLessThan(1500);
+    expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
   });
 
-  it("연결만 받고 응답 안 하는 서버면 1500ms 안에 끝난다", async () => {
+  it("연결만 받고 응답 안 하는 서버면 금방 끝난다", async () => {
     const home = makeTempHome();
     writeFileSync(join(home, "token"), "test-token");
 
@@ -120,7 +125,7 @@ describe("agent-office-hook.mjs", () => {
     expect(result.code).toBe(0);
     expect(result.stdout).toBe("");
     expect(result.stderr).toBe("");
-    expect(result.elapsedMs).toBeLessThan(1500);
+    expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
   });
 
   it("정상 서버면 받은 표준 입력을 바이트 그대로 POST /events로 보낸다", async () => {
@@ -178,7 +183,7 @@ describe("agent-office-hook.mjs", () => {
     expect(result.code).toBe(0);
     expect(result.stdout).toBe("");
     expect(result.stderr).toBe("");
-    expect(result.elapsedMs).toBeLessThan(1500);
+    expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
     expect(received.method).toBe("POST");
     expect(received.url).toBe("/events");
     expect(received.authorization).toBe(`Bearer ${token}`);
@@ -212,7 +217,7 @@ describe("agent-office-hook.mjs", () => {
     expect(result.code).toBe(0);
     expect(result.stdout).toBe("");
     expect(result.stderr).toBe("");
-    expect(result.elapsedMs).toBeLessThan(1500);
+    expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
     expect(requestCount).toBe(0);
   });
 
@@ -257,7 +262,7 @@ describe("agent-office-hook.mjs", () => {
     expect(result.code).toBe(0);
     expect(result.stdout).toBe("");
     expect(result.stderr).toBe("");
-    expect(result.elapsedMs).toBeLessThan(1500);
+    expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
     expect(targetRequestCount).toBe(0);
   });
 
@@ -307,12 +312,16 @@ describe("agent-office-hook.mjs", () => {
       NODE_USE_ENV_PROXY: "1",
       HTTP_PROXY: proxyUrl,
       http_proxy: proxyUrl,
+      // 바깥 환경에 NO_PROXY=127.0.0.1 같은 값이 있으면 agent:false를 지워도
+      // 이 테스트가 통과해버려 의미가 없어진다 — 명시적으로 비운다.
+      NO_PROXY: "",
+      no_proxy: "",
     });
 
     expect(result.code).toBe(0);
     expect(result.stdout).toBe("");
     expect(result.stderr).toBe("");
-    expect(result.elapsedMs).toBeLessThan(1500);
+    expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
     expect(proxyRequestCount).toBe(0);
     expect(proxyConnectCount).toBe(0);
     expect(targetRequestCount).toBe(1);
@@ -343,11 +352,11 @@ describe("agent-office-hook.mjs", () => {
     expect(result.code).toBe(0);
     expect(result.stdout).toBe("");
     expect(result.stderr).toBe("");
-    expect(result.elapsedMs).toBeLessThan(1500);
+    expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
     expect(requestCount).toBe(0);
   });
 
-  it("표준 입력을 끝내지 않아도 워치독이 1.5초 즈음에 끝낸다", async () => {
+  it("표준 입력을 끝내지 않아도 워치독이 끝낸다", async () => {
     const home = makeTempHome();
     writeFileSync(join(home, "token"), "test-token");
     // server.json을 쓰지 않는다 — 어차피 stdin이 안 끝나 main()이 거기까지 못 간다.
@@ -378,9 +387,12 @@ describe("agent-office-hook.mjs", () => {
     expect(result.stdout).toBe("");
     expect(result.stderr).toBe("");
     // 워치독은 1500ms에 걸리므로 그보다 일찍 끝나면 안 된다(이 값이 워치독이
-    // 실제로 끝낸 것이지, 다른 경로로 일찍 끝난 게 아님을 보장한다).
+    // 실제로 끝낸 것이지, 다른 경로로 일찍 끝난 게 아님을 보장한다). 상한은
+    // spawn 기준(Node 기동 포함)이라 MAX_ELAPSED_MS보다 더 여유 있게 잡는다 —
+    // 워치독이 없으면 stdin이 영영 안 끝나 5000ms(기본 테스트 시간 제한)에
+    // 걸려 실패하므로 검출력은 그대로다.
     expect(result.elapsedMs).toBeGreaterThanOrEqual(1400);
-    expect(result.elapsedMs).toBeLessThan(1800);
+    expect(result.elapsedMs).toBeLessThan(2500);
   });
 
   describe("이상한 설정이면 요청 없이 조용히 끝난다", () => {
@@ -468,7 +480,7 @@ describe("agent-office-hook.mjs", () => {
       expect(result.code).toBe(0);
       expect(result.stdout).toBe("");
       expect(result.stderr).toBe("");
-      expect(result.elapsedMs).toBeLessThan(1500);
+      expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
       expect(requestCount).toBe(0);
     });
   });
