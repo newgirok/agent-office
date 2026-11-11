@@ -7,15 +7,17 @@
 
 import { useSyncExternalStore, type JSX } from "react";
 import type { AgentView } from "@agent-office/shared/screen";
-import type { OfficeStore } from "../../lib/office/office-store.ts";
+import type {
+  OfficeSnapshot,
+  OfficeStore,
+} from "../../lib/office/office-store.ts";
 import styles from "./event-list.module.css";
 
-const CONNECTION_LABEL: Record<"connecting" | "open" | "reconnecting", string> =
-  {
-    connecting: "연결 중",
-    open: "연결됨",
-    reconnecting: "다시 연결 중",
-  };
+const CONNECTION_LABEL: Record<OfficeSnapshot["connection"], string> = {
+  connecting: "연결 중",
+  open: "연결됨",
+  reconnecting: "다시 연결 중",
+};
 
 function pad2(value: number): string {
   return value.toString().padStart(2, "0");
@@ -56,9 +58,12 @@ function groupBySession(agents: readonly AgentView[]): SessionGroup[] {
 }
 
 export function EventList(props: { store: OfficeStore }): JSX.Element {
+  // `OfficeStore`의 `subscribe`·`getSnapshot`은 함수 타입 프로퍼티라 매 렌더
+  // 같은 레퍼런스다 — 여기서 새 화살표 함수로 감싸면 그 안정성이 깨져
+  // 렌더마다 구독이 풀렸다 다시 걸리므로 그대로 넘긴다.
   const snapshot = useSyncExternalStore(
-    (listener) => props.store.subscribe(listener),
-    () => props.store.getSnapshot(),
+    props.store.subscribe,
+    props.store.getSnapshot,
   );
   const groups = groupBySession(snapshot.agents);
 

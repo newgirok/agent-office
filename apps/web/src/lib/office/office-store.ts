@@ -20,8 +20,12 @@ export interface OfficeSnapshot {
 }
 
 export interface OfficeStore {
-  subscribe(listener: () => void): () => void;
-  getSnapshot(): OfficeSnapshot;
+  // 메서드 축약형(`subscribe(...)`)이 아니라 함수 타입 프로퍼티로 선언한다 —
+  // 그래야 `props.store.subscribe`를 값으로 꺼내 써도 묶이지 않은(`this`) 메서드로
+  // 보지 않고(`@typescript-eslint/unbound-method` 없음), 매 렌더 같은 함수
+  // 레퍼런스를 돌려줘 `useSyncExternalStore`가 안정된 구독 함수를 쓸 수 있다.
+  subscribe: (listener: () => void) => () => void;
+  getSnapshot: () => OfficeSnapshot;
 }
 
 const CLOSE_GRACE_MS = 200;
@@ -114,14 +118,27 @@ export function createOfficeStore(opts: {
 
   function connect(): void {
     gotMessage = false;
+    // 완전히 닫힌 뒤 새로 구독해 다시 연결할 때는(재연결 대기 중이 아니라면)
+    // 옛 "연결됨"이 남지 않게 "연결 중"으로 되돌린다. 재연결 시도(이미
+    // "다시 연결 중")는 그 표시를 그대로 유지한다.
+    if (snapshot.connection !== "reconnecting") {
+      setConnection("connecting");
+    }
     const ws = new WebSocketCtor(opts.url);
     socket = ws;
 
     ws.onopen = () => {
+      // 이 사이에 다른 소켓으로 바뀌었으면(버린 소켓) 무시한다.
+      if (socket !== ws) {
+        return;
+      }
       setConnection("open");
     };
 
     ws.onmessage = (event) => {
+      if (socket !== ws) {
+        return;
+      }
       const msg = parseScreenMessage(event.data as unknown);
       if (msg !== null) {
         applyMessage(msg);
@@ -129,6 +146,11 @@ export function createOfficeStore(opts: {
     };
 
     ws.onclose = () => {
+      // close()는 비동기라 이미 다른 소켓으로 바뀐 뒤(버린 소켓이 된 뒤)
+      // 늦게 올 수 있다 — 그러면 이 소켓의 close는 더 이상 유효하지 않다.
+      if (socket !== ws) {
+        return;
+      }
       socket = null;
       if (listeners.size === 0) {
         return;

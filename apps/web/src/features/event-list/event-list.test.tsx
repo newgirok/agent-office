@@ -1,11 +1,54 @@
 // @vitest-environment jsdom
 import { cleanup, render } from "@testing-library/react";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 import type { AgentView } from "@agent-office/shared/screen";
-import type { OfficeStore } from "../../lib/office/office-store.ts";
+import {
+  createOfficeStore,
+  type OfficeStore,
+} from "../../lib/office/office-store.ts";
 import { EventList } from "./event-list.tsx";
 
 afterEach(cleanup);
+
+// subscribe·getSnapshot이 매 렌더 안정된 함수인지 확인하려고 실제 스토어를
+// 쓴다 — 가짜 WebSocket은 연결 횟수만 센다.
+class FakeWebSocket {
+  static instances: FakeWebSocket[] = [];
+  url: string;
+  onopen: (() => void) | null = null;
+  onmessage: ((event: { data: string }) => void) | null = null;
+  onclose: (() => void) | null = null;
+
+  constructor(url: string) {
+    this.url = url;
+    FakeWebSocket.instances.push(this);
+  }
+
+  close(): void {
+    this.onclose?.();
+  }
+}
+
+interface ScheduledCall {
+  fn: () => void;
+  ms: number;
+}
+
+function makeSchedule(): {
+  schedule: (fn: () => void, ms: number) => () => void;
+  calls: ScheduledCall[];
+} {
+  const calls: ScheduledCall[] = [];
+  const schedule = (fn: () => void, ms: number): (() => void) => {
+    calls.push({ fn, ms });
+    return () => {};
+  };
+  return { schedule, calls };
+}
+
+beforeEach(() => {
+  FakeWebSocket.instances = [];
+});
 
 function storeWith(agents: AgentView[]): OfficeStore {
   const snapshot = { connection: "open" as const, agents };
@@ -57,4 +100,36 @@ it("지연을 ms 단위로 보여준다", () => {
   const { container } = render(<EventList store={storeWith(agents)} />);
 
   expect(container.textContent).toContain("123ms");
+});
+
+it("같은 세션의 에이전트 둘은 한 묶음(h2 하나)에 들어간다", () => {
+  const agents = [
+    agent({ key: "a", sessionId: "s1", agentId: null }),
+    agent({
+      key: "b",
+      sessionId: "s1",
+      agentId: "sub-1",
+      agentType: "reviewer",
+    }),
+  ];
+  const { container } = render(<EventList store={storeWith(agents)} />);
+
+  expect(container.querySelectorAll("h2")).toHaveLength(1);
+  expect(container.querySelectorAll("li")).toHaveLength(2);
+});
+
+it("여러 번 다시 그려도 연결은 한 번만 열리고 닫기 타이머가 예약되지 않는다", () => {
+  const { schedule, calls } = makeSchedule();
+  const store = createOfficeStore({
+    url: "ws://127.0.0.1:4280/ws",
+    WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
+    schedule,
+  });
+
+  const { rerender } = render(<EventList store={store} />);
+  rerender(<EventList store={store} />);
+  rerender(<EventList store={store} />);
+
+  expect(FakeWebSocket.instances).toHaveLength(1);
+  expect(calls).toHaveLength(0);
 });
