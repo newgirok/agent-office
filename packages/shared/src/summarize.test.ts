@@ -1,0 +1,70 @@
+import { describe, expect, it } from "vitest";
+import { summarizeTool } from "./summarize.ts";
+
+describe("summarizeTool", () => {
+  it("summarizes Read by file name", () => {
+    expect(summarizeTool("Read", { file_path: "C:/w/app/src/auth.ts" })).toBe(
+      "auth.ts 읽는 중",
+    );
+  });
+
+  it("summarizes Grep by pattern", () => {
+    expect(summarizeTool("Grep", { pattern: "useSession" })).toBe(
+      '"useSession" 찾는 중',
+    );
+  });
+
+  it("summarizes Edit/Write by file name", () => {
+    expect(summarizeTool("Edit", { file_path: "src/relay.ts" })).toBe(
+      "relay.ts 고치는 중",
+    );
+    expect(summarizeTool("Write", { file_path: "src/relay.ts" })).toBe(
+      "relay.ts 고치는 중",
+    );
+  });
+
+  it("summarizes Bash by the command's first line", () => {
+    expect(summarizeTool("Bash", { command: "pnpm test\necho done" })).toBe(
+      "pnpm test 실행 중",
+    );
+  });
+
+  it("summarizes WebSearch by query", () => {
+    expect(summarizeTool("WebSearch", { query: "foo" })).toBe("웹 검색: foo");
+  });
+
+  it("summarizes WebFetch by the URL's host", () => {
+    expect(
+      summarizeTool("WebFetch", { url: "https://docs.example.com/a?b=c" }),
+    ).toBe("웹 읽기: docs.example.com");
+  });
+
+  it("falls back to the tool name when WebFetch's URL is malformed", () => {
+    expect(summarizeTool("WebFetch", { url: "not a url" })).toBe("WebFetch");
+  });
+
+  it("summarizes Agent by subagent_type, falling back to description", () => {
+    expect(summarizeTool("Agent", { subagent_type: "reviewer" })).toBe(
+      "reviewer에게 맡김",
+    );
+    expect(summarizeTool("Agent", { description: "리뷰 진행" })).toBe(
+      "리뷰 진행에게 맡김",
+    );
+  });
+
+  it("keeps the file name only, with the dot-file name untouched", () => {
+    expect(summarizeTool("Read", { file_path: "C:/w/.env.local" })).toBe(
+      ".env.local 읽는 중",
+    );
+  });
+
+  it("summarizes MCP tools as server · tool", () => {
+    expect(summarizeTool("mcp__gmail__send_email", {})).toBe(
+      "gmail · send_email",
+    );
+  });
+
+  it("falls back to the tool name when no material is present", () => {
+    expect(summarizeTool("Edit", {})).toBe("Edit");
+  });
+});
