@@ -5,17 +5,19 @@
 // 승인 필수 영역이라, 테스트·자동화는 반드시 AGENT_OFFICE_CLAUDE_SETTINGS·
 // AGENT_OFFICE_HOME을 임시 경로로 지정해서만 이 스크립트를 실행한다.
 
-import { rmSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import {
   backupIfMissing,
+  canPurgeHome,
   confirm,
   diffEvents,
-  isHomeSafeToPurge,
+  isValidHooksStructure,
+  purgeKnownFiles,
   readSettingsRaw,
   resolveHome,
   resolveSettingsPath,
+  resolveWriteTarget,
   toPosixPath,
   uninstallNextSettings,
   writeSettingsAtomic,
@@ -32,7 +34,7 @@ function printPlan(settingsPath, changedEvents, purge, home) {
     }
   }
   if (purge) {
-    console.log(`--purge: 홈 폴더를 지웁니다: ${home}`);
+    console.log(`--purge: 홈 폴더(아는 파일만)를 지웁니다: ${home}`);
   }
 }
 
@@ -46,6 +48,19 @@ async function main() {
   const settingsPath = resolveSettingsPath(env, homedir());
   const hookPathForArgs = toPosixPath(resolve(join(home, "hook.mjs")));
 
+  if (purge) {
+    const safe = canPurgeHome(home, {
+      homeDir: homedir(),
+      settingsDir: dirname(resolve(settingsPath)),
+      cwd: process.cwd(),
+    });
+    if (!safe) {
+      console.error(`안전하지 않은 홈 폴더라 --purge를 거절합니다: ${home}`);
+      process.exitCode = 1;
+      return;
+    }
+  }
+
   const readResult = readSettingsRaw(settingsPath);
   if (readResult.parseError) {
     console.error(
@@ -55,16 +70,28 @@ async function main() {
     return;
   }
   const settings = readResult.settings;
-  const nextSettings = uninstallNextSettings(settings, hookPathForArgs);
-  const changedEvents = diffEvents(settings.hooks, nextSettings.hooks);
-
-  printPlan(settingsPath, changedEvents, purge, home);
-
-  if (purge && !isHomeSafeToPurge(home, env)) {
-    console.error(`안전하지 않은 홈 폴더라 --purge를 거절합니다: ${home}`);
+  if (!isValidHooksStructure(settings.hooks)) {
+    console.error(
+      `settings.json의 hooks 구조가 예상과 달라 손대지 않습니다: ${settingsPath}`,
+    );
     process.exitCode = 1;
     return;
   }
+
+  const nextSettings = uninstallNextSettings(settings, hookPathForArgs);
+  const allEventNames = Array.from(
+    new Set([
+      ...Object.keys(settings.hooks ?? {}),
+      ...Object.keys(nextSettings.hooks ?? {}),
+    ]),
+  );
+  const changedEvents = diffEvents(
+    settings.hooks,
+    nextSettings.hooks,
+    allEventNames,
+  );
+
+  printPlan(settingsPath, changedEvents, purge, home);
 
   if (!yes) {
     const ok = await confirm("계속할까요? (y/N) ");
@@ -75,12 +102,23 @@ async function main() {
   }
 
   if (readResult.exists && changedEvents.length > 0) {
-    backupIfMissing(settingsPath);
-    writeSettingsAtomic(settingsPath, nextSettings);
+    try {
+      backupIfMissing(settingsPath);
+      writeSettingsAtomic(resolveWriteTarget(settingsPath), nextSettings);
+    } catch (err) {
+      console.error(err.message);
+      process.exitCode = 1;
+      return;
+    }
   }
 
   if (purge) {
-    rmSync(home, { recursive: true, force: true });
+    const purged = purgeKnownFiles(home);
+    if (!purged) {
+      console.error(`다른 파일이 있어 폴더는 남겼습니다: ${home}`);
+      process.exitCode = 1;
+      return;
+    }
   }
 
   console.log("제거했습니다.");

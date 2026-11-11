@@ -17,9 +17,11 @@ import {
   confirm,
   diffEvents,
   installNextSettings,
+  isValidHooksStructure,
   readSettingsRaw,
   resolveHome,
   resolveSettingsPath,
+  resolveWriteTarget,
   toPosixPath,
   writeSettingsAtomic,
 } from "./hook-settings.mjs";
@@ -61,6 +63,18 @@ function ensureToken(home) {
   }
 }
 
+/** 설치가 끝난 뒤에만 부르는, 홈 폴더 쪽 파일 준비(토큰·server.json·hook.mjs 복사). */
+function prepareHomeFiles(home, port) {
+  mkdirSync(home, { recursive: true, mode: 0o700 });
+  ensureToken(home);
+  writeFileSync(
+    join(home, "server.json"),
+    `${JSON.stringify({ port })}\n`,
+    "utf8",
+  );
+  copyFileSync(join(SELF_DIR, "agent-office-hook.mjs"), join(home, "hook.mjs"));
+}
+
 function printPlan(settingsPath, changedEvents, handler) {
   console.log(`settings.json에 핸들러를 설치합니다: ${settingsPath}`);
   if (changedEvents.length === 0) {
@@ -92,15 +106,8 @@ async function main() {
   const home = resolveHome(env, homedir());
   const settingsPath = resolveSettingsPath(env, homedir());
 
-  mkdirSync(home, { recursive: true, mode: 0o700 });
-  ensureToken(home);
-  writeFileSync(
-    join(home, "server.json"),
-    `${JSON.stringify({ port })}\n`,
-    "utf8",
-  );
-  copyFileSync(join(SELF_DIR, "agent-office-hook.mjs"), join(home, "hook.mjs"));
-
+  // settings를 먼저 읽어 검사한다 — 여기서 중단되면(파싱 실패·구조 이상) 홈 폴더
+  // 쪽은 전혀 만들지 않는다(리뷰 M1).
   const readResult = readSettingsRaw(settingsPath);
   if (readResult.parseError) {
     console.error(
@@ -110,6 +117,13 @@ async function main() {
     return;
   }
   const settings = readResult.settings;
+  if (!isValidHooksStructure(settings.hooks)) {
+    console.error(
+      `settings.json의 hooks 구조가 예상과 달라 손대지 않습니다: ${settingsPath}`,
+    );
+    process.exitCode = 1;
+    return;
+  }
 
   const hookPathForArgs = toPosixPath(resolve(join(home, "hook.mjs")));
   const handler = buildHandler(process.execPath, hookPathForArgs);
@@ -135,8 +149,20 @@ async function main() {
     }
   }
 
-  backupIfMissing(settingsPath);
-  writeSettingsAtomic(settingsPath, nextSettings);
+  // 확인(또는 --yes) 뒤에만 홈 폴더 쪽에 손을 댄다(리뷰 M1).
+  prepareHomeFiles(home, port);
+
+  // settings 상위 폴더(예: ~/.claude)가 없을 수 있다(리뷰 M2).
+  mkdirSync(dirname(settingsPath), { recursive: true });
+
+  try {
+    backupIfMissing(settingsPath);
+    writeSettingsAtomic(resolveWriteTarget(settingsPath), nextSettings);
+  } catch (err) {
+    console.error(err.message);
+    process.exitCode = 1;
+    return;
+  }
 
   console.log(
     "설치했습니다. Node 위치가 바뀌면 다시 실행하세요. 서버는 pnpm dev로 켭니다.",
