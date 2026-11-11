@@ -22,7 +22,7 @@ import {
   MARKER_FILE_CONTENT,
   MARKER_FILE_NAME,
   readFileBytesIfExists,
-  readSettingsRaw,
+  readSettingsOnce,
   resolveHome,
   resolveSettingsPath,
   resolveWriteTarget,
@@ -129,14 +129,13 @@ async function main() {
   const home = resolveHome(env, homedir());
   const settingsPath = resolveSettingsPath(env, homedir());
 
-  // settings를 먼저 읽어 검사한다 — 여기서 중단되면(파싱 실패·구조 이상) 홈 폴더
-  // 쪽은 전혀 만들지 않는다(리뷰 M1).
-  const readResult = readSettingsRaw(settingsPath);
-  // F8: 사용자 확인을 기다리는 동안(또는 그 전후로) 다른 프로세스가 settings.json을
-  // 바꾼 뒤에 우리가 그 변경을 덮어쓰지 않도록, 쓰기 직전에 다시 비교할 스냅샷을
-  // 여기서 떠 둔다.
-  const settingsSnapshotBeforeConfirm = readFileBytesIfExists(settingsPath);
-  if (readResult.parseError) {
+  // settings를 먼저(한 번만) 읽어 검사한다 — 여기서 중단되면(파싱 실패·구조 이상)
+  // 홈 폴더 쪽은 전혀 만들지 않는다(리뷰 M1). F8: 같이 떠 둔 바이트 스냅샷은 사용자
+  // 확인을 기다리는 동안(또는 그 전후로) 다른 프로세스가 settings.json을 바꾼
+  // 뒤에 우리가 그 변경을 덮어쓰지 않도록, 쓰기 직전에 다시 비교할 때 쓴다.
+  const readResult = readSettingsOnce(settingsPath);
+  const settingsSnapshotBeforeConfirm = readResult.bytes;
+  if (!readResult.ok) {
     console.error(
       `settings.json을 읽을 수 없습니다(JSON 파싱 실패, 손대지 않습니다): ${settingsPath}`,
     );
@@ -176,22 +175,13 @@ async function main() {
     }
   }
 
-  // 확인(또는 --yes) 뒤에만 홈 폴더 쪽에 손을 댄다(리뷰 M1).
-  try {
-    prepareHomeFiles(home, port);
-  } catch (err) {
-    console.error(
-      `홈 폴더를 준비하지 못했습니다(${err.code ?? err.message}): ${home}`,
-    );
-    process.exitCode = 1;
-    return;
-  }
-
   // settings 상위 폴더(예: ~/.claude)가 없을 수 있다(리뷰 M2).
   mkdirSync(dirname(settingsPath), { recursive: true });
 
-  // F8: 쓰기 직전에 다시 읽어, 확인을 기다리는 동안 settings.json이 바뀌었으면
-  // (다른 설치기·에디터 등) 쓰지 않고 중단한다.
+  // F8: 다시 읽어, 확인을 기다리는 동안 settings.json이 바뀌었으면(다른 설치기·
+  // 에디터 등) 쓰지 않고 중단한다. Task 7: 이 재확인보다 먼저 홈 폴더 쪽에 손을
+  // 대면 "settings는 안 바뀌고 홈 폴더만 이미 생긴" 상태로 멈출 수 있어, 재확인을
+  // 통과한 뒤에만 `prepareHomeFiles`를 부른다.
   if (
     !snapshotsEqual(
       settingsSnapshotBeforeConfirm,
@@ -200,6 +190,18 @@ async function main() {
   ) {
     console.error(
       "확인하는 동안 settings.json이 바뀌었습니다. 다시 실행하세요.",
+    );
+    process.exitCode = 1;
+    return;
+  }
+
+  // 확인(또는 --yes)과 재확인을 모두 지난 뒤에만 홈 폴더 쪽에 손을 댄다(리뷰 M1,
+  // Task 7).
+  try {
+    prepareHomeFiles(home, port);
+  } catch (err) {
+    console.error(
+      `홈 폴더를 준비하지 못했습니다(${err.code ?? err.message}): ${home}`,
     );
     process.exitCode = 1;
     return;

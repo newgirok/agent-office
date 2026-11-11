@@ -654,6 +654,42 @@ describe("install.mjs / uninstall.mjs", () => {
     expect(readFileSync(settingsPath, "utf8")).toBe(changedByOther);
   });
 
+  // Task 7: 확인을 기다리는 동안 settings.json이 바뀌어 설치가 멈추면, 홈 폴더
+  // 쪽(token·server.json·hook.mjs·.agent-office-home)도 전혀 만들지 않아야 한다
+  // (재확인 뒤로 `prepareHomeFiles`를 옮겨야 함 — 그 전에는 재확인보다 먼저 홈
+  // 폴더를 만들어 버려서 "설정만 안 바뀌고 홈 폴더는 이미 생김" 상태가 됐었다).
+  it("F8(install) 레이스로 멈추면 홈 폴더에 아무 파일도 생기지 않는다", async () => {
+    const home = makeTempHome();
+    rmSync(home, { recursive: true, force: true }); // 홈 폴더는 아직 안 만든다.
+    const settingsDir = makeTempSettingsDir();
+    const settingsPath = join(settingsDir, "settings.json");
+    const original = JSON.stringify({ language: "korean" }, null, 2) + "\n";
+    writeFileSync(settingsPath, original, "utf8");
+
+    const changedByOther =
+      JSON.stringify({ language: "korean", disableAllHooks: true }, null, 2) +
+      "\n";
+
+    const result = await runCliRaceAfterPrompt(
+      INSTALL_PATH,
+      {
+        AGENT_OFFICE_HOME: home,
+        AGENT_OFFICE_CLAUDE_SETTINGS: settingsPath,
+      },
+      () => writeFileSync(settingsPath, changedByOther, "utf8"),
+    );
+
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(
+      "확인하는 동안 settings.json이 바뀌었습니다",
+    );
+    expect(existsSync(home)).toBe(false);
+    expect(existsSync(join(home, "token"))).toBe(false);
+    expect(existsSync(join(home, "server.json"))).toBe(false);
+    expect(existsSync(join(home, "hook.mjs"))).toBe(false);
+    expect(existsSync(join(home, ".agent-office-home"))).toBe(false);
+  });
+
   it("F8(uninstall): 확인을 기다리는 동안 settings.json이 바뀌면 쓰지 않고 안내 뒤 종료 1", async () => {
     const home = makeTempHome();
     const settingsDir = makeTempSettingsDir();

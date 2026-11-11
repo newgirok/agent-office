@@ -15,7 +15,7 @@ import {
   isValidHooksStructure,
   purgeManagedHome,
   readFileBytesIfExists,
-  readSettingsRaw,
+  readSettingsOnce,
   resolveHome,
   resolveSettingsPath,
   resolveWriteTarget,
@@ -65,11 +65,12 @@ async function main() {
     }
   }
 
-  const readResult = readSettingsRaw(settingsPath);
-  // F8: 사용자 확인을 기다리는 동안 다른 프로세스가 settings.json을 바꾼 뒤에
-  // 우리가 그 변경을 덮어쓰지 않도록, 쓰기 직전에 다시 비교할 스냅샷을 떠 둔다.
-  const settingsSnapshotBeforeConfirm = readFileBytesIfExists(settingsPath);
-  if (readResult.parseError) {
+  // 한 번만 읽어 파싱 결과와(재확인용) 바이트 스냅샷을 함께 만든다. F8: 사용자
+  // 확인을 기다리는 동안 다른 프로세스가 settings.json을 바꾼 뒤에 우리가 그
+  // 변경을 덮어쓰지 않도록, 쓰기 직전에 다시 비교할 스냅샷을 여기서 떠 둔다.
+  const readResult = readSettingsOnce(settingsPath);
+  const settingsSnapshotBeforeConfirm = readResult.bytes;
+  if (!readResult.ok) {
     console.error(
       `settings.json을 읽을 수 없습니다(JSON 파싱 실패, 손대지 않습니다): ${settingsPath}`,
     );

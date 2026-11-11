@@ -227,24 +227,34 @@ export function diffEvents(beforeHooks, afterHooks, eventNames = HOOK_EVENTS) {
   });
 }
 
+/** BOM을 벗기고 JSON.parse한다. 파싱 실패거나 배열·비객체면 `null`. */
+function parseSettingsBytes(bytes) {
+  const raw = bytes.toString("utf8");
+  const stripped = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
+  let parsed;
+  try {
+    parsed = JSON.parse(stripped);
+  } catch {
+    return null;
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return null;
+  }
+  return parsed;
+}
+
 /**
  * settings.json을 읽는다. BOM이 있으면 벗기고 파싱한다. 파일이 없으면
  * `{ exists: false, settings: {} }`. 파싱 실패(또는 객체가 아님)면
  * `{ exists: true, parseError: true }` — 이때 `settings`는 쓰지 않는다.
  */
 export function readSettingsRaw(path) {
-  if (!existsSync(path)) {
+  const bytes = readFileBytesIfExists(path);
+  if (bytes === null) {
     return { exists: false, parseError: false, settings: {} };
   }
-  const raw = readFileSync(path, "utf8");
-  const stripped = raw.charCodeAt(0) === 0xfeff ? raw.slice(1) : raw;
-  let parsed;
-  try {
-    parsed = JSON.parse(stripped);
-  } catch {
-    return { exists: true, parseError: true, settings: null };
-  }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+  const parsed = parseSettingsBytes(bytes);
+  if (parsed === null) {
     return { exists: true, parseError: true, settings: null };
   }
   return { exists: true, parseError: false, settings: parsed };
@@ -263,6 +273,31 @@ export function readFileBytesIfExists(path) {
     }
     throw err;
   }
+}
+
+/**
+ * Task 7: settings.json을 **한 번만** 읽어, 파싱 결과와(재확인용) 원 바이트
+ * 스냅샷을 함께 돌려준다. `readSettingsRaw`와 `readFileBytesIfExists`를 따로
+ * 부르면 그 사이 틈에 파일이 바뀔 수 있어, 한 번 읽은 바이트로 둘 다 만든다.
+ * 실패 모양은 `readSettingsRaw`를 그대로 따른다(`exists`·`parseError`·
+ * `settings`), 성공·실패를 `ok`로 구분하고 `bytes`(재확인 스냅샷)를 더한다.
+ */
+export function readSettingsOnce(path) {
+  const bytes = readFileBytesIfExists(path);
+  if (bytes === null) {
+    return {
+      ok: true,
+      bytes: null,
+      exists: false,
+      parseError: false,
+      settings: {},
+    };
+  }
+  const parsed = parseSettingsBytes(bytes);
+  if (parsed === null) {
+    return { ok: false, bytes, exists: true, parseError: true, settings: null };
+  }
+  return { ok: true, bytes, exists: true, parseError: false, settings: parsed };
 }
 
 /** F8: 두 스냅샷(`readFileBytesIfExists`의 결과, `Buffer | null`)이 같은지 본다. */
