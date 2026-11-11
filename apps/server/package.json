@@ -13,6 +13,10 @@
   "dependencies": {
     "@agent-office/shared": "workspace:*",
     "@hono/node-server": "^2.1.6",
-    "hono": "^4.13.17"
+    "hono": "^4.13.17",
+    "ws": "^8.22.2"
+  },
+  "devDependencies": {
+    "@types/ws": "^8.18.2"
   }
 }

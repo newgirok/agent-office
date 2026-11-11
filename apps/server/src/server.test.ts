@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { WebSocket } from "ws";
 import { startServer, type RunningServer } from "./server.ts";
 
 const running: RunningServer[] = [];
@@ -38,5 +39,20 @@ describe("startServer", () => {
     await expect(startServer(a.port)).rejects.toMatchObject({
       code: "EADDRINUSE",
     });
+  });
+
+  it("WebSocket 연결이 열린 상태에서도 close()가 끝난다", async () => {
+    const s = await startServer(0);
+    running.push(s);
+    const ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws`, {
+      origin: "http://127.0.0.1:4281",
+    });
+    await new Promise<void>((resolve) => {
+      ws.once("open", () => resolve());
+      ws.once("unexpected-response", () => resolve());
+      ws.once("error", () => resolve());
+    });
+
+    await expect(s.close()).resolves.toBeUndefined();
   });
 });

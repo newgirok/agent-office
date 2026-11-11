@@ -1,0 +1,193 @@
+import { describe, expect, it, vi } from "vitest";
+import type { AgentView, ScreenMessage } from "@agent-office/shared";
+import { createApp } from "./app.ts";
+import type { OfficeState } from "./state.ts";
+import type { Hub } from "./ws-hub.ts";
+
+const SERVER_PORT = 4280;
+const WEB_PORT = 4281;
+const TOKEN = "test-token";
+
+const fakeAgent: AgentView = {
+  key: "s1",
+  sessionId: "s1",
+  agentId: null,
+  agentType: null,
+  folder: "tmp",
+  branch: null,
+  status: "idle",
+  waitingReason: null,
+  activity: null,
+  bubble: "쉬는 중",
+  updatedAt: 1000,
+  latencyMs: null,
+};
+
+function makeApp(): {
+  app: ReturnType<typeof createApp>;
+  broadcastCalls: ScreenMessage[][];
+} {
+  const broadcastCalls: ScreenMessage[][] = [];
+  const state: OfficeState = {
+    apply: () => [{ type: "upsert", agent: fakeAgent }],
+    snapshot: () => [],
+    sweep: () => [],
+  };
+  const hub: Hub = {
+    add: vi.fn(),
+    broadcast: (msgs) => broadcastCalls.push(msgs),
+    closeAll: vi.fn(),
+  };
+  const app = createApp({
+    state,
+    token: TOKEN,
+    serverPort: SERVER_PORT,
+    webPort: WEB_PORT,
+    hub,
+    now: () => 1000,
+  });
+  return { app, broadcastCalls };
+}
+
+const validEvent = {
+  hook_event_name: "SessionStart",
+  session_id: "s1",
+  cwd: "/tmp",
+  source: "startup",
+};
+
+function baseHeaders(): Record<string, string> {
+  return {
+    host: `127.0.0.1:${SERVER_PORT}`,
+    "content-type": "application/json",
+    authorization: `Bearer ${TOKEN}`,
+  };
+}
+
+async function postEvents(
+  app: ReturnType<typeof createApp>,
+  headers: Record<string, string>,
+  body: string,
+): Promise<Response> {
+  return app.request("/events", { method: "POST", headers, body });
+}
+
+describe("POST /events", () => {
+  it("정상 요청 → 204, broadcast 1회, 본문 길이 0", async () => {
+    const { app, broadcastCalls } = makeApp();
+    const res = await postEvents(
+      app,
+      baseHeaders(),
+      JSON.stringify(validEvent),
+    );
+    expect(res.status).toBe(204);
+    const body = await res.arrayBuffer();
+    expect(body.byteLength).toBe(0);
+    expect(broadcastCalls).toHaveLength(1);
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
+  });
+
+  it("Origin이 있으면 204, broadcast 없음", async () => {
+    const { app, broadcastCalls } = makeApp();
+    const res = await postEvents(
+      app,
+      { ...baseHeaders(), origin: "http://evil.com" },
+      JSON.stringify(validEvent),
+    );
+    expect(res.status).toBe(204);
+    expect(broadcastCalls).toHaveLength(0);
+  });
+
+  it("Host가 다르면 204, broadcast 없음", async () => {
+    const { app, broadcastCalls } = makeApp();
+    const res = await postEvents(
+      app,
+      { ...baseHeaders(), host: "evil.com:4280" },
+      JSON.stringify(validEvent),
+    );
+    expect(res.status).toBe(204);
+    expect(broadcastCalls).toHaveLength(0);
+  });
+
+  it("content-type이 JSON이 아니면 204, broadcast 없음", async () => {
+    const { app, broadcastCalls } = makeApp();
+    const res = await postEvents(
+      app,
+      { ...baseHeaders(), "content-type": "text/plain" },
+      JSON.stringify(validEvent),
+    );
+    expect(res.status).toBe(204);
+    expect(broadcastCalls).toHaveLength(0);
+  });
+
+  it("authorization 헤더가 없으면 204, broadcast 없음", async () => {
+    const { app, broadcastCalls } = makeApp();
+    const headers = baseHeaders();
+    delete headers.authorization;
+    const res = await postEvents(app, headers, JSON.stringify(validEvent));
+    expect(res.status).toBe(204);
+    expect(broadcastCalls).toHaveLength(0);
+  });
+
+  it("토큰이 틀리면 204, broadcast 없음", async () => {
+    const { app, broadcastCalls } = makeApp();
+    const res = await postEvents(
+      app,
+      { ...baseHeaders(), authorization: "Bearer wrong-token" },
+      JSON.stringify(validEvent),
+    );
+    expect(res.status).toBe(204);
+    expect(broadcastCalls).toHaveLength(0);
+  });
+
+  it("본문이 64KiB를 넘으면 204, broadcast 없음", async () => {
+    const { app, broadcastCalls } = makeApp();
+    const big = { ...validEvent, cwd: "/" + "a".repeat(65 * 1024) };
+    const res = await postEvents(app, baseHeaders(), JSON.stringify(big));
+    expect(res.status).toBe(204);
+    expect(broadcastCalls).toHaveLength(0);
+  });
+
+  it("JSON이 아니면 204, broadcast 없음", async () => {
+    const { app, broadcastCalls } = makeApp();
+    const res = await postEvents(app, baseHeaders(), "이것은 JSON이 아니다");
+    expect(res.status).toBe(204);
+    expect(broadcastCalls).toHaveLength(0);
+  });
+
+  it("스키마가 틀리면 204, broadcast 없음", async () => {
+    const { app, broadcastCalls } = makeApp();
+    const res = await postEvents(
+      app,
+      baseHeaders(),
+      JSON.stringify({ hook_event_name: "NotReal", session_id: "s1" }),
+    );
+    expect(res.status).toBe(204);
+    expect(broadcastCalls).toHaveLength(0);
+  });
+});
+
+describe("GET /ws", () => {
+  it("허용되지 않은 Origin이면 403", async () => {
+    const { app } = makeApp();
+    const res = await app.request("/ws", {
+      headers: {
+        host: `127.0.0.1:${SERVER_PORT}`,
+        origin: "http://evil.com",
+      },
+    });
+    expect(res.status).toBe(403);
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});
+
+describe("그 밖의 경로", () => {
+  it("/other → 404", async () => {
+    const { app } = makeApp();
+    const res = await app.request("/other", {
+      headers: { host: `127.0.0.1:${SERVER_PORT}` },
+    });
+    expect(res.status).toBe(404);
+    expect(res.headers.get("access-control-allow-origin")).toBeNull();
+  });
+});
