@@ -29,7 +29,7 @@ function isString(value: unknown): value is string {
 }
 
 function isNumber(value: unknown): value is number {
-  return typeof value === "number";
+  return Number.isFinite(value);
 }
 
 function isAgentView(value: unknown): value is AgentView {

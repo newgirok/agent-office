@@ -39,6 +39,16 @@ describe("toScreenMessage", () => {
     expect(toScreenMessage(msg)).toBeNull();
   });
 
+  it("updatedAt이 NaN이면 null", () => {
+    const msg = { type: "upsert", agent: agent({ updatedAt: NaN }) };
+    expect(toScreenMessage(msg)).toBeNull();
+  });
+
+  it("latencyMs가 Infinity면 null", () => {
+    const msg = { type: "upsert", agent: agent({ latencyMs: Infinity }) };
+    expect(toScreenMessage(msg)).toBeNull();
+  });
+
   it("remove에 key가 없으면 null", () => {
     expect(toScreenMessage({ type: "remove" })).toBeNull();
   });
