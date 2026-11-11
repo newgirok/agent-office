@@ -23,6 +23,16 @@
 - 캐릭터 위치·애니메이션 프레임을 React state에 두지 않는다. 매 프레임 바뀌는 값이 화면 전체를 다시 그리게 한다.
 - 전역 상태 라이브러리(Redux·Zustand 등)는 사용자 승인 뒤에만.
 
+### WebSocket 스토어(`lib/office/office-store.ts`)
+
+React 밖의 순수 모듈. `subscribe`·`getSnapshot`은 함수 타입 프로퍼티로 선언해(메서드 축약형이 아님) 매 렌더 같은 레퍼런스를 돌려주고, 컴포넌트는 그대로 `useSyncExternalStore(store.subscribe, store.getSnapshot)`에 넘긴다 — 감싸는 화살표 함수를 새로 만들면 안정성이 깨져 렌더마다 구독이 풀렸다 다시 걸린다.
+
+- **첫 구독 때 연결**, **마지막 구독 해제 뒤 200ms**(StrictMode 이중 마운트 흡수) 기다려 닫는다.
+- **재연결은 `close` 이벤트에서만** 시작한다. 지연은 full jitter(`random() * min(30000, 500 * 2 ** n)`), 연결 뒤 **첫 메시지를 받으면** 시도 횟수를 0으로 되돌린다.
+- 소켓을 바꿔 끼울 때 **버린(옛) 소켓의 이벤트는 무시**한다(`onopen`·`onmessage`·`onclose` 모두 `if (socket !== ws) return`) — 비동기로 늦게 오는 콜백이 최신 소켓 상태를 덮지 않게.
+- 구독 해제 뒤 닫기 지연 타이머가 도는 동안 서버가 먼저 소켓을 닫았으면(소켓 `null`, 재연결 타이머도 없음), 다시 구독할 때 바로 새로 연결한다.
+- `snapshot`은 agents를 통째로 바꾸고, `upsert`·`remove`는 기존 목록에 반영한다. 내용이 바뀔 때만 새 스냅샷 객체를 만든다.
+
 ## 픽셀아트 렌더링
 
 - 그림을 키울 때 흐려지지 않게 한다 — 텍스처를 불러오기 전에 `TextureStyle.defaultOptions.scaleMode = 'nearest'`, `roundPixels: true`, CSS `image-rendering: pixelated`.
@@ -46,3 +56,4 @@
 ## 코드
 
 - TypeScript strict, `any` 금지.
+- `src/`에는 Node 타입·전역이 들어가지 않는다 — `vite.config.ts` 같은 설정 파일은 별도 `tsconfig.node.json`으로 나누고, 루트 ESLint의 `globals.node`도 web `src/`에서 뺀다.
