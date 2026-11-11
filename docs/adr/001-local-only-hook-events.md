@@ -1,6 +1,6 @@
 # ADR 001: 로컬 전용 — Claude Code hook 이벤트를 127.0.0.1 서버가 받아 화면으로 중계한다
 
-**상태:** Proposed
+**상태:** Accepted
 
 ## 결정
 
@@ -43,6 +43,8 @@ Claude Code ──hook(표준 입력 JSON)──▶ hooks/ 스크립트 ──HT
 3. **화면 기술** — Next.js(dumb-dumb와 같음) / Vite + React(로컬 전용이라 서버 렌더링이 필요 없다). 픽셀아트 렌더러는 Canvas 2D 직접 / PixiJS.
 4. **서버 기술** — NestJS(dumb-dumb와 같음) / 가벼운 Node 서버(Fastify·Hono 등) + `ws`.
 5. **포트** — 서버·화면 포트.
+
+→ [ADR 002](./002-stage-0-stack.md)에서 정했다.
 
 ## 결과
 

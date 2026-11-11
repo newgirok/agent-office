@@ -6,4 +6,5 @@
 
 | ADR | 제목 | 상태 |
 |---|---|---|
-| [ADR 001](./001-local-only-hook-events.md) | 로컬 전용 — Claude Code hook 이벤트를 127.0.0.1 서버가 받아 화면으로 중계한다 | Proposed |
+| [ADR 001](./001-local-only-hook-events.md) | 로컬 전용 — Claude Code hook 이벤트를 127.0.0.1 서버가 받아 화면으로 중계한다 | Accepted |
+| [ADR 002](./002-stage-0-stack.md) | 0단계 스택 — hook·화면·서버 기술 선택과 이벤트 분류 | Accepted |
