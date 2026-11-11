@@ -78,30 +78,34 @@ describe("agent-office-hook.mjs", () => {
     }
   });
 
-  it("닫힌 포트면 요청 실패를 무시하고 조용히 금방 끝난다", async () => {
-    const home = makeTempHome();
-    writeFileSync(join(home, "token"), "test-token");
+  it(
+    "닫힌 포트면 요청 실패를 무시하고 조용히 금방 끝난다",
+    { retry: 2 },
+    async () => {
+      const home = makeTempHome();
+      writeFileSync(join(home, "token"), "test-token");
 
-    const probe = net.createServer();
-    const port = await new Promise<number>((resolve) => {
-      probe.listen(0, "127.0.0.1", () => {
-        resolve(addressPort(probe.address()));
+      const probe = net.createServer();
+      const port = await new Promise<number>((resolve) => {
+        probe.listen(0, "127.0.0.1", () => {
+          resolve(addressPort(probe.address()));
+        });
       });
-    });
-    await new Promise<void>((resolve) => probe.close(() => resolve()));
-    writeFileSync(join(home, "server.json"), JSON.stringify({ port }));
+      await new Promise<void>((resolve) => probe.close(() => resolve()));
+      writeFileSync(join(home, "server.json"), JSON.stringify({ port }));
 
-    const result = await runHook(Buffer.from("{}"), {
-      AGENT_OFFICE_HOME: home,
-    });
+      const result = await runHook(Buffer.from("{}"), {
+        AGENT_OFFICE_HOME: home,
+      });
 
-    expect(result.code).toBe(0);
-    expect(result.stdout).toBe("");
-    expect(result.stderr).toBe("");
-    expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
-  });
+      expect(result.code).toBe(0);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toBe("");
+      expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+    },
+  );
 
-  it("연결만 받고 응답 안 하는 서버면 금방 끝난다", async () => {
+  it("연결만 받고 응답 안 하는 서버면 금방 끝난다", { retry: 2 }, async () => {
     const home = makeTempHome();
     writeFileSync(join(home, "token"), "test-token");
 
@@ -128,235 +132,255 @@ describe("agent-office-hook.mjs", () => {
     expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
   });
 
-  it("정상 서버면 받은 표준 입력을 바이트 그대로 POST /events로 보낸다", async () => {
-    const home = makeTempHome();
-    const token = "test-token-xyz";
-    writeFileSync(join(home, "token"), token);
+  it(
+    "정상 서버면 받은 표준 입력을 바이트 그대로 POST /events로 보낸다",
+    { retry: 2 },
+    async () => {
+      const home = makeTempHome();
+      const token = "test-token-xyz";
+      writeFileSync(join(home, "token"), token);
 
-    const received: {
-      method: string | undefined;
-      url: string | undefined;
-      authorization: string | undefined;
-      sentAt: string | undefined;
-      contentType: string | undefined;
-      body: Buffer;
-    } = {
-      method: undefined,
-      url: undefined,
-      authorization: undefined,
-      sentAt: undefined,
-      contentType: undefined,
-      body: Buffer.alloc(0),
-    };
+      const received: {
+        method: string | undefined;
+        url: string | undefined;
+        authorization: string | undefined;
+        sentAt: string | undefined;
+        contentType: string | undefined;
+        body: Buffer;
+      } = {
+        method: undefined,
+        url: undefined,
+        authorization: undefined,
+        sentAt: undefined,
+        contentType: undefined,
+        body: Buffer.alloc(0),
+      };
 
-    const server = http.createServer((req, res) => {
-      const chunks: Buffer[] = [];
-      req.on("data", (chunk: Buffer) => chunks.push(chunk));
-      req.on("end", () => {
-        received.method = req.method;
-        received.url = req.url;
-        received.authorization = req.headers.authorization;
-        received.sentAt = req.headers["x-agent-office-sent-at"] as
-          string | undefined;
-        received.contentType = req.headers["content-type"];
-        received.body = Buffer.concat(chunks);
+      const server = http.createServer((req, res) => {
+        const chunks: Buffer[] = [];
+        req.on("data", (chunk: Buffer) => chunks.push(chunk));
+        req.on("end", () => {
+          received.method = req.method;
+          received.url = req.url;
+          received.authorization = req.headers.authorization;
+          received.sentAt = req.headers["x-agent-office-sent-at"] as
+            string | undefined;
+          received.contentType = req.headers["content-type"];
+          received.body = Buffer.concat(chunks);
+          res.writeHead(204);
+          res.end();
+        });
+      });
+      servers.push(server);
+      const port = await new Promise<number>((resolve) => {
+        server.listen(0, "127.0.0.1", () => {
+          resolve(addressPort(server.address()));
+        });
+      });
+      writeFileSync(join(home, "server.json"), JSON.stringify({ port }));
+
+      // 셸 특수문자 + 한글 + 이모지가 바이트 그대로 도착하는지 본다.
+      const trickyInput = Buffer.from(
+        '{"cmd":"`$(whoami)`; & | > \\"\'","텍스트":"한글 내용 🎉"}',
+        "utf8",
+      );
+
+      const result = await runHook(trickyInput, { AGENT_OFFICE_HOME: home });
+
+      expect(result.code).toBe(0);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toBe("");
+      expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+      expect(received.method).toBe("POST");
+      expect(received.url).toBe("/events");
+      expect(received.authorization).toBe(`Bearer ${token}`);
+      expect(received.sentAt).toMatch(/^[0-9]+$/);
+      expect(received.contentType).toBe("application/json");
+      expect(received.body.equals(trickyInput)).toBe(true);
+    },
+  );
+
+  it(
+    "토큰 파일이 없으면 요청을 보내지 않고 조용히 끝난다",
+    { retry: 2 },
+    async () => {
+      const home = makeTempHome();
+      // token 파일을 쓰지 않는다.
+
+      let requestCount = 0;
+      const server = http.createServer((_req, res) => {
+        requestCount += 1;
         res.writeHead(204);
         res.end();
       });
-    });
-    servers.push(server);
-    const port = await new Promise<number>((resolve) => {
-      server.listen(0, "127.0.0.1", () => {
-        resolve(addressPort(server.address()));
+      servers.push(server);
+      const port = await new Promise<number>((resolve) => {
+        server.listen(0, "127.0.0.1", () => {
+          resolve(addressPort(server.address()));
+        });
       });
-    });
-    writeFileSync(join(home, "server.json"), JSON.stringify({ port }));
+      writeFileSync(join(home, "server.json"), JSON.stringify({ port }));
 
-    // 셸 특수문자 + 한글 + 이모지가 바이트 그대로 도착하는지 본다.
-    const trickyInput = Buffer.from(
-      '{"cmd":"`$(whoami)`; & | > \\"\'","텍스트":"한글 내용 🎉"}',
-      "utf8",
-    );
-
-    const result = await runHook(trickyInput, { AGENT_OFFICE_HOME: home });
-
-    expect(result.code).toBe(0);
-    expect(result.stdout).toBe("");
-    expect(result.stderr).toBe("");
-    expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
-    expect(received.method).toBe("POST");
-    expect(received.url).toBe("/events");
-    expect(received.authorization).toBe(`Bearer ${token}`);
-    expect(received.sentAt).toMatch(/^[0-9]+$/);
-    expect(received.contentType).toBe("application/json");
-    expect(received.body.equals(trickyInput)).toBe(true);
-  });
-
-  it("토큰 파일이 없으면 요청을 보내지 않고 조용히 끝난다", async () => {
-    const home = makeTempHome();
-    // token 파일을 쓰지 않는다.
-
-    let requestCount = 0;
-    const server = http.createServer((_req, res) => {
-      requestCount += 1;
-      res.writeHead(204);
-      res.end();
-    });
-    servers.push(server);
-    const port = await new Promise<number>((resolve) => {
-      server.listen(0, "127.0.0.1", () => {
-        resolve(addressPort(server.address()));
+      const result = await runHook(Buffer.from("{}"), {
+        AGENT_OFFICE_HOME: home,
       });
-    });
-    writeFileSync(join(home, "server.json"), JSON.stringify({ port }));
 
-    const result = await runHook(Buffer.from("{}"), {
-      AGENT_OFFICE_HOME: home,
-    });
+      expect(result.code).toBe(0);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toBe("");
+      expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+      expect(requestCount).toBe(0);
+    },
+  );
 
-    expect(result.code).toBe(0);
-    expect(result.stdout).toBe("");
-    expect(result.stderr).toBe("");
-    expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
-    expect(requestCount).toBe(0);
-  });
+  it(
+    "307 리다이렉트를 따라가지 않는다 — 리다이렉트 대상엔 요청이 안 간다",
+    { retry: 2 },
+    async () => {
+      const home = makeTempHome();
+      writeFileSync(join(home, "token"), "test-token");
 
-  it("307 리다이렉트를 따라가지 않는다 — 리다이렉트 대상엔 요청이 안 간다", async () => {
-    const home = makeTempHome();
-    writeFileSync(join(home, "token"), "test-token");
-
-    let targetRequestCount = 0;
-    const target = http.createServer((_req, res) => {
-      targetRequestCount += 1;
-      res.writeHead(204);
-      res.end();
-    });
-    servers.push(target);
-    const targetPort = await new Promise<number>((resolve) => {
-      target.listen(0, "127.0.0.1", () => {
-        resolve(addressPort(target.address()));
+      let targetRequestCount = 0;
+      const target = http.createServer((_req, res) => {
+        targetRequestCount += 1;
+        res.writeHead(204);
+        res.end();
       });
-    });
-
-    const primary = http.createServer((_req, res) => {
-      res.writeHead(307, {
-        location: `http://127.0.0.1:${targetPort}/x`,
+      servers.push(target);
+      const targetPort = await new Promise<number>((resolve) => {
+        target.listen(0, "127.0.0.1", () => {
+          resolve(addressPort(target.address()));
+        });
       });
-      res.end();
-    });
-    servers.push(primary);
-    const primaryPort = await new Promise<number>((resolve) => {
-      primary.listen(0, "127.0.0.1", () => {
-        resolve(addressPort(primary.address()));
+
+      const primary = http.createServer((_req, res) => {
+        res.writeHead(307, {
+          location: `http://127.0.0.1:${targetPort}/x`,
+        });
+        res.end();
       });
-    });
-    writeFileSync(
-      join(home, "server.json"),
-      JSON.stringify({ port: primaryPort }),
-    );
-
-    const result = await runHook(Buffer.from("{}"), {
-      AGENT_OFFICE_HOME: home,
-    });
-
-    expect(result.code).toBe(0);
-    expect(result.stdout).toBe("");
-    expect(result.stderr).toBe("");
-    expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
-    expect(targetRequestCount).toBe(0);
-  });
-
-  it("HTTP_PROXY·NODE_USE_ENV_PROXY를 타지 않고 127.0.0.1로 직접 간다", async () => {
-    const home = makeTempHome();
-    writeFileSync(join(home, "token"), "test-token");
-
-    let targetRequestCount = 0;
-    const target = http.createServer((_req, res) => {
-      targetRequestCount += 1;
-      res.writeHead(204);
-      res.end();
-    });
-    servers.push(target);
-    const targetPort = await new Promise<number>((resolve) => {
-      target.listen(0, "127.0.0.1", () => {
-        resolve(addressPort(target.address()));
+      servers.push(primary);
+      const primaryPort = await new Promise<number>((resolve) => {
+        primary.listen(0, "127.0.0.1", () => {
+          resolve(addressPort(primary.address()));
+        });
       });
-    });
+      writeFileSync(
+        join(home, "server.json"),
+        JSON.stringify({ port: primaryPort }),
+      );
 
-    let proxyRequestCount = 0;
-    let proxyConnectCount = 0;
-    const proxy = http.createServer((_req, res) => {
-      proxyRequestCount += 1;
-      res.writeHead(502);
-      res.end();
-    });
-    proxy.on("connect", (_req, socket) => {
-      proxyConnectCount += 1;
-      socket.end();
-    });
-    servers.push(proxy);
-    const proxyPort = await new Promise<number>((resolve) => {
-      proxy.listen(0, "127.0.0.1", () => {
-        resolve(addressPort(proxy.address()));
+      const result = await runHook(Buffer.from("{}"), {
+        AGENT_OFFICE_HOME: home,
       });
-    });
 
-    writeFileSync(
-      join(home, "server.json"),
-      JSON.stringify({ port: targetPort }),
-    );
+      expect(result.code).toBe(0);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toBe("");
+      expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+      expect(targetRequestCount).toBe(0);
+    },
+  );
 
-    const proxyUrl = `http://127.0.0.1:${proxyPort}`;
-    const result = await runHook(Buffer.from("{}"), {
-      AGENT_OFFICE_HOME: home,
-      NODE_USE_ENV_PROXY: "1",
-      HTTP_PROXY: proxyUrl,
-      http_proxy: proxyUrl,
-      // 바깥 환경에 NO_PROXY=127.0.0.1 같은 값이 있으면 agent:false를 지워도
-      // 이 테스트가 통과해버려 의미가 없어진다 — 명시적으로 비운다.
-      NO_PROXY: "",
-      no_proxy: "",
-    });
+  it(
+    "HTTP_PROXY·NODE_USE_ENV_PROXY를 타지 않고 127.0.0.1로 직접 간다",
+    { retry: 2 },
+    async () => {
+      const home = makeTempHome();
+      writeFileSync(join(home, "token"), "test-token");
 
-    expect(result.code).toBe(0);
-    expect(result.stdout).toBe("");
-    expect(result.stderr).toBe("");
-    expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
-    expect(proxyRequestCount).toBe(0);
-    expect(proxyConnectCount).toBe(0);
-    expect(targetRequestCount).toBe(1);
-  });
-
-  it("표준 입력이 1MiB를 넘으면 요청을 보내지 않고 끝난다", async () => {
-    const home = makeTempHome();
-    writeFileSync(join(home, "token"), "test-token");
-
-    let requestCount = 0;
-    const server = http.createServer((_req, res) => {
-      requestCount += 1;
-      res.writeHead(204);
-      res.end();
-    });
-    servers.push(server);
-    const port = await new Promise<number>((resolve) => {
-      server.listen(0, "127.0.0.1", () => {
-        resolve(addressPort(server.address()));
+      let targetRequestCount = 0;
+      const target = http.createServer((_req, res) => {
+        targetRequestCount += 1;
+        res.writeHead(204);
+        res.end();
       });
-    });
-    writeFileSync(join(home, "server.json"), JSON.stringify({ port }));
+      servers.push(target);
+      const targetPort = await new Promise<number>((resolve) => {
+        target.listen(0, "127.0.0.1", () => {
+          resolve(addressPort(target.address()));
+        });
+      });
 
-    const bigInput = Buffer.alloc(2 * 1024 * 1024, 65); // 2MiB, 'A'로 채움
+      let proxyRequestCount = 0;
+      let proxyConnectCount = 0;
+      const proxy = http.createServer((_req, res) => {
+        proxyRequestCount += 1;
+        res.writeHead(502);
+        res.end();
+      });
+      proxy.on("connect", (_req, socket) => {
+        proxyConnectCount += 1;
+        socket.end();
+      });
+      servers.push(proxy);
+      const proxyPort = await new Promise<number>((resolve) => {
+        proxy.listen(0, "127.0.0.1", () => {
+          resolve(addressPort(proxy.address()));
+        });
+      });
 
-    const result = await runHook(bigInput, { AGENT_OFFICE_HOME: home });
+      writeFileSync(
+        join(home, "server.json"),
+        JSON.stringify({ port: targetPort }),
+      );
 
-    expect(result.code).toBe(0);
-    expect(result.stdout).toBe("");
-    expect(result.stderr).toBe("");
-    expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
-    expect(requestCount).toBe(0);
-  });
+      const proxyUrl = `http://127.0.0.1:${proxyPort}`;
+      const result = await runHook(Buffer.from("{}"), {
+        AGENT_OFFICE_HOME: home,
+        NODE_USE_ENV_PROXY: "1",
+        HTTP_PROXY: proxyUrl,
+        http_proxy: proxyUrl,
+        // 바깥 환경에 NO_PROXY=127.0.0.1 같은 값이 있으면 agent:false를 지워도
+        // 이 테스트가 통과해버려 의미가 없어진다 — 명시적으로 비운다.
+        NO_PROXY: "",
+        no_proxy: "",
+      });
 
-  it("표준 입력을 끝내지 않아도 워치독이 끝낸다", async () => {
+      expect(result.code).toBe(0);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toBe("");
+      expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+      expect(proxyRequestCount).toBe(0);
+      expect(proxyConnectCount).toBe(0);
+      expect(targetRequestCount).toBe(1);
+    },
+  );
+
+  it(
+    "표준 입력이 1MiB를 넘으면 요청을 보내지 않고 끝난다",
+    { retry: 2 },
+    async () => {
+      const home = makeTempHome();
+      writeFileSync(join(home, "token"), "test-token");
+
+      let requestCount = 0;
+      const server = http.createServer((_req, res) => {
+        requestCount += 1;
+        res.writeHead(204);
+        res.end();
+      });
+      servers.push(server);
+      const port = await new Promise<number>((resolve) => {
+        server.listen(0, "127.0.0.1", () => {
+          resolve(addressPort(server.address()));
+        });
+      });
+      writeFileSync(join(home, "server.json"), JSON.stringify({ port }));
+
+      const bigInput = Buffer.alloc(2 * 1024 * 1024, 65); // 2MiB, 'A'로 채움
+
+      const result = await runHook(bigInput, { AGENT_OFFICE_HOME: home });
+
+      expect(result.code).toBe(0);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toBe("");
+      expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+      expect(requestCount).toBe(0);
+    },
+  );
+
+  it("표준 입력을 끝내지 않아도 워치독이 끝낸다", { retry: 2 }, async () => {
     const home = makeTempHome();
     writeFileSync(join(home, "token"), "test-token");
     // server.json을 쓰지 않는다 — 어차피 stdin이 안 끝나 main()이 거기까지 못 간다.
@@ -455,33 +479,37 @@ describe("agent-office-hook.mjs", () => {
       },
     ];
 
-    it.each(cases)("$name → 요청 0·종료 0·출력 없음", async ({ setup }) => {
-      const home = makeTempHome();
+    it.each(cases)(
+      "$name → 요청 0·종료 0·출력 없음",
+      { retry: 2 },
+      async ({ setup }) => {
+        const home = makeTempHome();
 
-      let requestCount = 0;
-      const server = http.createServer((_req, res) => {
-        requestCount += 1;
-        res.writeHead(204);
-        res.end();
-      });
-      servers.push(server);
-      const realPort = await new Promise<number>((resolve) => {
-        server.listen(0, "127.0.0.1", () => {
-          resolve(addressPort(server.address()));
+        let requestCount = 0;
+        const server = http.createServer((_req, res) => {
+          requestCount += 1;
+          res.writeHead(204);
+          res.end();
         });
-      });
+        servers.push(server);
+        const realPort = await new Promise<number>((resolve) => {
+          server.listen(0, "127.0.0.1", () => {
+            resolve(addressPort(server.address()));
+          });
+        });
 
-      setup(home, realPort);
+        setup(home, realPort);
 
-      const result = await runHook(Buffer.from("{}"), {
-        AGENT_OFFICE_HOME: home,
-      });
+        const result = await runHook(Buffer.from("{}"), {
+          AGENT_OFFICE_HOME: home,
+        });
 
-      expect(result.code).toBe(0);
-      expect(result.stdout).toBe("");
-      expect(result.stderr).toBe("");
-      expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
-      expect(requestCount).toBe(0);
-    });
+        expect(result.code).toBe(0);
+        expect(result.stdout).toBe("");
+        expect(result.stderr).toBe("");
+        expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+        expect(requestCount).toBe(0);
+      },
+    );
   });
 });

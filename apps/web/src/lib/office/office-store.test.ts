@@ -273,6 +273,33 @@ describe("createOfficeStore", () => {
     expect(FakeWebSocket.instances).toHaveLength(1);
   });
 
+  // F4: 리스너 0 → 닫기 지연 중 서버가 소켓을 닫음(listeners.size===0이라
+  // onclose는 socket=null만 하고 조용히 리턴한다) → 그 지연 안에 재구독하면
+  // 닫기 타이머는 취소되지만 socket이 이미 null이므로 새로 연결해야 한다.
+  it("닫기 지연 중 서버가 소켓을 닫고 지연 안에 재구독하면 새 연결을 만든다", () => {
+    const { schedule, calls } = makeSchedule();
+    const store = makeStore({ schedule });
+    const unsubscribe = store.subscribe(() => {});
+    const ws1 = lastSocket();
+    ws1.onopen?.();
+    expect(store.getSnapshot().connection).toBe("open");
+
+    unsubscribe();
+    const closeCall = calls.find((call) => call.ms === 200);
+    expect(closeCall).toBeDefined();
+    expect(closeCall?.cancelled).toBe(false);
+
+    // 닫기 타이머가 울리기 전에 서버가 먼저 소켓을 닫는다.
+    ws1.onclose?.();
+
+    // 닫기 지연 안에 재구독한다.
+    store.subscribe(() => {});
+
+    expect(closeCall?.cancelled).toBe(true);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    expect(store.getSnapshot().connection).toBe("connecting");
+  });
+
   it("닫은 뒤에는 재연결이 예약되지 않는다", () => {
     const { schedule, calls } = makeSchedule();
     const store = makeStore({ schedule });

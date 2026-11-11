@@ -186,7 +186,12 @@ export function createOfficeStore(opts: {
     if (cancelCloseTimer !== null) {
       cancelCloseTimer();
       cancelCloseTimer = null;
-    } else if (socket === null && cancelReconnectTimer === null) {
+    }
+    // 닫기 지연 타이머를 취소한 뒤에도(또는 처음부터 타이머가 없었어도) socket이
+    // 이미 null이고 재연결 타이머도 없으면(서버가 닫기 지연 중에 먼저 소켓을
+    // 닫아버린 경우 등) 새로 연결해야 한다 — else-if로 묶으면 "타이머를
+    // 취소했다"는 사실 때문에 이 경우를 건너뛰어 영영 연결을 못 하게 된다.
+    if (socket === null && cancelReconnectTimer === null) {
       connect();
     }
     return () => {
