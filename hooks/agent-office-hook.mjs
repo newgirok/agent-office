@@ -1,14 +1,20 @@
 // 설계 §4.1 "hook 스크립트" — Claude Code 세션 안에서 async hook으로 백그라운드 실행된다.
 // 의존성 없음, 빌드 없음. stdout·stderr에 아무것도 쓰지 않고, 항상 exit(0)으로 끝나며,
 // 1.5초 안에 반드시 끝난다(S8). 표준 입력을 해석·실행하지 않고 바이트 그대로 서버로 넘긴다.
+//
+// fetch가 아니라 node:http의 http.request를 쓴다: fetch는 기본적으로 3xx를 따라가고
+// (redirect: "follow"), NODE_USE_ENV_PROXY=1 + HTTP_PROXY가 있으면 127.0.0.1 요청도
+// 프록시로 보낸다 — 둘 다 원문이 127.0.0.1 밖으로 나갈 길이 된다(S1·S7). http.request는
+// 리다이렉트를 따라가지 않고, agent: false로 쓰면 어떤 프록시 설정도 타지 않는다.
 
 import { readFileSync } from "node:fs";
+import * as http from "node:http";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
 const HOME_DIR_NAME = ".agent-office";
 const MAX_BODY_BYTES = 1024 * 1024; // 1MiB
-const FETCH_TIMEOUT_MS = 1000;
+const REQUEST_TIMEOUT_MS = 1000;
 const WATCHDOG_MS = 1500;
 
 // 무슨 일이 있어도 1.5초 안에 끝난다.
@@ -86,6 +92,50 @@ function readStdin(maxBytes) {
   });
 }
 
+/**
+ * `127.0.0.1:<port>/events`로 POST 한 번. 리다이렉트를 따라가지 않고(`http.request`
+ * 자체가 안 함), `agent: false`로 어떤 프록시 환경변수도 타지 않는다. 응답 본문은
+ * 읽지 않고 버린다(`res.resume()`) — 끝내지 않는 서버에도 금방 끝난다. 오류·시간
+ * 초과는 모두 조용히 삼킨다.
+ */
+function sendEvent(port, token, body) {
+  return new Promise((resolve) => {
+    let settled = false;
+    function finish() {
+      if (settled) {
+        return;
+      }
+      settled = true;
+      resolve();
+    }
+
+    const req = http.request(
+      {
+        host: "127.0.0.1",
+        port,
+        path: "/events",
+        method: "POST",
+        agent: false,
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${token}`,
+          "x-agent-office-sent-at": String(Date.now()),
+          "content-length": body.length,
+        },
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+      },
+      (res) => {
+        res.resume();
+        finish();
+      },
+    );
+    req.on("error", () => {
+      finish();
+    });
+    req.end(body);
+  });
+}
+
 async function main() {
   const stdinResult = await readStdin(MAX_BODY_BYTES);
   if (!stdinResult.ok) {
@@ -104,16 +154,7 @@ async function main() {
     return;
   }
 
-  await fetch(`http://127.0.0.1:${port}/events`, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${token}`,
-      "x-agent-office-sent-at": String(Date.now()),
-    },
-    body: stdinResult.body,
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-  });
+  await sendEvent(port, token, stdinResult.body);
 }
 
 main()
