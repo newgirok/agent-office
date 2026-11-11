@@ -1,9 +1,16 @@
 name: CI
 
+# main push 때는 Linux·Node 24 하나만 돈다(Actions 무료분 아끼기).
+# 전체 조합(Node 26, Windows)은 Actions 탭에서 손으로 실행한다.
 on:
-  pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      full:
+        description: "Node 26·Windows까지 전체 조합으로"
+        type: boolean
+        default: true
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
@@ -17,13 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - os: ubuntu-latest
-            node: 24
-          - os: ubuntu-latest
-            node: 26
-          - os: windows-latest
-            node: 24
+        include: ${{ fromJSON(inputs.full && '[{"os":"ubuntu-latest","node":24},{"os":"ubuntu-latest","node":26},{"os":"windows-latest","node":24}]' || '[{"os":"ubuntu-latest","node":24}]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7

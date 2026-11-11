@@ -1,0 +1,6 @@
+#!/bin/sh
+# push 전 검사 — CI와 같은 검사를 이 PC에서 돈다(CLAUDE.md 작업 흐름 4).
+# pnpm install 때 package.json의 prepare가 core.hooksPath를 이 폴더로 맞춘다.
+set -e
+pnpm format:check
+pnpm turbo run typecheck lint test build

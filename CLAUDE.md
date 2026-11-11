@@ -23,7 +23,7 @@ Claude Code 에이전트(메인·서브에이전트·병렬 세션)가 일하는
 ## 명령어
 
 ```
-pnpm install          # 의존성 (pnpm 12, Node 24)
+pnpm install          # 의존성 (pnpm 12, Node 24) — git push 전 검사(.githooks/pre-push)도 이때 켜진다
 pnpm exec turbo telemetry disable   # 처음 한 번 — 바깥으로 보내지 않기(S7)
 pnpm dev              # 서버 127.0.0.1:4280 + 화면 http://127.0.0.1:4281
 pnpm build            # 화면 빌드(Vite)
@@ -47,7 +47,10 @@ superpowers 플러그인의 흐름을 따르고, 아래 ★ 지점에서는 반�
    - `security` 에이전트 — 서버·hook·이벤트 처리·말풍선 표시·설정 파일을 건드렸을 때
    - 화면 확인 — playwright-cli로 띄워 스크린숏, 디자인은 impeccable로 점검
    - ★ 승인 ② 사용자는 코드가 아니라 **리뷰 리포트와 스크린숏**을 보고 판단한다.
-4. **머지** — superpowers `finishing-a-development-branch`. PR → CI 통과 → 머지.
+4. **머지** — superpowers `finishing-a-development-branch`의 로컬 머지. **PR은 쓰지 않는다.**
+   - worktree에서 최신 `main` 위로 올리고(`git rebase main`) 검사(`pnpm format:check && pnpm turbo run typecheck lint test build`)를 통과시킨다.
+   - main 폴더에서 `git merge --ff-only <작업 브랜치>` → `git push origin main`(push 전 검사가 한 번 더 돈다) → worktree·로컬 브랜치를 지운다.
+   - 원격에는 `main`만 둔다. CI는 main push 뒤 확인한다(Linux·Node 24. 전체 조합은 Actions에서 손으로 실행).
 5. **문서** — 머지 뒤 `docs-writer` 에이전트가 docs를 반영한다.
 
 ## 승인 필수 영역
@@ -82,4 +85,4 @@ superpowers 플러그인의 흐름을 따르고, 아래 ★ 지점에서는 반�
 - `type(scope): 한국어 요약 — 세부` 형식. 예: `feat(server): hook 이벤트 받기 — POST /events, 계약 검사`
 - type: `feat`·`fix`·`refactor`·`test`·`docs`·`chore` / scope: `web`·`server`·`shared`·`hooks`·`docs`
 - 커밋 메시지에 `Co-Authored-By` 줄을 넣지 않는다.
-- main에 직접 커밋·push하지 않는다. 작업 브랜치 → PR.
+- main 폴더에서 직접 고치지 않는다 — main 폴더는 hook이 실제로 쓰는 앱이다. worktree 작업 브랜치에서 커밋하고, 검수·★승인 ② 뒤 main에 fast-forward로 넣어 push한다(작업 흐름 4). 강제 push(`--force`) 금지.
