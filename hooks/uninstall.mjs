@@ -13,7 +13,7 @@ import {
   confirm,
   diffEvents,
   isValidHooksStructure,
-  purgeKnownFiles,
+  purgeManagedHome,
   readSettingsRaw,
   resolveHome,
   resolveSettingsPath,
@@ -34,7 +34,9 @@ function printPlan(settingsPath, changedEvents, purge, home) {
     }
   }
   if (purge) {
-    console.log(`--purge: 홈 폴더(아는 파일만)를 지웁니다: ${home}`);
+    console.log(
+      `--purge: 설치기가 만든 폴더라면(표시 파일이 있으면) 아는 파일만 지웁니다: ${home}`,
+    );
   }
 }
 
@@ -113,10 +115,21 @@ async function main() {
   }
 
   if (purge) {
-    const purged = purgeKnownFiles(home);
-    if (!purged) {
+    const result = purgeManagedHome(home);
+    if (result.status === "not-managed") {
+      console.error(
+        `이 폴더는 설치기가 만든 폴더가 아니라 지우지 않습니다: ${home}`,
+      );
+      process.exitCode = 1;
+      return;
+    }
+    if (result.status === "left-behind") {
       console.error(`다른 파일이 있어 폴더는 남겼습니다: ${home}`);
       process.exitCode = 1;
+      return;
+    }
+    if (result.status === "nothing-to-remove") {
+      console.log("지울 것이 없었습니다.");
       return;
     }
   }

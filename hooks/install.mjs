@@ -18,6 +18,8 @@ import {
   diffEvents,
   installNextSettings,
   isValidHooksStructure,
+  MARKER_FILE_CONTENT,
+  MARKER_FILE_NAME,
   readSettingsRaw,
   resolveHome,
   resolveSettingsPath,
@@ -63,9 +65,17 @@ function ensureToken(home) {
   }
 }
 
-/** 설치가 끝난 뒤에만 부르는, 홈 폴더 쪽 파일 준비(토큰·server.json·hook.mjs 복사). */
+/**
+ * 설치가 끝난 뒤에만 부르는, 홈 폴더 쪽 파일 준비(표시 파일·토큰·server.json·
+ * hook.mjs 복사). 표시 파일(`.agent-office-home`)이 있어야 `--purge`가 이 폴더를
+ * 우리가 만든 것으로 인정한다(리뷰 2회차).
+ */
 function prepareHomeFiles(home, port) {
   mkdirSync(home, { recursive: true, mode: 0o700 });
+  writeFileSync(join(home, MARKER_FILE_NAME), MARKER_FILE_CONTENT, {
+    encoding: "utf8",
+    mode: 0o600,
+  });
   ensureToken(home);
   writeFileSync(
     join(home, "server.json"),
@@ -150,7 +160,15 @@ async function main() {
   }
 
   // 확인(또는 --yes) 뒤에만 홈 폴더 쪽에 손을 댄다(리뷰 M1).
-  prepareHomeFiles(home, port);
+  try {
+    prepareHomeFiles(home, port);
+  } catch (err) {
+    console.error(
+      `홈 폴더를 준비하지 못했습니다(${err.code ?? err.message}): ${home}`,
+    );
+    process.exitCode = 1;
+    return;
+  }
 
   // settings 상위 폴더(예: ~/.claude)가 없을 수 있다(리뷰 M2).
   mkdirSync(dirname(settingsPath), { recursive: true });

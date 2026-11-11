@@ -7,6 +7,13 @@
 //     "우리가 비운 것"으로 오인해 지우던 것 → 원래부터 우리 것이 없던 묶음은 그대로 둔다.
 //  3) hooks 값이 배열이 아닌 settings(문자열·숫자·중첩 객체 등)를 만났을 때
 //     스프레드·for...of로 깨지거나 던지던 것 → 미리 구조를 검사해 거절한다.
+//
+// 리뷰(2회차)에서 나온 추가 Important를 고친 부분:
+//  - `--purge`는 설치기가 만든 폴더(표시 파일 `.agent-office-home`이 있는 폴더)에서만
+//    동작한다. 경로 비교는 `realpathSync.native`로 실제 경로를 구해서 한다(8.3 짧은
+//    이름 같은 OS 수준 별칭으로 검사를 피해 가지 못하게).
+//  - "지운 게 없는데 성공했다고 하지 않는다"(거짓 성공 금지) — 실제로 지운 파일이
+//    하나도 없고 폴더도 원래 없었으면 "지울 것이 없었습니다"로 구분해 알린다.
 
 import {
   existsSync,
@@ -28,6 +35,12 @@ import {
 import { createInterface } from "node:readline/promises";
 
 export const HOME_DIR_NAME = ".agent-office";
+
+// 설치기가 만든 폴더임을 나타내는 표시 파일 — `--purge`는 이 파일이 있는 폴더에서만
+// 움직인다(리뷰 2회차). 내용은 고정 문구 한 줄, 검사는 "있다/없다"만 본다.
+export const MARKER_FILE_NAME = ".agent-office-home";
+export const MARKER_FILE_CONTENT =
+  "agent-office hooks:install이 만든 폴더입니다. 지우려면 pnpm hooks:uninstall --purge를 쓰세요.\n";
 
 // 설계 §4.2 "4." — 우리가 등록하는 12개 이벤트(설치가 새로 붙이는 대상).
 export const HOOK_EVENTS = [
@@ -251,13 +264,15 @@ export function writeSettingsAtomic(path, settingsObject) {
   writeFileSync(tmpPath, content, { encoding: "utf8", flag: "wx" });
   try {
     renameSync(tmpPath, path);
-  } catch {
+  } catch (err) {
     try {
       rmSync(tmpPath, { force: true });
     } catch {
       // 지우기 실패는 무시한다 — 아래에서 원래 문제를 한 줄로 알린다.
     }
-    throw new Error(`설정 파일을 바꿔 쓰지 못했습니다(rename 실패): ${path}`);
+    throw new Error(
+      `설정 파일을 바꿔 쓰지 못했습니다(rename 실패, ${err.code ?? "unknown"}): ${path}`,
+    );
   }
   const verify = readFileSync(path, "utf8");
   if (verify !== content) {
@@ -334,13 +349,28 @@ function isSameOrAncestor(ancestor, target) {
 }
 
 /**
+ * 경로를 "실제 경로" 기준으로 비교용으로 바꾼다. 존재하면 `realpathSync.native`로
+ * OS가 실제로 가리키는 경로를 구한다(Windows 8.3 짧은 이름(`LONGFO~1`) 같은 별칭이
+ * `resolve`만으로는 다른 경로로 보여 검사를 피해 갈 수 있기 때문 — 리뷰 2회차).
+ * 없으면(아직 안 만들어진 폴더 등) `resolve`로 되돌아간다.
+ */
+export function toComparablePath(path) {
+  try {
+    return realpathSync.native(resolve(path));
+  } catch {
+    return resolve(path);
+  }
+}
+
+/**
  * `--purge`로 홈 폴더를 지워도 안전한지 본다. `home`이 드라이브 루트거나,
  * 실제 사용자 홈 폴더(`context.homeDir`)·settings 파일이 들어 있는 폴더
  * (`context.settingsDir`)·현재 작업 폴더(`context.cwd`) 중 하나와 같거나 그보다
  * 위(조상) 폴더면 거절한다 — 그 세 곳 중 하나를 지우게 될 위험이 있기 때문이다.
+ * 비교는 `toComparablePath`로 실제 경로를 구한 뒤 한다.
  */
 export function canPurgeHome(home, context) {
-  const resolvedHome = resolve(home);
+  const resolvedHome = toComparablePath(home);
   if (isFilesystemRoot(resolvedHome)) {
     return false;
   }
@@ -348,7 +378,7 @@ export function canPurgeHome(home, context) {
     (t) => typeof t === "string" && t.length > 0,
   );
   for (const target of targets) {
-    if (isSameOrAncestor(resolvedHome, resolve(target))) {
+    if (isSameOrAncestor(resolvedHome, toComparablePath(target))) {
       return false;
     }
   }
@@ -356,25 +386,51 @@ export function canPurgeHome(home, context) {
 }
 
 /**
- * `--purge`: 우리가 아는 파일(`token`·`server.json`·`hook.mjs`)만 하나씩 지우고,
- * 폴더는 **비재귀**로 지운다(`rmdirSync`) — 다른 파일이 남아 있으면 비지 않아
- * 실패하고, 그 폴더는 그대로 둔다.
+ * `removedAny`(우리 파일을 실제로 하나라도 지웠는지)와 `rmdirError`(`rmdirSync(home)`이
+ * 던진 오류, 성공했으면 `null`)를 보고 최종 상태를 정한다. "거짓 성공 금지"(리뷰
+ * 2회차) — 지운 게 하나도 없고 폴더도 원래 없었으면(`ENOENT`) `"removed"`가 아니라
+ * `"nothing-to-remove"`로 구분한다. 이 결정 로직만 떼어내 단위 테스트한다(실제
+ * 트리거 조건인 Windows 경로 끝 `.`·공백 같은 OS 수준 경쟁은 테스트로 그대로
+ * 재현하기 어려워, 로직 자체를 직접 검사한다).
  */
-export function purgeKnownFiles(home) {
-  for (const name of ["token", "server.json", "hook.mjs"]) {
-    try {
-      rmSync(join(home, name), { force: true });
-    } catch {
-      // 없거나 못 지워도 폴더 삭제 시도는 계속한다 — 아래 rmdirSync가 최종 판정.
+export function classifyPurgeOutcome(removedAny, rmdirError) {
+  if (rmdirError === null || rmdirError === undefined) {
+    return removedAny ? "removed" : "nothing-to-remove";
+  }
+  if (rmdirError.code === "ENOENT") {
+    return removedAny ? "removed" : "nothing-to-remove";
+  }
+  return "left-behind";
+}
+
+/**
+ * `--purge`: 표시 파일(`.agent-office-home`)이 있는 폴더에서만 움직인다 — 없으면
+ * 이 폴더가 설치기가 만든 게 아니라고 보고 아무것도 지우지 않는다(`"not-managed"`).
+ * 있으면 우리가 아는 파일(`token`·`server.json`·`hook.mjs`·표시 파일)만 하나씩
+ * 지우고, 폴더는 **비재귀**로 지운다(`rmdirSync`). 최종 상태는
+ * `classifyPurgeOutcome`로 정한다 — `"not-managed"`·`"removed"`·
+ * `"nothing-to-remove"`·`"left-behind"` 중 하나.
+ */
+export function purgeManagedHome(home) {
+  if (!existsSync(join(home, MARKER_FILE_NAME))) {
+    return { status: "not-managed" };
+  }
+  let removedAny = false;
+  for (const name of ["token", "server.json", "hook.mjs", MARKER_FILE_NAME]) {
+    const filePath = join(home, name);
+    if (existsSync(filePath)) {
+      try {
+        rmSync(filePath, { force: true });
+        removedAny = true;
+      } catch {
+        // 못 지워도 계속한다 — 아래 rmdirSync가 "다른 게 남았는지"로 최종 판정한다.
+      }
     }
   }
   try {
     rmdirSync(home);
-    return true;
+    return { status: classifyPurgeOutcome(removedAny, null) };
   } catch (err) {
-    if (err.code === "ENOENT") {
-      return true; // 이미 없음 — 지운 것으로 본다.
-    }
-    return false; // 비지 않음(다른 파일이 있음) 등 — 폴더를 남긴다.
+    return { status: classifyPurgeOutcome(removedAny, err) };
   }
 }

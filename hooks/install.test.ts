@@ -5,10 +5,13 @@
 // ~/.claude/settings.json·~/.agent-office/는 절대 건드리지 않는다
 // (사용자 확인은 Task 9에서, 컨트롤러가 처리한다).
 //
-// "거절" 테스트(homedir·cwd·settings 폴더를 --purge 대상으로 줌)에서도 실제 경로
-// 문자열만 env로 넘긴다 — 코드상 거절이 그 값을 쓰기 전에(어떤 파일 읽기·쓰기보다
-// 먼저) 일어나므로 실제 경로의 내용에는 전혀 손대지 않는다(아래 "canPurgeHome 거절"
-// 테스트에 근거를 적어 둔다).
+// "homedir·cwd를 --purge 대상으로 주면 거절되는지" 테스트는 **실제** 사용자 홈·
+// 작업 폴더를 절대 자식 프로세스에 넘기지 않는다(리뷰 2회차 Important — 검사가
+// 회귀하면 실제 홈 폴더가 지워질 수 있음). 대신 자식 프로세스의 `USERPROFILE`·
+// `HOME`을 임시 폴더로 바꿔서 그 프로세스 안에서 `os.homedir()`가 임시 폴더를
+// 보게 하고(`fakeHomedirEnv` 참고 — PowerShell로 직접 확인한 동작), `cwd`도 spawn
+// 옵션으로 임시 폴더를 넘긴다. 테스트 파일 전체에 실제 `homedir()`·실제 cwd·저장소
+// 경로를 `--purge` 대상(`AGENT_OFFICE_HOME`)으로 쓰는 곳이 없다.
 
 import { afterEach, describe, expect, it } from "vitest";
 import { spawn, spawnSync } from "node:child_process";
@@ -22,7 +25,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -102,10 +105,12 @@ function runCli(
   args: string[],
   env: Record<string, string | undefined>,
   stdin?: string,
+  options?: { cwd?: string },
 ): Promise<CliResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [scriptPath, ...args], {
       env: { ...process.env, ...env },
+      cwd: options?.cwd,
     });
     const stdoutChunks: Buffer[] = [];
     const stderrChunks: Buffer[] = [];
@@ -135,6 +140,16 @@ function runCliWithEofStdin(
   return runCli(scriptPath, args, env, "");
 }
 
+/**
+ * 자식 프로세스 안에서 `os.homedir()`가 `fakeHome`을 보게 하는 env 조각(실제
+ * 사용자 홈 폴더는 절대 쓰지 않는다 — PowerShell로 직접 확인: `USERPROFILE`을
+ * 바꾸면 Windows의 `os.homedir()`가 그 값을 그대로 돌려준다). `HOME`도 같이 바꿔
+ * 두면 POSIX 쪽 폴백도 안전하다.
+ */
+function fakeHomedirEnv(fakeHome: string): Record<string, string> {
+  return { USERPROFILE: fakeHome, HOME: fakeHome };
+}
+
 /** `hook-settings.mjs`의 내보낸 함수를 자식 프로세스에서 불러 결과만 받는다
  *  (`.ts`에서 `.mjs`를 정적으로 import하지 않기 위해). */
 function callLib(fnName: string, args: unknown[]): unknown {
@@ -156,6 +171,36 @@ function canPurgeHome(
   context: { homeDir?: string; settingsDir?: string; cwd?: string },
 ): boolean {
   return callLib("canPurgeHome", [home, context]) as boolean;
+}
+
+/**
+ * Windows의 8.3 "짧은 이름"(`LONGFO~1`)을 PowerShell의 `Scripting.FileSystemObject`로
+ * 구해 본다. 그 볼륨에서 짧은 이름 생성이 꺼져 있으면(흔한 설정) 긴 이름이 그대로
+ * 나오므로 그 경우 `null`을 돌려준다 — 호출하는 쪽에서 "가능하면 실제로, 안 되면
+ * 실제 경로 함수 단위 테스트로" 갈라 쓴다.
+ */
+function getWindowsShortPath(longPath: string): string | null {
+  if (process.platform !== "win32") {
+    return null;
+  }
+  const escaped = longPath.replace(/'/g, "''");
+  const result = spawnSync(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-Command",
+      `(New-Object -ComObject Scripting.FileSystemObject).GetFolder('${escaped}').ShortPath`,
+    ],
+    { encoding: "utf8" },
+  );
+  if (result.status !== 0) {
+    return null;
+  }
+  const shortPath = result.stdout.trim();
+  if (!shortPath || shortPath.toLowerCase() === longPath.toLowerCase()) {
+    return null; // 짧은 이름이 따로 없음(8dot3 생성이 꺼진 볼륨 등)
+  }
+  return shortPath;
 }
 
 const KOREAN_GUARD_FIXTURE: SettingsFile = {
@@ -571,28 +616,51 @@ describe("리뷰 수정(1회차) — 사용자 데이터 보호", () => {
     expect(canPurgeHome("/project/.tmp-home", { cwd: "/project" })).toBe(true);
   });
 
-  it("--purge: 홈 폴더가 실제 사용자 홈 폴더(homedir)·cwd·settings 폴더와 같으면 거절하고 아무것도 지우지 않는다", async () => {
-    // 세 경로 전부 "거절되는 값" 자체를 가리키므로, 거절이 모든 파일 접근보다
-    // 먼저 일어나는 코드 구조상(위 uninstall.mjs 참고) 실제 그 경로의 내용은
-    // 전혀 읽거나 쓰지 않는다 — settings 역시 임시 경로를 쓴다.
+  it("canPurgeHome: Windows 8.3 짧은 이름으로 cwd를 가리켜도 같은 폴더로 보고 거절한다", () => {
+    const longPath = makeTempHome();
+    const shortPath = getWindowsShortPath(longPath);
+    if (shortPath !== null) {
+      // 이 볼륨은 8.3 짧은 이름을 만든다 — 실제 재현: 짧은 이름으로 준 home이
+      // 실제로는 cwd와 같은 폴더를 가리키므로 거절돼야 한다(문자열만 비교하면
+      // 다른 폴더로 보여 통과해 버린다 — 리뷰 2회차에서 고친 부분).
+      expect(canPurgeHome(shortPath, { cwd: longPath })).toBe(false);
+    } else {
+      // 이 볼륨·환경에서는 짧은 이름이 생성되지 않는다 — "실제 경로 함수"
+      // (`toComparablePath`) 자체를 직접 검사한다(컨트롤러 결정의 대체안).
+      const resolved = callLib("toComparablePath", [longPath]) as string;
+      expect(resolved.toLowerCase()).toBe(longPath.toLowerCase());
+    }
+  });
+
+  it("--purge: 홈 폴더가 (가짜) homedir·cwd·settings 폴더와 같으면 거절하고 아무것도 지우지 않는다", async () => {
+    // 실제 사용자 홈 폴더·실제 cwd는 절대 쓰지 않는다 — 전부 임시 폴더로 흉내낸다.
     const settingsDir = makeTempSettingsDir();
     const settingsPath = join(settingsDir, "settings.json");
 
+    const fakeHomedir = makeTempHome();
     const homedirResult = await runCli(UNINSTALL_PATH, ["--yes", "--purge"], {
-      AGENT_OFFICE_HOME: homedir(),
+      AGENT_OFFICE_HOME: fakeHomedir,
       AGENT_OFFICE_CLAUDE_SETTINGS: settingsPath,
+      ...fakeHomedirEnv(fakeHomedir),
     });
     expect(homedirResult.code).toBe(1);
     expect(homedirResult.stderr).toContain("거절");
+    expect(existsSync(fakeHomedir)).toBe(true); // 아무것도 안 지워짐
 
-    const cwdResult = await runCli(UNINSTALL_PATH, ["--yes", "--purge"], {
-      AGENT_OFFICE_HOME: process.cwd(),
-      AGENT_OFFICE_CLAUDE_SETTINGS: settingsPath,
-    });
+    const fakeCwd = makeTempHome();
+    const cwdResult = await runCli(
+      UNINSTALL_PATH,
+      ["--yes", "--purge"],
+      {
+        AGENT_OFFICE_HOME: fakeCwd,
+        AGENT_OFFICE_CLAUDE_SETTINGS: settingsPath,
+      },
+      undefined,
+      { cwd: fakeCwd },
+    );
     expect(cwdResult.code).toBe(1);
     expect(cwdResult.stderr).toContain("거절");
-    // 우리 작업 폴더의 흔적이 지워지지 않았는지(패키지 설정이 그대로 있는지)로 확인.
-    expect(existsSync(join(process.cwd(), "package.json"))).toBe(true);
+    expect(existsSync(fakeCwd)).toBe(true);
 
     const settingsDirResult = await runCli(
       UNINSTALL_PATH,
@@ -630,7 +698,7 @@ describe("리뷰 수정(1회차) — 사용자 데이터 보호", () => {
     expect(uninstallResult.code).toBe(1);
     expect(uninstallResult.stderr).toContain("다른 파일이 있어");
 
-    // 남의 파일은 그대로, 우리 파일만 사라졌다.
+    // 남의 파일은 그대로, 우리 파일(표시 파일 포함)만 사라졌다.
     expect(existsSync(home)).toBe(true);
     expect(readFileSync(join(home, "precious.txt"), "utf8")).toBe(
       "내 소중한 메모",
@@ -638,6 +706,69 @@ describe("리뷰 수정(1회차) — 사용자 데이터 보호", () => {
     expect(existsSync(join(home, "token"))).toBe(false);
     expect(existsSync(join(home, "server.json"))).toBe(false);
     expect(existsSync(join(home, "hook.mjs"))).toBe(false);
+    expect(existsSync(join(home, ".agent-office-home"))).toBe(false);
+  });
+
+  it("--purge: 표시 파일(.agent-office-home)이 없는 폴더는 설치기가 만든 게 아니라고 보고 아무것도 지우지 않는다", async () => {
+    const home = makeTempHome();
+    // 설치를 돌리지 않고, 표시 파일 없이 직접 파일을 만들어 둔다
+    // (다른 프로젝트 폴더를 AGENT_OFFICE_HOME으로 잘못 가리킨 상황을 흉내낸다).
+    writeFileSync(join(home, "token"), "다른 프로젝트의 token일 수도 있음");
+    writeFileSync(join(home, "server.json"), JSON.stringify({ port: 1 }));
+    writeFileSync(join(home, "hook.mjs"), "// 다른 프로젝트의 파일");
+
+    const settingsDir = makeTempSettingsDir();
+    const settingsPath = join(settingsDir, "settings.json");
+
+    const result = await runCli(UNINSTALL_PATH, ["--yes", "--purge"], {
+      AGENT_OFFICE_HOME: home,
+      AGENT_OFFICE_CLAUDE_SETTINGS: settingsPath,
+    });
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(
+      "설치기가 만든 폴더가 아니라 지우지 않습니다",
+    );
+
+    // 아무것도 안 지워졌다.
+    expect(existsSync(join(home, "token"))).toBe(true);
+    expect(existsSync(join(home, "server.json"))).toBe(true);
+    expect(existsSync(join(home, "hook.mjs"))).toBe(true);
+  });
+
+  it("--purge: classifyPurgeOutcome — 지운 게 없으면 '성공'이 아니라 '지울 것 없음'으로 구분한다", () => {
+    expect(callLib("classifyPurgeOutcome", [true, null])).toBe("removed");
+    expect(callLib("classifyPurgeOutcome", [false, null])).toBe(
+      "nothing-to-remove",
+    );
+    expect(callLib("classifyPurgeOutcome", [false, { code: "ENOENT" }])).toBe(
+      "nothing-to-remove",
+    );
+    expect(callLib("classifyPurgeOutcome", [true, { code: "ENOENT" }])).toBe(
+      "removed",
+    );
+    expect(callLib("classifyPurgeOutcome", [true, { code: "ENOTEMPTY" }])).toBe(
+      "left-behind",
+    );
+    expect(
+      callLib("classifyPurgeOutcome", [false, { code: "ENOTEMPTY" }]),
+    ).toBe("left-behind");
+  });
+
+  it("설치: 홈 경로가 이미 파일이면 스택 추적 대신 한 줄 안내·종료 1", async () => {
+    const home = makeTempHome();
+    rmSync(home, { recursive: true, force: true });
+    writeFileSync(home, "나는 폴더가 아니라 파일입니다"); // home 경로 자체가 파일
+    const settingsDir = makeTempSettingsDir();
+    const settingsPath = join(settingsDir, "settings.json");
+
+    const result = await runCli(INSTALL_PATH, ["--yes"], {
+      AGENT_OFFICE_HOME: home,
+      AGENT_OFFICE_CLAUDE_SETTINGS: settingsPath,
+    });
+    expect(result.code).toBe(1);
+    expect(result.stderr.trim().split("\n")).toHaveLength(1); // 스택 추적이 아니라 한 줄
+    expect(result.stderr).toContain("홈 폴더를 준비하지 못했습니다");
+    expect(existsSync(settingsPath)).toBe(false);
   });
 
   // --- Important 2: 남의 빈/이상한 묶음을 지우지 않는다 -----------------------
