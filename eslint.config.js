@@ -14,6 +14,13 @@ export default defineConfig([
     ],
   },
   {
+    files: ["**/*.{js,mjs,cjs}"],
+    extends: [...tseslint.configs.recommended],
+    languageOptions: {
+      globals: globals.node,
+    },
+  },
+  {
     files: ["**/*.{ts,tsx}"],
     extends: [...tseslint.configs.recommendedTypeChecked],
     languageOptions: {
