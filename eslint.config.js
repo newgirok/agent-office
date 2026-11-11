@@ -42,13 +42,29 @@ export default defineConfig([
     extends: [...tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       parserOptions: {
-        projectService: true,
+        // vite.config*.ts는 apps/web/tsconfig.json(src만 포함)에 안 걸리므로
+        // apps/web/tsconfig.node.json을 기본 프로젝트로 빌려 쓴다.
+        projectService: {
+          allowDefaultProject: [
+            "apps/web/vite.config.ts",
+            "apps/web/vite.config.test.ts",
+          ],
+          defaultProject: "apps/web/tsconfig.node.json",
+        },
         tsconfigRootDir: import.meta.dirname,
       },
-      globals: globals.node,
     },
     rules: {
       "@typescript-eslint/no-explicit-any": "error",
+    },
+  },
+  // Node 전역은 여기서만 준다 — apps/web/src는 브라우저에서 돌므로 뺀다
+  // (vite.config.ts 같은 apps/web의 다른 ts 파일은 Node에서 돌아 그대로 받는다).
+  {
+    files: ["**/*.{ts,tsx}"],
+    ignores: ["apps/web/src/**"],
+    languageOptions: {
+      globals: globals.node,
     },
   },
   {
