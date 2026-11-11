@@ -13,6 +13,7 @@ import type {
   AgentView,
   ScreenMessage,
 } from "@agent-office/shared/screen";
+import { toScreenMessage } from "./screen-message-guard.ts";
 
 export interface OfficeSnapshot {
   connection: "connecting" | "open" | "reconnecting";
@@ -49,14 +50,7 @@ function parseScreenMessage(raw: unknown): ScreenMessage | null {
   } catch {
     return null;
   }
-  if (typeof data !== "object" || data === null) {
-    return null;
-  }
-  const type = (data as { type?: unknown }).type;
-  if (type === "snapshot" || type === "upsert" || type === "remove") {
-    return data as ScreenMessage;
-  }
-  return null;
+  return toScreenMessage(data);
 }
 
 export function createOfficeStore(opts: {

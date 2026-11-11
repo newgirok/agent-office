@@ -39,6 +39,10 @@ interface SessionGroup {
   agents: AgentView[];
 }
 
+function hasWaiting(agents: readonly AgentView[]): boolean {
+  return agents.some((agentView) => agentView.status === "waiting");
+}
+
 function groupBySession(agents: readonly AgentView[]): SessionGroup[] {
   const groups = new Map<string, SessionGroup>();
   for (const agentView of agents) {
@@ -54,7 +58,29 @@ function groupBySession(agents: readonly AgentView[]): SessionGroup[] {
       group.agents.push(agentView);
     }
   }
-  return [...groups.values()];
+
+  const result = [...groups.values()];
+  for (const group of result) {
+    // 묶음 제목은 메인 행(agentId === null)에서, 없으면 첫 행에서(설계 §3.6).
+    const titleSource =
+      group.agents.find((a) => a.agentId === null) ?? group.agents[0];
+    if (titleSource !== undefined) {
+      group.folder = titleSource.folder;
+      group.branch = titleSource.branch;
+    }
+    // sort는 안정 정렬이라 waiting 여부가 같으면 기존 순서가 유지된다.
+    group.agents.sort((a, b) => {
+      const aWaiting = a.status === "waiting";
+      const bWaiting = b.status === "waiting";
+      return aWaiting === bWaiting ? 0 : aWaiting ? -1 : 1;
+    });
+  }
+  result.sort((a, b) => {
+    const aWaiting = hasWaiting(a.agents);
+    const bWaiting = hasWaiting(b.agents);
+    return aWaiting === bWaiting ? 0 : aWaiting ? -1 : 1;
+  });
+  return result;
 }
 
 export function EventList(props: { store: OfficeStore }): JSX.Element {
@@ -85,7 +111,13 @@ export function EventList(props: { store: OfficeStore }): JSX.Element {
                     ? "메인"
                     : (agentView.agentType ?? "서브에이전트")}
                 </span>
-                <span>{agentView.status}</span>
+                <span>
+                  {agentView.status === "waiting" ? (
+                    <strong>{agentView.status}</strong>
+                  ) : (
+                    agentView.status
+                  )}
+                </span>
                 <span>{agentView.activity ?? "—"}</span>
                 <span>{agentView.bubble}</span>
                 <span>{formatTime(agentView.updatedAt)}</span>

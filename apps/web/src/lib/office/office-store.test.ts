@@ -434,6 +434,27 @@ describe("createOfficeStore", () => {
     expect(call.ms).toBe(0.5 * 500);
   });
 
+  it("모양이 틀린 upsert(bubble이 객체)는 버리고 앞 상태를 유지한다 — 다음 정상 메시지는 반영된다", () => {
+    const store = makeStore();
+    store.subscribe(() => {});
+    const ws = lastSocket();
+    ws.onmessage?.({
+      data: JSON.stringify({ type: "snapshot", agents: [agentA] }),
+    });
+    const before = store.getSnapshot();
+
+    ws.onmessage?.({
+      data: JSON.stringify({
+        type: "upsert",
+        agent: { ...agentB, bubble: { broken: true } },
+      }),
+    });
+    expect(store.getSnapshot()).toBe(before);
+
+    ws.onmessage?.({ data: JSON.stringify({ type: "upsert", agent: agentB }) });
+    expect(store.getSnapshot().agents).toEqual([agentA, agentB]);
+  });
+
   it("없는 key를 remove해도 agents가 그대로면 같은 객체를 돌려준다", () => {
     const store = makeStore();
     store.subscribe(() => {});

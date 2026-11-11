@@ -7,6 +7,7 @@ import {
   type OfficeStore,
 } from "../../lib/office/office-store.ts";
 import { EventList } from "./event-list.tsx";
+import { EventListErrorBoundary } from "./event-list-error-boundary.tsx";
 
 afterEach(cleanup);
 
@@ -116,6 +117,75 @@ it("같은 세션의 에이전트 둘은 한 묶음(h2 하나)에 들어간다",
 
   expect(container.querySelectorAll("h2")).toHaveLength(1);
   expect(container.querySelectorAll("li")).toHaveLength(2);
+});
+
+it("묶음 제목은 메인 행의 folder — 서브에이전트 행이 배열 앞에 와도 그 folder를 쓰지 않는다", () => {
+  const agents = [
+    agent({
+      key: "sub",
+      sessionId: "s1",
+      agentId: "sub-1",
+      agentType: "reviewer",
+      folder: "agent-a648",
+    }),
+    agent({ key: "main", sessionId: "s1", agentId: null, folder: "app" }),
+  ];
+  const { container } = render(<EventList store={storeWith(agents)} />);
+
+  const title = container.querySelector("h2")?.textContent ?? "";
+  expect(title).toContain("app");
+  expect(title).not.toContain("agent-a648");
+});
+
+it("waiting 행이 있는 세션 묶음이 먼저 보인다", () => {
+  const agents = [
+    agent({ key: "a", sessionId: "s1", folder: "folder-a", status: "idle" }),
+    agent({
+      key: "b",
+      sessionId: "s2",
+      folder: "folder-b",
+      status: "waiting",
+    }),
+  ];
+  const { container } = render(<EventList store={storeWith(agents)} />);
+
+  const titles = [...container.querySelectorAll("h2")].map(
+    (h2) => h2.textContent,
+  );
+  expect(titles[0]).toContain("folder-b");
+});
+
+it("묶음 안에서는 waiting 행이 먼저 보인다", () => {
+  const agents = [
+    agent({ key: "a", sessionId: "s1", agentId: null, status: "idle" }),
+    agent({
+      key: "b",
+      sessionId: "s1",
+      agentId: "sub-1",
+      status: "waiting",
+    }),
+  ];
+  const { container } = render(<EventList store={storeWith(agents)} />);
+
+  const firstRowKey = container
+    .querySelector("li")
+    ?.querySelector("span")?.textContent;
+  expect(firstRowKey).toBe("서브에이전트");
+});
+
+it("EventListErrorBoundary로 감싸면 자식이 던져도 대체 문구를 보여준다", () => {
+  function Throws(): never {
+    throw new Error("boom");
+  }
+  const { container } = render(
+    <EventListErrorBoundary>
+      <Throws />
+    </EventListErrorBoundary>,
+  );
+
+  expect(container.textContent).toBe(
+    "목록을 그리지 못했습니다. 새로 고침해 주세요.",
+  );
 });
 
 it("여러 번 다시 그려도 연결은 한 번만 열리고 닫기 타이머가 예약되지 않는다", () => {
