@@ -22,7 +22,14 @@ Claude Code 에이전트(메인·서브에이전트·병렬 세션)가 일하는
 
 ## 명령어
 
-0단계(골격)에서 정한다. 정해지면 여기에 `pnpm dev`·`test`·`typecheck`·`lint`를 적는다.
+```
+pnpm install          # 의존성 (pnpm 12, Node 24)
+pnpm dev              # 서버 127.0.0.1:4280 + 화면 http://127.0.0.1:4281
+pnpm test             # Vitest (모든 패키지)
+pnpm typecheck        # tsc --noEmit
+pnpm lint             # ESLint
+pnpm format           # Prettier (확인만: pnpm format:check)
+```
 
 ---
 
