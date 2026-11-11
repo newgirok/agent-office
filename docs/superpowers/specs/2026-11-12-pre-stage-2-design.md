@@ -35,11 +35,16 @@
 
 | 상태 | 뜻 | 들어오는 이벤트 | 화면 |
 |---|---|---|---|
-| `waiting` | Claude가 내 답 없이는 한 발짝도 못 나간다 | `AskUserQuestion`·`ExitPlanMode`의 `PreToolUse`, `PermissionRequest`, `Notification`(`permission_prompt`·`agent_needs_input`·`elicitation_dialog`·`elicitation_url_dialog`) | 눈에 띄게. 목록 맨 위. (3단계에서 트레이 주황·알림) |
-| `done` | 일을 마치고 다음 지시를 기다린다 | `Stop` | 조용히. 하지만 **다음 지시(`UserPromptSubmit`)나 세션 종료 때까지 사라지지 않는다** |
+| `waiting` | Claude가 내 답 없이는 한 발짝도 못 나간다 | `PreToolUse(AskUserQuestion)`, `PermissionRequest`(계획 승인 `ExitPlanMode` 포함), `Notification`(`permission_prompt`·`agent_needs_input`·`elicitation_dialog`·`elicitation_url_dialog`) | 눈에 띄게. 목록 맨 위. (3단계에서 트레이 주황·알림) |
+| `done` | 일을 마치고 다음 지시를 기다린다 | `Stop`, `Notification(idle_prompt)` | 조용히. 하지만 **다음 지시(`UserPromptSubmit`)나 세션 종료 때까지 사라지지 않는다** |
 
-- `ExitPlanMode`(계획 승인 대기)는 지금 "생각 중"으로 분류된다 → `waiting`(이유 `question`), 말풍선 "계획 승인 기다림".
-- `Notification(idle_prompt)`(약 1분 뒤 옴)은 지금 `done`을 `idle`("쉬는 중")로 덮는다 → **`done`·`waiting`·`failed` 행에는 아무것도 바꾸지 않는다.** 그 밖의 행(예: 막 시작한 세션)에는 지금처럼 `idle`.
+**공식 문서 근거(2026-11-12 조사, [hooks 가이드](https://code.claude.com/docs/en/hooks-guide.md), [permission modes](https://code.claude.com/docs/en/permission-modes.md), [tools](https://code.claude.com/docs/en/tools-reference.md))와 그에 따른 규칙:**
+
+- **`idle_prompt` = "Claude가 응답을 끝낸 지 약 60초, 그동안 사용자가 입력하지 않음"**(문서 정의). 뜻이 정확히 "끝남"이다 → 지금처럼 `idle`("쉬는 중")로 바꾸지 않고 **`done`으로 바꾼다**. 이미 `done`·`failed`면 그대로 둔다.
+- **Esc로 끊으면 `Stop`이 오지 않는다**(문서 명시: "They don't fire on user interrupts"). 그래서 끊은 세션은 `working`에 남는데, 약 60초 뒤 오는 `idle_prompt`가 위 규칙으로 `done`으로 바꿔 준다. 질문·승인 창(`waiting`)에서 Esc로 끊은 경우도 차례가 끝난 것이므로 `idle_prompt`가 오면 `done`으로 바꾼다.
+- **질문 창이 열려 있는 동안에는 `idle_prompt`가 오지 않는다고 본다** — 문서상 `idle_prompt`의 조건이 "응답을 끝낸 뒤"이고, 열린 창에는 전용 타입(`permission_prompt`·`elicitation_*`·`agent_needs_input`)이 따로 있기 때문이다. 문서에 "둘이 같이 오지 않는다"는 문장은 없으므로 §5에서 실제로 확인한다. **틀리면**(창이 열린 채 `idle_prompt`가 오면) 진짜 질문이 "끝남"으로 숨는다 — 그 경우 `waiting`은 `idle_prompt`로 바꾸지 않는 쪽으로 되돌린다.
+- **계획 승인(`ExitPlanMode`)은 `PermissionRequest`로 온다**(문서: 계획 승인을 `PermissionRequest` hook으로 자동 승인하는 예시). bypass 모드에서는 이 창이 뜨지 않을 가능성이 높다(bypass가 자동 승인하지 않는 예외 목록에 `AskUserQuestion`은 있지만 `ExitPlanMode`는 없다). 그래서 `PreToolUse(ExitPlanMode)`만으로 `waiting`을 만들면 bypass에서 거짓 경보가 된다 → **`PreToolUse(ExitPlanMode)`는 지금처럼 "생각 중", `PermissionRequest(ExitPlanMode)`가 오면 `waiting`**, 말풍선 "계획 승인 기다림".
+- **`AskUserQuestion`은 어떤 모드에서도 자동 승인되지 않는다**(문서 명시) → 지금처럼 `PreToolUse(AskUserQuestion)`이면 `waiting`.
 
 ### 3.2 30분 정리와 끝남 (제 판단)
 
@@ -51,7 +56,7 @@
 
 ### 3.3 순서 뒤바뀜·늦은 이벤트
 
-hook은 이벤트마다 따로 Node 프로세스로 뜨므로 도착 순서가 보장되지 않는다(Node 기동 편차 수십 ms).
+hook은 이벤트마다 따로 Node 프로세스로 뜨므로 도착 순서가 보장되지 않는다(Node 기동 편차 수십 ms). 문서상 발생 순서는 `PreToolUse` → `PermissionRequest` → `PostToolUse`지만, 도착은 뒤바뀔 수 있다.
 
 1. **승인 창이 도구 시작보다 먼저 옴.** `PermissionRequest`(또는 `Notification(permission_prompt)`)로 `waiting/permission`이 된 행에, **같은 도구 이름의 `PreToolUse`가 2초 안에** 오면 상태를 바꾸지 않는다(`lastPreTool`만 갱신). 그 도구의 `PostToolUse`/`PostToolUseFailure`가 오면(승인됨·거절됨) 지금처럼 진행한다.
    - 한계(받아들임): `PermissionRequest`에는 `tool_use_id`가 없어 도구 **이름**으로만 맞춘다. 같은 이름의 도구를 병렬로 부르면 다른 호출의 Pre도 2초 안이면 무시될 수 있다. 틀리는 방향이 "기다림이 조금 더 오래 보임"이라 안전한 쪽이고, 승인이 끝나면 그 도구의 Post가 풀어 준다.
@@ -79,7 +84,19 @@ hook은 이벤트마다 따로 Node 프로세스로 뜨므로 도착 순서가 �
 | 쿠키 | `Cookie: session=…`, `Set-Cookie: …` | 헤더 값 |
 | 접두사 토큰 | GitLab `glpat-…`, npm `npm_…` | 토큰 전체 |
 
-- **애매하면 가린다**(제 판단, 사용자 위임). 평범한 글이 가려지면 몇 글자를 못 읽는 것으로 끝나지만, 비밀번호가 보이면 되돌릴 수 없다.
+**조사 근거(2026-11-12)와 규칙 출처.** 표준 탐지 도구(gitleaks·trufflehog·detect-secrets·secretlint·GitHub secret scanning)는 **알림 도구**라 알림 피로를 피하려고 정밀도를 우선하고, 그래서 위 목록 대부분(공백으로 준 `--password x`, `mysql -p`, `sshpass -p`, `Cookie:`, `Proxy-Authorization:`)을 일부러 다루지 않는다([gitleaks 토론 #1399](https://github.com/gitleaks/gitleaks/discussions/1399)). 이 앱은 **표시 직전 가리기**라 오탐의 비용(글자 몇 개가 가려짐)이 누락의 비용(비밀 노출)보다 훨씬 싸다 — 그래서 업스트림보다 넓게 가리는 것이 맞다([OWASP Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html)의 세션 식별자·비밀번호·토큰 마스킹 원칙).
+
+| 꼴 | 출처 | 오탐 방지 |
+|---|---|---|
+| `curl -u`·`--user` | gitleaks `curl-auth-user` 규칙을 옮김 | gitleaks의 allowlist(placeholder `changeme`·`test`·`xxx`·`***`·`<user>:<pass>`·`$VAR`·`${VAR}`·`$(cmd)`·`{{var}}`)를 그대로 |
+| `Authorization:`·`Proxy-Authorization:` | gitleaks `curl-auth-header`에서 **`curl` 문맥 조건을 뺀** 형태(셸 명령 어디서든) | 값 최소 8자, 토큰 문자 집합 |
+| `glpat-` | gitleaks `gitlab-pat`(옛 고정 길이 20자) **+ GitLab 새 "routable" 형식**(`glpat-<base64url 27~300자>.<버전>.<길이+체크섬>`, 2025-07부터 GitLab.com 기본, [gitleaks 이슈 #1655](https://github.com/gitleaks/gitleaks/issues/1655)) | 접두사가 고유 |
+| `npm_` | gitleaks `npm-access-token`(`npm_` + 36자, [npm 새 토큰 형식](https://github.blog/security/announcing-npms-new-access-token-format/)) | 접두사 + 뒤 경계 |
+| 비밀 플래그(`--password` 등) | 업스트림에 공백 구분 규칙 없음 → gitleaks `generic-api-key`를 참고해 직접 작성 | `curl-auth-user`의 placeholder allowlist 재사용, `--password-file` 같은 파일 경로 플래그 제외 |
+| `mysql -p`·`mysqldump -p`·`sshpass -p` | 업스트림 없음 → 직접 작성 | `mysql` 계열은 `-p`에 **값이 붙어 있을 때만**(단독 `-p`는 비밀번호를 묻는 옵션이라 제외), placeholder allowlist |
+| `Cookie:`·`Set-Cookie:` | 업스트림 없음 → 직접 작성 | `key=value; …`를 값 단위로 나누는 것이 믿을 만하지 않아 **헤더 값 전체**를 가린다(업계 관행) |
+
+- **애매하면 가린다**(제 판단, 위 조사 근거). 평범한 글이 가려지면 몇 글자를 못 읽는 것으로 끝나지만, 비밀번호가 보이면 되돌릴 수 없다.
 - 단, **값 부분만** 가린다. `curl -u admin:[가림:…] https://…`처럼 무슨 명령인지는 보여야 한다(반목표).
 - 표기는 지금처럼 `[가림:<종류>]`. 종류 이름은 빌더가 정한다(gitleaks 규칙 이름이 있으면 그것을).
 - 1단계의 원칙을 그대로 지킨다: 가린 뒤 자른다, 정규식은 선형 시간(1단계 성능 테스트와 같은 방식으로 새 규칙도 적대적 입력 성능 테스트), "가리면 안 되는 예" 테스트를 새 규칙마다 둔다(예: `--password-file ./p.txt`의 파일 경로, `git commit -p`, `ls -p`, `npm install`).
@@ -102,15 +119,32 @@ hook은 이벤트마다 따로 Node 프로세스로 뜨므로 도착 순서가 �
 
 ## 5. 확인 방법
 
+**원칙: 사용자에게 손일을 시키지 않는다.** 이 도구는 사용자가 에이전트를 돌보는 부담을 줄이려고 만든 것이다.
+
 - 각 규칙을 단위 테스트로(상태 규칙은 `state.test.ts`, 가리기는 `redact.test.ts`, 분류는 `classify.test.ts`, 화면은 jsdom 테스트, 설치기는 임시 경로).
-- **실제 세션 확인**(컨트롤러가 사용자와 함께, 이 PC에 이미 설치된 hook으로):
-  - bypass 세션에서 `AskUserQuestion` → 목록 맨 위 "기다림", 답하면 풀림.
-  - plan 모드에서 계획 제출(`ExitPlanMode`) → "기다림", 승인하면 풀림.
-  - 차례가 끝남 → "끝남", **1분이 지나도** "끝남" 그대로, 다음 지시 때 "생각 중".
+- **재현 테스트(컨트롤러):** 실제 hook 입력 모양 그대로의 이벤트 순서(질문 → Esc → `idle_prompt`, `Stop` 뒤 늦은 Post, `PermissionRequest`가 Pre보다 먼저, `SubagentStop` 뒤 늦은 이벤트, 64KiB 넘는 본문)를 실행 중인 서버에 `POST /events`로 넣고 WS 스트림으로 상태를 확인한다. 승인 모드 세션이 없어도 승인 창 흐름을 이렇게 확인한다.
+- **실제 세션 확인(컨트롤러 혼자, 이 PC에 이미 설치된 hook으로):**
+  - 차례가 끝남 → "끝남", **1분이 지나도** "끝남" 그대로(`idle_prompt`), 다음 지시 때 "생각 중".
   - 서브에이전트가 worktree에서 일해도 묶음 제목이 메인 세션 폴더.
-  - 승인 모드(사용자가 bypass가 아닌 세션을 하나 띄움)에서 승인 창 → "기다림: 승인", 허락하면 풀림. 사용자가 원하지 않으면 이 항목은 단위 테스트로만 갈음하고 기록한다.
   - 큰 파일(64KiB 넘게) Read 뒤에도 상태가 갱신된다.
-  - 가짜 비밀값(표 §3.5의 예)을 넣은 명령 → 말풍선에서 값만 가려짐, WS 스트림에 원문 없음.
+  - 가짜 비밀값(§3.5의 꼴)을 넣은 명령 → 말풍선에서 값만 가려짐, WS 스트림에 원문 없음.
+- **질문 창이 열린 채 60초가 지나면 `idle_prompt`가 오는지(§3.1의 가정):** 컨트롤러가 사용자에게 어차피 묻는 순간(★① 질문)에 서버와 WS 기록기를 켜 두고 이벤트를 기록한다. 사용자가 할 일은 평소처럼 답하는 것뿐이다. 결과가 가정과 다르면 §3.1의 대체 규칙으로 바꾼다.
+
+## 7. 나누는 방식과 승인 (조사 근거로 정함)
+
+**근거:** Google 엔지니어링 가이드("Small CLs" — 변경 하나에 독립된 것 하나), DORA 연구(작은 배치가 속도·안정성 모두에 유리), 코드 리뷰 연구(수백 줄을 넘으면 결함 발견률이 크게 떨어짐), stacked diffs 관행(작은 변경을 순서대로 쌓아 리뷰). 반대로 서로 기대는 변경을 반쪽만 머지하면 main 동작이 어색해지므로 **"한 동작 변화, 혼자 머지·되돌리기 가능"** 단위로 나눈다.
+
+| # | 브랜치 | 영향 | 순서 |
+|---|---|---|---|
+| ① | 기다림·끝남(§3.1·§3.2) | shared·server | 먼저 |
+| ② | 순서 가드·유령 행(§3.3) | server | ① 위에 쌓음(같은 `state.ts`) |
+| ③ | 버려지는 이벤트(§3.4) | server(`app.ts`·`server.ts`) | ①·②와 따로 |
+| ④ | 가리기 넓히기(§3.5) | server(`redact.ts`) | 따로 |
+| ⑤ | 화면(묶음 제목·정렬·메시지 검사·에러 경계) + MCP 단어 분류(§3.6) | web·shared | 따로(shared는 ①과 겹치지 않게 ① 뒤) |
+| ⑥ | 설치기(§3.6) | hooks | 따로 |
+
+- 브랜치마다 리뷰(`reviewer`·필요하면 `security`)를 따로 받고, **main에도 따로** 들어간다 — 문제가 생기면 그 하나만 되돌린다.
+- **사용자 승인은 두 번:** ★① 계획 확인 한 번, ★② 여섯 브랜치가 모두 끝난 뒤 리포트 하나로 한 번(보안 규칙 변경인 ④의 "가려짐/안 가려짐" 예시표를 맨 위에). 승인 뒤 ①→②→③→④→⑤→⑥ 순서로 하나씩 머지한다. 리뷰에서 큰 문제가 나온 브랜치는 빼고 나머지를 승인받는다.
 
 ## 6. 빌더에게 맡기는 것
 
