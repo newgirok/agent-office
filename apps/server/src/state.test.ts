@@ -3,6 +3,7 @@ import type { HookInput } from "@agent-office/shared";
 import {
   createOfficeState,
   FINISHED_TOOL_MEMORY_MS,
+  MAX_SESSION_AGE_MS,
   QUIET_SESSION_MS,
   type EventMeta,
 } from "./state.ts";
@@ -162,6 +163,40 @@ describe("createOfficeState — 상태 규칙 표", () => {
     });
   });
 
+  it("ExitPlanMode: PreToolUse는 생각 중, PermissionRequest가 와야 계획 승인 기다림", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    const pre: HookInput = {
+      hook_event_name: "PreToolUse",
+      session_id: "s1",
+      cwd: "/w",
+      tool_name: "ExitPlanMode",
+      tool_use_id: "t1",
+      tool_input: {},
+    };
+    const [preMessage] = state.apply(pre, meta(100));
+    expect(preMessage).toMatchObject({
+      type: "upsert",
+      agent: { status: "working", activity: "think" },
+    });
+
+    const permission: HookInput = {
+      hook_event_name: "PermissionRequest",
+      session_id: "s1",
+      cwd: "/w",
+      tool_name: "ExitPlanMode",
+      tool_input: {},
+    };
+    const [permissionMessage] = state.apply(permission, meta(200));
+    expect(permissionMessage).toMatchObject({
+      type: "upsert",
+      agent: {
+        status: "waiting",
+        waitingReason: "permission",
+        bubble: "계획 승인 기다림",
+      },
+    });
+  });
+
   it("Notification(permission_prompt) → waiting/permission, 도구 이름은 마지막 Pre에서", () => {
     const state = createOfficeState({ branchOf: noBranch });
     state.apply(
@@ -217,19 +252,127 @@ describe("createOfficeState — 상태 규칙 표", () => {
     });
   });
 
-  it("Notification(idle_prompt) → idle", () => {
+  it("Stop 뒤 Notification(idle_prompt) → done 그대로(메시지 없음), 말풍선 끝났어요", () => {
     const state = createOfficeState({ branchOf: noBranch });
+    state.apply({ hook_event_name: "Stop", session_id: "s1", cwd: "/w" }, meta(100));
+
     const input: HookInput = {
       hook_event_name: "Notification",
       session_id: "s1",
       cwd: "/w",
       notification_type: "idle_prompt",
     };
+    const result = state.apply(input, meta(200));
+    expect(result).toEqual([]);
+    expect(state.snapshot()[0]).toMatchObject({
+      status: "done",
+      bubble: "끝났어요",
+    });
+  });
 
-    const [message] = state.apply(input, meta(100));
+  it("Esc로 끊겨 Stop 없이 끝난 작업 뒤 idle_prompt → done", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      { hook_event_name: "UserPromptSubmit", session_id: "s1", cwd: "/w" },
+      meta(100),
+    );
+    state.apply(
+      {
+        hook_event_name: "PreToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+        tool_input: {},
+      },
+      meta(150),
+    );
+
+    const input: HookInput = {
+      hook_event_name: "Notification",
+      session_id: "s1",
+      cwd: "/w",
+      notification_type: "idle_prompt",
+    };
+    const [message] = state.apply(input, meta(200));
     expect(message).toMatchObject({
       type: "upsert",
-      agent: { status: "idle", bubble: "쉬는 중" },
+      agent: { status: "done" },
+    });
+  });
+
+  it("질문 창을 Esc로 끊은 뒤 idle_prompt → done, waitingReason은 null", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "PreToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "AskUserQuestion",
+        tool_use_id: "t1",
+        tool_input: {},
+      },
+      meta(100),
+    );
+
+    const input: HookInput = {
+      hook_event_name: "Notification",
+      session_id: "s1",
+      cwd: "/w",
+      notification_type: "idle_prompt",
+    };
+    const [message] = state.apply(input, meta(200));
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: { status: "done", waitingReason: null },
+    });
+  });
+
+  it("StopFailure 뒤 idle_prompt → failed 그대로(메시지 없음)", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "StopFailure",
+        session_id: "s1",
+        cwd: "/w",
+        error: "timeout",
+      },
+      meta(100),
+    );
+
+    const input: HookInput = {
+      hook_event_name: "Notification",
+      session_id: "s1",
+      cwd: "/w",
+      notification_type: "idle_prompt",
+    };
+    const result = state.apply(input, meta(200));
+    expect(result).toEqual([]);
+    expect(state.snapshot()[0]?.status).toBe("failed");
+  });
+
+  it("SessionStart 뒤 idle_prompt → done(막 시작한 세션도 사용자 차례)", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "SessionStart",
+        session_id: "s1",
+        cwd: "/w",
+        source: "startup",
+      },
+      meta(100),
+    );
+
+    const input: HookInput = {
+      hook_event_name: "Notification",
+      session_id: "s1",
+      cwd: "/w",
+      notification_type: "idle_prompt",
+    };
+    const [message] = state.apply(input, meta(200));
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: { status: "done", bubble: "끝났어요" },
     });
   });
 
@@ -558,6 +701,81 @@ describe("createOfficeState — 순서 뒤바뀜·그 밖의 규칙", () => {
     const result = state.sweep(1_000 + QUIET_SESSION_MS + 1);
     expect(result).toEqual([{ type: "remove", key: "s1" }]);
     expect(state.snapshot().map((a) => a.sessionId)).toEqual(["s2"]);
+  });
+
+  it("sweep: done 행이 있는 세션은 31분 뒤에도 지우지 않는다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply({ hook_event_name: "Stop", session_id: "s1", cwd: "/w" }, meta(1_000));
+
+    const result = state.sweep(1_000 + 31 * 60_000);
+    expect(result).toEqual([]);
+    expect(state.snapshot()).toHaveLength(1);
+  });
+
+  it("sweep: waiting 행이 있는 세션은 31분 뒤에도 지우지 않는다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "PreToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "AskUserQuestion",
+        tool_use_id: "t1",
+        tool_input: {},
+      },
+      meta(1_000),
+    );
+
+    const result = state.sweep(1_000 + 31 * 60_000);
+    expect(result).toEqual([]);
+    expect(state.snapshot()).toHaveLength(1);
+  });
+
+  it("sweep: failed 행이 있는 세션은 31분 뒤에도 지우지 않는다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "StopFailure",
+        session_id: "s1",
+        cwd: "/w",
+        error: "timeout",
+      },
+      meta(1_000),
+    );
+
+    const result = state.sweep(1_000 + 31 * 60_000);
+    expect(result).toEqual([]);
+    expect(state.snapshot()).toHaveLength(1);
+  });
+
+  it("sweep: working·idle만 있는 세션은 31분 뒤 지운다(지금처럼)", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "SessionStart",
+        session_id: "s1",
+        cwd: "/w",
+        source: "startup",
+      },
+      meta(1_000),
+    );
+
+    const result = state.sweep(1_000 + 31 * 60_000);
+    expect(result).toEqual([{ type: "remove", key: "s1" }]);
+    expect(state.snapshot()).toEqual([]);
+  });
+
+  it("sweep: done 행이어도 마지막 이벤트 12시간 + 1ms 뒤에는 지운다(안전 상한)", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply({ hook_event_name: "Stop", session_id: "s1", cwd: "/w" }, meta(1_000));
+
+    const stillThere = state.sweep(1_000 + MAX_SESSION_AGE_MS);
+    expect(stillThere).toEqual([]);
+    expect(state.snapshot()).toHaveLength(1);
+
+    const result = state.sweep(1_000 + MAX_SESSION_AGE_MS + 1);
+    expect(result).toEqual([{ type: "remove", key: "s1" }]);
+    expect(state.snapshot()).toEqual([]);
   });
 
   it("폴더 이름 속 비밀값도 가려진다", () => {

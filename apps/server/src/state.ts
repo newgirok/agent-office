@@ -21,6 +21,7 @@ import { BUBBLE_MAX, redactAndTruncate } from "./redact.ts";
 
 export const QUIET_SESSION_MS = 30 * 60_000;
 export const FINISHED_TOOL_MEMORY_MS = 60_000;
+export const MAX_SESSION_AGE_MS = 12 * 60 * 60_000;
 
 export interface EventMeta {
   receivedAt: number;
@@ -38,6 +39,7 @@ const BUBBLE = {
   think: "생각 중",
   question: "답을 기다림",
   done: "끝났어요",
+  planApproval: "계획 승인 기다림",
 } as const;
 
 /** F6: 설계에 상한이 없는 화면 표시 필드(sessionId·agentId·agentType)에 쓰는 길이 상한. */
@@ -233,11 +235,15 @@ export function createOfficeState(deps: {
 
         case "PermissionRequest": {
           const toolName = input.tool_name || lastPreTool.get(key) || "";
+          const bubbleText =
+            toolName === "ExitPlanMode"
+              ? BUBBLE.planApproval
+              : permissionBubbleText(toolName);
           return upsert(key, sessionId, agentId, agentType, input.cwd, meta, {
             status: "waiting",
             waitingReason: "permission",
             activity: null,
-            bubbleText: permissionBubbleText(toolName),
+            bubbleText,
           });
         }
 
@@ -279,7 +285,14 @@ export function createOfficeState(deps: {
                 },
               );
 
-            case "idle_prompt":
+            case "idle_prompt": {
+              // §3.1: "응답을 끝낸 지 60초, 그동안 입력 없음" = 끝남. 이미 done·failed면
+              // 그대로 두고(사용자가 봐야 하는 끝 상태를 덮어쓰지 않음), 그 밖(idle·working·
+              // waiting 등 Esc로 끊긴 경우 포함)이면 done으로 바꾼다.
+              const current = rows.get(key);
+              if (current?.status === "done" || current?.status === "failed") {
+                return [];
+              }
               return upsert(
                 key,
                 sessionId,
@@ -288,12 +301,13 @@ export function createOfficeState(deps: {
                 input.cwd,
                 meta,
                 {
-                  status: "idle",
+                  status: "done",
                   waitingReason: null,
                   activity: null,
-                  bubbleText: BUBBLE.idle,
+                  bubbleText: BUBBLE.done,
                 },
               );
+            }
 
             default:
               return [];
@@ -366,10 +380,22 @@ export function createOfficeState(deps: {
 
       const messages: ScreenMessage[] = [];
       for (const [sessionId, lastAt] of sessionLastEventAt) {
-        if (now - lastAt <= QUIET_SESSION_MS) {
+        const keys = sessionKeys.get(sessionId);
+        // §3.2: 세션의 행 가운데 하나라도 waiting·done·failed(사용자가 봐야 하는 끝
+        // 상태)이면 조용한 세션 정리에서 빼고, 터미널을 그냥 닫은 경우를 위한 안전
+        // 상한(12시간)만 적용한다. working·idle만 있으면 지금처럼 30분.
+        const hasEndedRow =
+          keys !== undefined &&
+          [...keys].some((k) => {
+            const status = rows.get(k)?.status;
+            return (
+              status === "waiting" || status === "done" || status === "failed"
+            );
+          });
+        const limit = hasEndedRow ? MAX_SESSION_AGE_MS : QUIET_SESSION_MS;
+        if (now - lastAt <= limit) {
           continue;
         }
-        const keys = sessionKeys.get(sessionId);
         if (keys) {
           for (const k of keys) {
             rows.delete(k);
