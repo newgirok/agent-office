@@ -41,16 +41,18 @@ apps/server  POST /events  (127.0.0.1:4280)
 
 ### 4.1 hook 스크립트 (`hooks/agent-office-hook.mjs`) [내 판단]
 
+> 구현 뒤 바뀐 점(머지 뒤 docs-writer): 4단계의 전송 방식을 `fetch`가 아니라 `node:http`의 `http.request`로 바꿨다(이유는 아래 4번). 시간 제한도 `AbortSignal.timeout(1000)`이 아니라 `700`으로 줄였다(워치독 1500ms보다 넉넉히 먼저 끝나도록). 나머지(복사·상한·토큰·server.json·종료 규칙)는 그대로다.
+
 - **설치 때 `~/.agent-office/hook.mjs`로 복사**하고, Claude Code는 그 복사본을 실행한다. 저장소 main 폴더를 고치는 중이어도 실행 중인 hook은 바뀌지 않는다("main = 실사용 앱" 걱정을 구조로 없앰). 고친 hook을 쓰려면 설치기를 다시 돌린다.
 - 순수 JS, 의존성 없음, 빌드 없음. 하는 일:
   1. 시작하자마자 `setTimeout(() => process.exit(0), 1500).unref()` — 무슨 일이 있어도 1.5초 안에 끝난다.
   2. 표준 입력을 읽는다(상한 1MiB — 넘으면 보내지 않고 끝).
   3. `~/.agent-office/token`과 `server.json`(`{ "port": 4280 }`)을 읽는다. 없으면 조용히 끝.
-  4. `fetch("http://127.0.0.1:<port>/events", { method: "POST", headers: { "content-type": "application/json", "authorization": "Bearer <토큰>", "x-agent-office-sent-at": "<Date.now()>" }, body: <표준 입력 그대로>, signal: AbortSignal.timeout(1000) })`.
+  4. `node:http`의 `http.request({ host: "127.0.0.1", port, path: "/events", method: "POST", agent: false, headers: { "content-type": "application/json", "authorization": "Bearer <토큰>", "x-agent-office-sent-at": "<Date.now()>" }, signal: AbortSignal.timeout(700) })`로 표준 입력을 그대로 보낸다. `fetch`가 아닌 이유: `fetch`는 기본으로 3xx를 따라가고(`redirect: "follow"`), 프록시 환경 변수(`HTTP_PROXY` 등)를 타는 설정도 있어 — 둘 다 요청이 `127.0.0.1` 밖으로 나갈 길이 된다(S1·S7). `http.request`는 리다이렉트를 따라가지 않고, `agent: false`면 어떤 프록시도 타지 않는다.
   5. 모든 오류 무시, **stdout·stderr에 아무것도 쓰지 않음**, 항상 `exit(0)`.
 - 받은 내용을 해석·실행하지 않는다. 보낸 시각은 **헤더**로 붙여 본문은 그대로 둔다(S8 "그대로 넘기기만").
 - 주소는 `localhost`가 아니라 `127.0.0.1` 고정(IPv6를 먼저 시도하는 지연을 피함).
-- 근거: async hook은 stdout의 JSON(`systemMessage`·`additionalContext`)이 다음 턴에 Claude에게 전달되고, Claude Code의 `timeout`이 적용되지 않는다 → stdout 금지·자체 시간 제한이 필수. 이 PC 측정: 서버 꺼짐 ~100ms, 응답 없는 서버 ~1.1초, 정상 89ms.
+- 근거: async hook은 stdout의 JSON(`systemMessage`·`additionalContext`)이 다음 턴에 Claude에게 전달되고, Claude Code의 `timeout`이 적용되지 않는다 → stdout 금지·자체 시간 제한이 필수. 이 PC 측정: 서버 꺼짐 ~100ms, 응답 없는 서버 ~1.1초, 정상 89ms. 실제 세션(1단계 완료 확인): 지연 5~26ms, 서버 꺼짐 때 170~200ms.
 
 ### 4.2 설치·제거기 (`hooks/install.mjs`, `hooks/uninstall.mjs`) 🔴 [내 판단]
 
@@ -149,12 +151,14 @@ type ScreenMessage =
 
 ### 4.5 비밀값 가리기 (`apps/server/src/redact.ts`) [내 판단]
 
+> 구현 뒤 바뀐 점(머지 뒤 docs-writer): URL 자격 증명을 `scheme://***:***@`가 아니라 `scheme://[가림:url-credentials]`로 가린다 — 모든 규칙이 `[가림:<규칙 이름>]` 한 가지 표기를 쓰게 통일했다(아래 줄 반영).
+
 **의존성 없이 정규식 표**를 둔다. 규칙은 gitleaks(MIT, v8.30.1)에서 옮기고 출처를 주석으로 남긴다. 라이브러리(secretlint 등)는 비동기 lint용이라 실시간 가리기에 맞지 않는다.
 
 | 순서 | 대상 |
 |---|---|
 | 1 | 개인 키 블록(`-----BEGIN … PRIVATE KEY-----` … 끝이 잘려도 끝까지) |
-| 2 | URL 안 자격 증명 `scheme://user:pass@` → `scheme://***:***@` |
+| 2 | URL 안 자격 증명 `scheme://user:pass@` → `scheme://[가림:url-credentials]` |
 | 3 | 접두사 토큰: GitHub(`gh[pousr]_`·`github_pat_`), Anthropic(`sk-ant-…`), OpenAI(`sk-…`·`sk-proj-…`), AWS(`AKIA`·`ASIA` 등), Slack(`xox[baprs]-`·`xapp-`), Google(`AIza`), Stripe(`sk_live_` 등) |
 | 4 | JWT(`eyJ….eyJ….…`) |
 | 5 | `Bearer <값>` |
