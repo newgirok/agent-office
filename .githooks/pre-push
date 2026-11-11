@@ -2,5 +2,7 @@
 # push 전 검사 — CI와 같은 검사를 이 PC에서 돈다(CLAUDE.md 작업 흐름 4).
 # pnpm install 때 package.json의 prepare가 core.hooksPath를 이 폴더로 맞춘다.
 set -e
+# 바깥으로 보내지 않기(S7) — 전역 `turbo telemetry disable`이 없어도 막는다. CI와 같은 값.
+export TURBO_TELEMETRY_DISABLED=1 DO_NOT_TRACK=1
 pnpm format:check
 pnpm turbo run typecheck lint test build
