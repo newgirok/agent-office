@@ -1,0 +1,18 @@
+{
+  "name": "@dumb-dumb-agent-office/server",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch src/main.ts",
+    "start": "node src/main.ts",
+    "typecheck": "tsc --noEmit -p .",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@dumb-dumb-agent-office/shared": "workspace:*",
+    "@hono/node-server": "^2.1.6",
+    "hono": "^4.13.17"
+  }
+}
