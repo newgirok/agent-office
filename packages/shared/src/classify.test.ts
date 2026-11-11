@@ -27,6 +27,13 @@ describe("classifyTool", () => {
     ["mcp__slack__list_channels", "read"],
     ["mcp__x__frobnicate", "other"],
     ["Skill", "other"],
+    ["mcp__x__get_edition", "read"],
+    ["mcp__x__list_posts", "read"],
+    ["mcp__x__readme_update", "edit"],
+    ["mcp__x__unread_count", "other"],
+    ["mcp__x__sendMessage", "send"],
+    ["mcp__x__createIssue", "edit"],
+    ["mcp__x__delete_file", "delete"],
   ] as const)("classifies %s as %s", (toolName, activity) => {
     expect(classifyTool(toolName)).toBe(activity);
   });

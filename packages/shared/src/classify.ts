@@ -20,13 +20,34 @@ const BUILTIN_ACTIVITY: Record<string, Activity> = {
   ExitPlanMode: "think",
 };
 
-const MCP_VERB_ACTIVITY: Array<{ pattern: RegExp; activity: Activity }> = [
-  { pattern: /send|post|reply|publish|invite|pay/i, activity: "send" },
-  { pattern: /delete|remove/i, activity: "delete" },
-  { pattern: /create|update|write|edit/i, activity: "edit" },
-  { pattern: /search|find|query/i, activity: "search" },
-  { pattern: /get|list|read/i, activity: "read" },
-];
+const MCP_VERB_ACTIVITY: Record<string, Activity> = {
+  send: "send",
+  post: "send",
+  reply: "send",
+  publish: "send",
+  invite: "send",
+  pay: "send",
+  delete: "delete",
+  remove: "delete",
+  create: "edit",
+  update: "edit",
+  write: "edit",
+  edit: "edit",
+  search: "search",
+  find: "search",
+  query: "search",
+  get: "read",
+  list: "read",
+  read: "read",
+};
+
+function mcpWords(name: string): string[] {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .split(/[_-]+/)
+    .filter((word) => word.length > 0)
+    .map((word) => word.toLowerCase());
+}
 
 function mcpToolName(toolName: string): string | null {
   const parts = toolName.split("__");
@@ -44,10 +65,13 @@ export function classifyTool(toolName: string): Activity {
 
   const mcpTool = mcpToolName(toolName);
   if (mcpTool !== null) {
-    const match = MCP_VERB_ACTIVITY.find(({ pattern }) =>
-      pattern.test(mcpTool),
-    );
-    return match?.activity ?? "other";
+    for (const word of mcpWords(mcpTool)) {
+      const activity = MCP_VERB_ACTIVITY[word];
+      if (activity !== undefined) {
+        return activity;
+      }
+    }
+    return "other";
   }
 
   return "other";
