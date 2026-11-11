@@ -2,7 +2,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { agentOfficeHome, readToken, tokenMatches } from "./token.ts";
+import {
+  agentOfficeHome,
+  createTokenProvider,
+  readToken,
+  tokenMatches,
+} from "./token.ts";
 
 describe("agentOfficeHome", () => {
   it("AGENT_OFFICE_HOME이 있으면 그 경로를 쓴다", () => {
@@ -54,6 +59,52 @@ describe("readToken", () => {
     const home = makeTempDir();
     writeFileSync(join(home, "token"), "   \n");
     expect(readToken(home)).toBeNull();
+  });
+});
+
+// F5: 서버를 먼저 켜고(토큰 파일이 아직 없음) 나중에 hooks:install로 토큰 파일을 만들면,
+// 재시작 없이도 다음 요청부터 그 토큰을 써야 한다 — 없을(null) 때만 다시 읽고, 한 번 값을
+// 찾으면 그 뒤로는(파일이 바뀌어도) 캐시한 값을 그대로 쓴다.
+describe("createTokenProvider", () => {
+  const dirs: string[] = [];
+
+  function makeTempDir(): string {
+    const dir = mkdtempSync(join(tmpdir(), "agent-office-token-provider-"));
+    dirs.push(dir);
+    return dir;
+  }
+
+  afterEach(() => {
+    for (const dir of dirs.splice(0)) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("토큰 파일이 없으면 null을 돌려준다", () => {
+    const home = makeTempDir();
+    const getToken = createTokenProvider(home);
+    expect(getToken()).toBeNull();
+  });
+
+  it("처음엔 없었다가 나중에 토큰 파일이 생기면(재시작 없이) 다음 호출에서 읽어온다", () => {
+    const home = makeTempDir();
+    const getToken = createTokenProvider(home);
+    expect(getToken()).toBeNull();
+
+    writeFileSync(join(home, "token"), "late-token");
+
+    expect(getToken()).toBe("late-token");
+  });
+
+  it("한 번 읽은 값이 있으면 파일이 바뀌어도 캐시한 값을 그대로 쓴다", () => {
+    const home = makeTempDir();
+    writeFileSync(join(home, "token"), "first-token");
+    const getToken = createTokenProvider(home);
+    expect(getToken()).toBe("first-token");
+
+    writeFileSync(join(home, "token"), "second-token");
+
+    expect(getToken()).toBe("first-token");
   });
 });
 

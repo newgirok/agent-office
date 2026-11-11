@@ -29,6 +29,22 @@ export function readToken(home: string): string | null {
   }
 }
 
+/**
+ * F5: 서버를 먼저 켠 뒤 hooks:install로 토큰 파일을 나중에 만들면, 재시작 전까지 토큰을
+ * `null`로 캐시해 모든 이벤트를 계속 버리던 문제가 있었다. 토큰을 찾을 때까지만(값이
+ * `null`인 동안만) 요청마다 다시 읽고, 한 번 값을 찾으면 그 뒤로는 디스크를 다시 보지
+ * 않고 캐시한 값을 그대로 쓴다.
+ */
+export function createTokenProvider(home: string): () => string | null {
+  let cached: string | null = null;
+  return () => {
+    if (cached === null) {
+      cached = readToken(home);
+    }
+    return cached;
+  };
+}
+
 function sha256(value: string): Buffer {
   return createHash("sha256").update(value, "utf8").digest();
 }

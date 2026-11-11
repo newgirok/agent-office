@@ -19,7 +19,7 @@ export interface RunningServer {
 }
 
 export interface StartOptions {
-  token?: string | null;
+  getToken?: () => string | null;
   webPort?: number;
 }
 
@@ -29,7 +29,8 @@ export function startServer(
 ): Promise<RunningServer> {
   return new Promise((resolve, reject) => {
     // 빈 문자열 토큰은 "토큰 없음"과 같게 둔다 — 모든 이벤트를 버린다.
-    const token = options?.token || null;
+    const rawGetToken = options?.getToken ?? (() => null);
+    const getToken = (): string | null => rawGetToken() || null;
     const webPort = options?.webPort ?? DEFAULT_PORTS.web;
 
     const state = createOfficeState({ branchOf: createBranchReader() });
@@ -109,7 +110,7 @@ export function startServer(
 
       app = createApp({
         state,
-        token,
+        getToken,
         serverPort: actualPort,
         webPort,
         hub,

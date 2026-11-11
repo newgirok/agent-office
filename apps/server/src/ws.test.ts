@@ -11,7 +11,10 @@ afterEach(async () => {
 });
 
 async function startTestServer(): Promise<RunningServer> {
-  const s = await startServer(0, { token: TOKEN, webPort: WEB_PORT });
+  const s = await startServer(0, {
+    getToken: () => TOKEN,
+    webPort: WEB_PORT,
+  });
   running.push(s);
   return s;
 }
@@ -102,8 +105,11 @@ describe("GET /ws", () => {
 });
 
 describe("startServer — 빈 토큰", () => {
-  it('startServer(0, { token: "" })는 토큰 없음처럼 모든 이벤트를 버린다(상태도 안 바뀜)', async () => {
-    const s = await startServer(0, { token: "", webPort: WEB_PORT });
+  it('startServer(0, { getToken: () => "" })는 토큰 없음처럼 모든 이벤트를 버린다(상태도 안 바뀜)', async () => {
+    const s = await startServer(0, {
+      getToken: () => "",
+      webPort: WEB_PORT,
+    });
     running.push(s);
 
     const res = await fetch(`http://127.0.0.1:${s.port}/events`, {

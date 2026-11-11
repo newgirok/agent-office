@@ -17,7 +17,7 @@ import {
   type ToolInputDigest,
   type WaitingReason,
 } from "@agent-office/shared";
-import { redactAndTruncate } from "./redact.ts";
+import { BUBBLE_MAX, redactAndTruncate } from "./redact.ts";
 
 export const QUIET_SESSION_MS = 30 * 60_000;
 export const FINISHED_TOOL_MEMORY_MS = 60_000;
@@ -40,11 +40,23 @@ const BUBBLE = {
   done: "끝났어요",
 } as const;
 
+/** F6: 설계에 상한이 없는 화면 표시 필드(sessionId·agentId·agentType)에 쓰는 길이 상한. */
+const ID_MAX = 128;
+
 /** `cwd`의 마지막 폴더 이름. `/`·`\` 둘 다 구분자로 본다. 가린 뒤 자른다. */
 function folderName(cwd: string): string {
   const segments = cwd.split(/[\\/]/).filter((segment) => segment.length > 0);
   const last = segments[segments.length - 1] ?? cwd;
   return redactAndTruncate(last);
+}
+
+/**
+ * F6: null이 아닌 화면 표시 필드만 가린 뒤 자른다(`null`은 그대로 둔다). 호출하는 쪽이
+ * 상한을 직접 밝힌다 — 기본값을 두면 브랜치(폴더 이름과 같은 상한)와 agentId·agentType
+ * (`ID_MAX`) 중 어느 쪽인지 호출부에서 놓치기 쉽다.
+ */
+function redactField(value: string | null, max: number): string | null {
+  return value === null ? null : redactAndTruncate(value, max);
 }
 
 function bubbleFor(text: string): string {
@@ -123,11 +135,15 @@ export function createOfficeState(deps: {
   ): ScreenMessage[] {
     const view: AgentView = {
       key,
-      sessionId,
-      agentId,
-      agentType,
+      // F6: key·내부 맵(rows·sessionKeys 등)은 모두 원래 값으로 계산하고, 여기
+      // 화면 표시 필드만 가리고·자른다 — key 동일성(같은 세션·에이전트가 같은 key)이
+      // 깨지지 않는다.
+      sessionId: redactAndTruncate(sessionId, ID_MAX),
+      agentId: redactField(agentId, ID_MAX),
+      agentType: redactField(agentType, ID_MAX),
       folder: folderName(cwd),
-      branch: deps.branchOf(cwd),
+      // 브랜치 이름은 폴더 이름과 같은 상한(기본값 `BUBBLE_MAX`)으로 가린 뒤 자른다.
+      branch: redactField(deps.branchOf(cwd), BUBBLE_MAX),
       status: next.status,
       waitingReason: next.waitingReason,
       activity: next.activity,

@@ -576,6 +576,83 @@ describe("createOfficeState — 순서 뒤바뀜·그 밖의 규칙", () => {
     expect(folder).not.toContain("ghp_");
   });
 
+  // F6: 브랜치 이름도 폴더 이름과 같은 redactAndTruncate로 가리고 자른다.
+  it("브랜치 이름 속 비밀값도 가려진다", () => {
+    const branchOf = (): string | null => `feat/ghp_${"a".repeat(36)}`;
+    const state = createOfficeState({ branchOf });
+    const input: HookInput = {
+      hook_event_name: "SessionStart",
+      session_id: "s1",
+      cwd: "/w",
+      source: "startup",
+    };
+
+    const [message] = state.apply(input, meta(100));
+    const branch =
+      message?.type === "upsert" ? message.agent.branch : undefined;
+    expect(branch).toBeDefined();
+    expect(branch).not.toContain("ghp_");
+  });
+
+  // F6: 너무 긴 브랜치 이름은 폴더 이름과 같은 상한(기본 80자)으로 잘린다.
+  it("너무 긴 브랜치 이름은 잘린다", () => {
+    const longBranch = "b".repeat(200);
+    const branchOf = (): string | null => longBranch;
+    const state = createOfficeState({ branchOf });
+    const input: HookInput = {
+      hook_event_name: "SessionStart",
+      session_id: "s1",
+      cwd: "/w",
+      source: "startup",
+    };
+
+    const [message] = state.apply(input, meta(100));
+    const branch =
+      message?.type === "upsert" ? message.agent.branch : undefined;
+    expect(branch).toBeDefined();
+    expect((branch ?? "").length).toBeLessThan(longBranch.length);
+  });
+
+  // F6: sessionId·agentId·agentType도 화면으로 나가기 전 길이 상한(128자)이 있다 —
+  // 그러나 같은 세션·에이전트를 가리키는 key 동일성은 원래 값으로 계산하므로 깨지지 않는다.
+  it("너무 긴 sessionId·agentId·agentType은 화면 표시 필드만 잘리고, key는 원래 값 그대로다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    const longSessionId = "s".repeat(200);
+    const longAgentId = "a".repeat(200);
+    const longAgentType = "t".repeat(200);
+    const input: HookInput = {
+      hook_event_name: "SubagentStart",
+      session_id: longSessionId,
+      agent_id: longAgentId,
+      agent_type: longAgentType,
+      cwd: "/w",
+    };
+
+    const [message] = state.apply(input, meta(100));
+    if (message?.type !== "upsert") {
+      throw new Error("upsert가 아니다");
+    }
+    // key는 원래(안 잘린) sessionId·agentId로 계산된다.
+    expect(message.agent.key).toBe(`${longSessionId}:${longAgentId}`);
+    expect(message.agent.sessionId.length).toBeLessThan(longSessionId.length);
+    expect(message.agent.agentId?.length ?? 0).toBeLessThan(longAgentId.length);
+    expect(message.agent.agentType?.length ?? 0).toBeLessThan(
+      longAgentType.length,
+    );
+
+    // 같은(원래) sessionId·agentId로 다시 이벤트를 보내면 같은 key의 행을 갱신한다
+    // (화면 표시 필드를 잘라도 key 동일성은 그대로임을 재확인).
+    const second: HookInput = {
+      hook_event_name: "UserPromptSubmit",
+      session_id: longSessionId,
+      agent_id: longAgentId,
+      cwd: "/w",
+    };
+    state.apply(second, meta(200));
+    expect(state.snapshot()).toHaveLength(1);
+    expect(state.snapshot()[0]?.key).toBe(`${longSessionId}:${longAgentId}`);
+  });
+
   it("latencyMs = sentAt이 없으면 null, 있으면 receivedAt - sentAt", () => {
     const state = createOfficeState({ branchOf: noBranch });
     const withoutSentAt: HookInput = {

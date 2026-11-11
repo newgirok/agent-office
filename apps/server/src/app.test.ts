@@ -43,7 +43,7 @@ function makeApp(token: string | null = TOKEN): {
   };
   const app = createApp({
     state,
-    token,
+    getToken: () => token,
     serverPort: SERVER_PORT,
     webPort: WEB_PORT,
     hub,
@@ -212,6 +212,49 @@ describe("POST /events", () => {
     );
     expect(res.status).toBe(204);
     expect(broadcastCalls).toHaveLength(0);
+  });
+
+  // F5: getToken은 요청마다 불린다 — 서버가 먼저 떠서 처음엔 null이었다가(설치 전)
+  // 나중에 토큰이 생기면, 재시작 없이 그 다음 요청부터 바로 통과해야 한다.
+  it("getToken이 처음엔 null이었다가 나중에 값을 돌려주면 재시작 없이 다음 요청부터 통과한다", async () => {
+    const broadcastCalls: ScreenMessage[][] = [];
+    const state: OfficeState = {
+      apply: () => [{ type: "upsert", agent: fakeAgent }],
+      snapshot: () => [],
+      sweep: () => [],
+    };
+    const hub: Hub = {
+      add: vi.fn(),
+      broadcast: (msgs) => broadcastCalls.push(msgs),
+      closeAll: vi.fn(),
+    };
+    let currentToken: string | null = null;
+    const app = createApp({
+      state,
+      getToken: () => currentToken,
+      serverPort: SERVER_PORT,
+      webPort: WEB_PORT,
+      hub,
+      now: () => 1000,
+    });
+
+    const first = await postEvents(
+      app,
+      baseHeaders(),
+      JSON.stringify(validEvent),
+    );
+    expect(first.status).toBe(204);
+    expect(broadcastCalls).toHaveLength(0);
+
+    currentToken = TOKEN; // 설치기가 뒤늦게 토큰 파일을 만든 상황을 흉내낸다.
+
+    const second = await postEvents(
+      app,
+      baseHeaders(),
+      JSON.stringify(validEvent),
+    );
+    expect(second.status).toBe(204);
+    expect(broadcastCalls).toHaveLength(1);
   });
 });
 

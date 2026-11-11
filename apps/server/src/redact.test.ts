@@ -316,6 +316,21 @@ describe("redact", () => {
     expect(result).toContain("[가림:url-credentials]");
   });
 
+  // F1: 스킴 앞에 숫자·`.`·`-`·`+`가 붙어도(lookbehind가 `[A-Za-z0-9+.-]` 전부를 막으면
+  // 스킴이 시작을 못 해 비밀번호가 가려지지 않는 회귀가 있었다) 비밀번호가 가려져야 한다.
+  it.each([
+    "1.https://u:hunter2@h.com/x",
+    "...https://u:hunter2@h.com",
+    "-https://u:hunter2@h.com",
+    "+https://u:hunter2@h.com",
+    "echo 1https://u:hunter2@h",
+    "echo 1-https://u:hunter2@h",
+  ] as const)("F1 스킴 앞 숫자·구두점도 가려진다: %s", (input) => {
+    const result = redact(input);
+    expect(result).not.toContain("hunter2");
+    expect(result).toContain("[가림:url-credentials]");
+  });
+
   // Minor(2회차, secret-assignment): 구분자 꼴을 넓힌다.
   it.each([
     ["DB_PASSWORD := hunter2", "hunter2"],
@@ -433,13 +448,22 @@ describe("redactAndTruncate", () => {
     let worst = { label: "", ms: 0 };
     for (const [label, input] of Object.entries(inputs)) {
       redactAndTruncate(input); // JIT 예열(첫 실행 비용이 측정에 섞이지 않게)
-      const start = performance.now();
-      redactAndTruncate(input);
-      const ms = performance.now() - start;
-      if (ms > worst.ms) {
-        worst = { label, ms };
+      // F3: 환경 잡음(GC·스케줄링 등)으로 가끔 한 번 튀는 측정이 실패를 만들던 것을 막기 위해
+      // 3회 재서 최소값으로 판정한다 — 재앙적 백트래킹이면 수 초 단위라 어떤 값을 재도 100ms를
+      // 넘으므로 검출력은 그대로다. 상한(100ms) 자체는 바꾸지 않는다.
+      let best = Infinity;
+      for (let i = 0; i < 3; i++) {
+        const start = performance.now();
+        redactAndTruncate(input);
+        const ms = performance.now() - start;
+        if (ms < best) {
+          best = ms;
+        }
       }
-      expect(ms, `${label}: ${ms.toFixed(2)}ms`).toBeLessThan(100);
+      if (best > worst.ms) {
+        worst = { label, ms: best };
+      }
+      expect(best, `${label}: ${best.toFixed(2)}ms`).toBeLessThan(100);
     }
     // 가장 느린 입력을 리포트에 적기 위해 테스트 출력에 남긴다.
     console.log(

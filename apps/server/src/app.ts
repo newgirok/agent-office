@@ -25,13 +25,13 @@ const SENT_AT_PATTERN = /^[0-9]+$/;
 
 export function createApp(deps: {
   state: OfficeState;
-  token: string | null;
+  getToken: () => string | null;
   serverPort: number;
   webPort: number;
   hub: Hub;
   now(): number;
 }): Hono {
-  const { state, token, serverPort, webPort, hub } = deps;
+  const { state, getToken, serverPort, webPort, hub } = deps;
 
   // 버린 이유는 여기(메모리)에만 센다 — 요청 내용은 담지 않는다.
   const dropped: Record<string, number> = {};
@@ -87,6 +87,10 @@ export function createApp(deps: {
       return next();
     },
     async (c, next) => {
+      // F5: 토큰이 아직 없으면(설치 전) 매 요청 다시 읽어 본다(캐시는 `getToken` 안에서,
+      // 값을 찾기 전까지만 한다) — 서버가 hooks:install보다 먼저 떠 있어도 재시작 없이
+      // 다음 요청부터 인식한다.
+      const token = getToken();
       if (
         token === null ||
         !tokenMatches(token, c.req.header("authorization"))
