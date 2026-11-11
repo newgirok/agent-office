@@ -16,6 +16,7 @@
 //    하나도 없고 폴더도 원래 없었으면 "지울 것이 없었습니다"로 구분해 알린다.
 
 import {
+  constants,
   existsSync,
   readFileSync,
   writeFileSync,
@@ -250,6 +251,29 @@ export function readSettingsRaw(path) {
 }
 
 /**
+ * F8: settings.json의 원 바이트 스냅샷(파일이 없으면 `null`) — 사용자 확인을
+ * 기다리는 동안(또는 그 전후로) 다른 프로세스가 파일을 바꾸지 않았는지 보려고 쓴다.
+ */
+export function readFileBytesIfExists(path) {
+  try {
+    return readFileSync(path);
+  } catch (err) {
+    if (err.code === "ENOENT") {
+      return null;
+    }
+    throw err;
+  }
+}
+
+/** F8: 두 스냅샷(`readFileBytesIfExists`의 결과, `Buffer | null`)이 같은지 본다. */
+export function snapshotsEqual(a, b) {
+  if (a === null || b === null) {
+    return a === b;
+  }
+  return a.equals(b);
+}
+
+/**
  * settings.json을 원자적으로 쓴다: 같은 폴더의 임시 파일에 **독점 생성**(`flag: "wx"`)
  * 하고 rename한 뒤 다시 읽어 확인한다. rename이 실패하면 임시 파일을 지우고 한 줄
  * 오류로 다시 던진다(스택 추적 대신). UTF-8, BOM 없음, 2칸 들여쓰기 + 끝 줄바꿈.
@@ -277,6 +301,34 @@ export function writeSettingsAtomic(path, settingsObject) {
   const verify = readFileSync(path, "utf8");
   if (verify !== content) {
     throw new Error(`설정 파일을 썼지만 다시 읽은 내용이 다릅니다: ${path}`);
+  }
+}
+
+/**
+ * F7: 파일을 원자적으로 복사한다(`hook.mjs` 복사용) — `writeSettingsAtomic`과 같은
+ * 방식으로, 같은 폴더의 임시 파일에 **독점 생성**(`COPYFILE_EXCL`)한 뒤 rename한다.
+ * 중간에 죽어도(크래시·강제 종료) 목적지 파일은 "이전 내용 그대로"거나 "새 내용
+ * 그대로"만 있고, 절반만 써진 상태로는 남지 않는다. rename이 실패하면 임시
+ * 파일을 지우고 한 줄 오류로 다시 던진다.
+ */
+export function copyFileAtomic(srcPath, destPath) {
+  const dir = dirname(destPath);
+  const tmpPath = join(
+    dir,
+    `.${basename(destPath)}.tmp-${process.pid}-${Date.now()}`,
+  );
+  copyFileSync(srcPath, tmpPath, constants.COPYFILE_EXCL);
+  try {
+    renameSync(tmpPath, destPath);
+  } catch (err) {
+    try {
+      rmSync(tmpPath, { force: true });
+    } catch {
+      // 지우기 실패는 무시한다 — 아래에서 원래 문제를 한 줄로 알린다.
+    }
+    throw new Error(
+      `파일을 바꿔 쓰지 못했습니다(rename 실패, ${err.code ?? "unknown"}): ${destPath}`,
+    );
   }
 }
 
@@ -410,8 +462,16 @@ export function classifyPurgeOutcome(removedAny, rmdirError) {
  * 지우고, 폴더는 **비재귀**로 지운다(`rmdirSync`). 최종 상태는
  * `classifyPurgeOutcome`로 정한다 — `"not-managed"`·`"removed"`·
  * `"nothing-to-remove"`·`"left-behind"` 중 하나.
+ *
+ * F10: 홈 폴더가 아예 없으면(설치한 적이 없거나 이미 지워짐) "남의 폴더라서
+ * 거절"(`"not-managed"`)이 아니라 "지울 게 없었다"(`"nothing-to-remove"`)로 본다 —
+ * 폴더가 존재하는데 표시 파일만 없는 경우(남의 폴더를 잘못 가리킨 경우)와는 달리,
+ * 처음부터 아무것도 없었던 경우는 사용자 데이터를 건드릴 위험이 없다.
  */
 export function purgeManagedHome(home) {
+  if (!existsSync(home)) {
+    return { status: "nothing-to-remove" };
+  }
   if (!existsSync(join(home, MARKER_FILE_NAME))) {
     return { status: "not-managed" };
   }

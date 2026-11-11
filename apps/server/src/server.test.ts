@@ -41,7 +41,9 @@ describe("startServer", () => {
     expect(s.port).toBeGreaterThan(0);
   });
 
-  it("has no routes yet", async () => {
+  // F12: 지금은 /events·/ws 경로가 있다 — 이 테스트는 그 둘이 아닌 경로(/)가
+  // 404임을 본다("경로가 아예 없다"는 뜻이 아니다).
+  it("정의되지 않은 경로(/)는 404", async () => {
     const s = await startServer(0);
     running.push(s);
     const res = await fetch(`http://127.0.0.1:${s.port}/`);

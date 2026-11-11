@@ -14,10 +14,12 @@ import {
   diffEvents,
   isValidHooksStructure,
   purgeManagedHome,
+  readFileBytesIfExists,
   readSettingsRaw,
   resolveHome,
   resolveSettingsPath,
   resolveWriteTarget,
+  snapshotsEqual,
   toPosixPath,
   uninstallNextSettings,
   writeSettingsAtomic,
@@ -64,6 +66,9 @@ async function main() {
   }
 
   const readResult = readSettingsRaw(settingsPath);
+  // F8: 사용자 확인을 기다리는 동안 다른 프로세스가 settings.json을 바꾼 뒤에
+  // 우리가 그 변경을 덮어쓰지 않도록, 쓰기 직전에 다시 비교할 스냅샷을 떠 둔다.
+  const settingsSnapshotBeforeConfirm = readFileBytesIfExists(settingsPath);
   if (readResult.parseError) {
     console.error(
       `settings.json을 읽을 수 없습니다(JSON 파싱 실패, 손대지 않습니다): ${settingsPath}`,
@@ -104,6 +109,20 @@ async function main() {
   }
 
   if (readResult.exists && changedEvents.length > 0) {
+    // F8: 쓰기 직전에 다시 읽어, 확인을 기다리는 동안 settings.json이 바뀌었으면
+    // (다른 설치기·에디터 등) 쓰지 않고 중단한다.
+    if (
+      !snapshotsEqual(
+        settingsSnapshotBeforeConfirm,
+        readFileBytesIfExists(settingsPath),
+      )
+    ) {
+      console.error(
+        "확인하는 동안 settings.json이 바뀌었습니다. 다시 실행하세요.",
+      );
+      process.exitCode = 1;
+      return;
+    }
     try {
       backupIfMissing(settingsPath);
       writeSettingsAtomic(resolveWriteTarget(settingsPath), nextSettings);

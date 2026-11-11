@@ -7,7 +7,7 @@
 // AGENT_OFFICE_HOME을 임시 경로로 지정해서만 이 스크립트를 실행한다.
 
 import { randomBytes } from "node:crypto";
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,15 +15,18 @@ import {
   backupIfMissing,
   buildHandler,
   confirm,
+  copyFileAtomic,
   diffEvents,
   installNextSettings,
   isValidHooksStructure,
   MARKER_FILE_CONTENT,
   MARKER_FILE_NAME,
+  readFileBytesIfExists,
   readSettingsRaw,
   resolveHome,
   resolveSettingsPath,
   resolveWriteTarget,
+  snapshotsEqual,
   toPosixPath,
   writeSettingsAtomic,
 } from "./hook-settings.mjs";
@@ -82,10 +85,15 @@ function prepareHomeFiles(home, port) {
     `${JSON.stringify({ port })}\n`,
     "utf8",
   );
-  copyFileSync(join(SELF_DIR, "agent-office-hook.mjs"), join(home, "hook.mjs"));
+  // F7: 같은 폴더 임시 파일 → rename(원자적) — settings 쓰기와 같은 방식(복사 중간에
+  // 죽어도 hook.mjs가 반쪼가리로 남지 않는다).
+  copyFileAtomic(
+    join(SELF_DIR, "agent-office-hook.mjs"),
+    join(home, "hook.mjs"),
+  );
 }
 
-function printPlan(settingsPath, changedEvents, handler) {
+function printPlan(settingsPath, changedEvents, handler, home) {
   console.log(`settings.json에 핸들러를 설치합니다: ${settingsPath}`);
   if (changedEvents.length === 0) {
     console.log("바뀌는 이벤트가 없습니다(이미 최신 상태로 설치되어 있음).");
@@ -98,6 +106,11 @@ function printPlan(settingsPath, changedEvents, handler) {
   console.log("넣을 핸들러:");
   console.log(`  command: ${handler.command}`);
   console.log(`  args: ${JSON.stringify(handler.args)}`);
+  // F9: settings.json 말고도 홈 폴더 쪽에 파일을 만들거나 덮어쓴다는 것도 확인
+  // 화면에 보여준다 — 사용자가 실제로 무엇이 바뀌는지 알고 확인하게 한다.
+  console.log(
+    `${home}에 token·server.json·hook.mjs·.agent-office-home을 만들거나 덮어씁니다.`,
+  );
 }
 
 async function main() {
@@ -119,6 +132,10 @@ async function main() {
   // settings를 먼저 읽어 검사한다 — 여기서 중단되면(파싱 실패·구조 이상) 홈 폴더
   // 쪽은 전혀 만들지 않는다(리뷰 M1).
   const readResult = readSettingsRaw(settingsPath);
+  // F8: 사용자 확인을 기다리는 동안(또는 그 전후로) 다른 프로세스가 settings.json을
+  // 바꾼 뒤에 우리가 그 변경을 덮어쓰지 않도록, 쓰기 직전에 다시 비교할 스냅샷을
+  // 여기서 떠 둔다.
+  const settingsSnapshotBeforeConfirm = readFileBytesIfExists(settingsPath);
   if (readResult.parseError) {
     console.error(
       `settings.json을 읽을 수 없습니다(JSON 파싱 실패, 손대지 않습니다): ${settingsPath}`,
@@ -144,7 +161,7 @@ async function main() {
   );
   const changedEvents = diffEvents(settings.hooks, nextSettings.hooks);
 
-  printPlan(settingsPath, changedEvents, handler);
+  printPlan(settingsPath, changedEvents, handler, home);
   if (settings.disableAllHooks === true) {
     console.log(
       "경고: disableAllHooks가 true로 설정되어 있어 hook이 실행되지 않습니다. 설치는 계속합니다.",
@@ -172,6 +189,21 @@ async function main() {
 
   // settings 상위 폴더(예: ~/.claude)가 없을 수 있다(리뷰 M2).
   mkdirSync(dirname(settingsPath), { recursive: true });
+
+  // F8: 쓰기 직전에 다시 읽어, 확인을 기다리는 동안 settings.json이 바뀌었으면
+  // (다른 설치기·에디터 등) 쓰지 않고 중단한다.
+  if (
+    !snapshotsEqual(
+      settingsSnapshotBeforeConfirm,
+      readFileBytesIfExists(settingsPath),
+    )
+  ) {
+    console.error(
+      "확인하는 동안 settings.json이 바뀌었습니다. 다시 실행하세요.",
+    );
+    process.exitCode = 1;
+    return;
+  }
 
   try {
     backupIfMissing(settingsPath);

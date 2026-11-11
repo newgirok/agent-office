@@ -19,6 +19,7 @@ import {
   existsSync,
   lstatSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   readlinkSync,
   rmSync,
@@ -100,6 +101,18 @@ function groupsFor(settings: SettingsFile, event: string): HookGroup[] {
   return groups as HookGroup[];
 }
 
+// F11: 실수로 실제 사용자 설정(~/.claude/settings.json)·실제 홈 폴더
+// (~/.agent-office/)를 건드리는 테스트를 구조적으로 막는다 — 이 두
+// 환경 변수가 없으면 install.mjs·uninstall.mjs는 실제 경로를 쓴다.
+function assertHasIsolationEnv(env: Record<string, string | undefined>): void {
+  if (!env.AGENT_OFFICE_CLAUDE_SETTINGS || !env.AGENT_OFFICE_HOME) {
+    throw new Error(
+      "runCli에 AGENT_OFFICE_CLAUDE_SETTINGS·AGENT_OFFICE_HOME이 없습니다 — " +
+        "실제 사용자 설정·홈 폴더를 건드릴 수 있어 거절합니다.",
+    );
+  }
+}
+
 function runCli(
   scriptPath: string,
   args: string[],
@@ -107,6 +120,7 @@ function runCli(
   stdin?: string,
   options?: { cwd?: string },
 ): Promise<CliResult> {
+  assertHasIsolationEnv(env);
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [scriptPath, ...args], {
       env: { ...process.env, ...env },
@@ -254,6 +268,30 @@ describe("install.mjs / uninstall.mjs", () => {
     }
   });
 
+  // F11: 실수로 AGENT_OFFICE_CLAUDE_SETTINGS·AGENT_OFFICE_HOME 없이 install.mjs·
+  // uninstall.mjs를 돌리면(그러면 실제 사용자 설정·홈 폴더를 건드린다) runCli가
+  // 구조적으로 막는다.
+  it("F11: runCli는 AGENT_OFFICE_CLAUDE_SETTINGS·AGENT_OFFICE_HOME이 없으면 던진다", () => {
+    expect(() => runCli(INSTALL_PATH, ["--yes"], {})).toThrow(
+      "AGENT_OFFICE_CLAUDE_SETTINGS·AGENT_OFFICE_HOME",
+    );
+    expect(() =>
+      runCli(INSTALL_PATH, ["--yes"], {
+        AGENT_OFFICE_HOME: makeTempHome(),
+        // AGENT_OFFICE_CLAUDE_SETTINGS 없음
+      }),
+    ).toThrow("AGENT_OFFICE_CLAUDE_SETTINGS·AGENT_OFFICE_HOME");
+    expect(() =>
+      runCli(INSTALL_PATH, ["--yes"], {
+        AGENT_OFFICE_CLAUDE_SETTINGS: join(
+          makeTempSettingsDir(),
+          "settings.json",
+        ),
+        // AGENT_OFFICE_HOME 없음
+      }),
+    ).toThrow("AGENT_OFFICE_CLAUDE_SETTINGS·AGENT_OFFICE_HOME");
+  });
+
   it("settings 없음 → 생성, 12개 이벤트에 핸들러 1개씩, command가 process.execPath", async () => {
     const home = makeTempHome();
     const settingsPath = join(makeTempSettingsDir(), "settings.json");
@@ -285,6 +323,25 @@ describe("install.mjs / uninstall.mjs", () => {
         expectedArgsPath.toLowerCase(),
       );
     }
+  });
+
+  // F9: 확인 화면에 settings.json뿐 아니라 홈 폴더(실제 경로) 쪽에 만들거나
+  // 덮어쓸 파일도 보여준다.
+  it("F9: 확인 화면에 홈 폴더 쪽 변경(실제 경로·token·server.json·hook.mjs·.agent-office-home)도 나온다", async () => {
+    const home = makeTempHome();
+    const settingsPath = join(makeTempSettingsDir(), "settings.json");
+
+    const result = await runCli(INSTALL_PATH, ["--yes"], {
+      AGENT_OFFICE_HOME: home,
+      AGENT_OFFICE_CLAUDE_SETTINGS: settingsPath,
+    });
+
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain(home);
+    expect(result.stdout).toContain("token");
+    expect(result.stdout).toContain("server.json");
+    expect(result.stdout).toContain("hook.mjs");
+    expect(result.stdout).toContain(".agent-office-home");
   });
 
   it("기존 korean-guard hook이 그대로 남고, 우리 핸들러는 묶음으로 추가된다", async () => {
@@ -525,6 +582,116 @@ describe("install.mjs / uninstall.mjs", () => {
     expect(existsSync(home)).toBe(false);
   });
 
+  /**
+   * F8용: 자식이 확인 질문("계속할까요?")을 stdout에 낼 때까지 기다린 뒤에만
+   * `action`(settings.json을 바꾸는 등)을 하고 "y\n"을 보낸다 — 그래야 "자식이
+   * settings.json을 처음 읽은 뒤"에만 파일이 바뀌는 순서가 보장된다(그 전에
+   * 바꾸면 자식의 "처음 읽은 바이트" 자체가 바뀐 내용이 되어 경합이 재현되지 않는다).
+   */
+  function runCliRaceAfterPrompt(
+    scriptPath: string,
+    env: Record<string, string | undefined>,
+    action: () => void,
+  ): Promise<CliResult> {
+    assertHasIsolationEnv(env);
+    return new Promise((resolvePromise, reject) => {
+      const child = spawn(process.execPath, [scriptPath], {
+        env: { ...process.env, ...env },
+      });
+      const stdoutChunks: Buffer[] = [];
+      const stderrChunks: Buffer[] = [];
+      let answered = false;
+      child.stdout.on("data", (chunk: Buffer) => {
+        stdoutChunks.push(chunk);
+        if (!answered && Buffer.concat(stdoutChunks).includes("계속할까요")) {
+          answered = true;
+          action();
+          child.stdin.write("y\n");
+          child.stdin.end();
+        }
+      });
+      child.stderr.on("data", (chunk: Buffer) => stderrChunks.push(chunk));
+      child.on("error", reject);
+      child.on("close", (code) => {
+        resolvePromise({
+          code,
+          stdout: Buffer.concat(stdoutChunks).toString("utf8"),
+          stderr: Buffer.concat(stderrChunks).toString("utf8"),
+        });
+      });
+    });
+  }
+
+  // F8: 사용자가 "y"를 입력하기를 기다리는 동안(확인 질문이 뜬 뒤) 다른 프로세스가
+  // settings.json을 바꾸면, 그 변경을 덮어쓰지 않고 쓰기 직전에 다시 확인해 중단해야
+  // 한다.
+  it("F8(install): 확인을 기다리는 동안 settings.json이 바뀌면 쓰지 않고 안내 뒤 종료 1", async () => {
+    const home = makeTempHome();
+    rmSync(home, { recursive: true, force: true }); // 홈 폴더는 아직 안 만든다.
+    const settingsDir = makeTempSettingsDir();
+    const settingsPath = join(settingsDir, "settings.json");
+    const original = JSON.stringify({ language: "korean" }, null, 2) + "\n";
+    writeFileSync(settingsPath, original, "utf8");
+
+    const changedByOther =
+      JSON.stringify({ language: "korean", disableAllHooks: true }, null, 2) +
+      "\n";
+
+    const result = await runCliRaceAfterPrompt(
+      INSTALL_PATH,
+      {
+        AGENT_OFFICE_HOME: home,
+        AGENT_OFFICE_CLAUDE_SETTINGS: settingsPath,
+      },
+      () => writeFileSync(settingsPath, changedByOther, "utf8"),
+    );
+
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(
+      "확인하는 동안 settings.json이 바뀌었습니다",
+    );
+    // 쓰지 않았다 — 다른 프로세스가 바꾼 내용 그대로 남는다.
+    expect(readFileSync(settingsPath, "utf8")).toBe(changedByOther);
+  });
+
+  it("F8(uninstall): 확인을 기다리는 동안 settings.json이 바뀌면 쓰지 않고 안내 뒤 종료 1", async () => {
+    const home = makeTempHome();
+    const settingsDir = makeTempSettingsDir();
+    const settingsPath = join(settingsDir, "settings.json");
+    writeFileSync(
+      settingsPath,
+      JSON.stringify(KOREAN_GUARD_FIXTURE, null, 2),
+      "utf8",
+    );
+
+    const installResult = await runCli(INSTALL_PATH, ["--yes"], {
+      AGENT_OFFICE_HOME: home,
+      AGENT_OFFICE_CLAUDE_SETTINGS: settingsPath,
+    });
+    expect(installResult.code).toBe(0);
+    const installedContent = readFileSync(settingsPath, "utf8");
+    const changedByOther = installedContent.replace(
+      '"language": "korean"',
+      '"language": "korean-changed"',
+    );
+    expect(changedByOther).not.toBe(installedContent);
+
+    const result = await runCliRaceAfterPrompt(
+      UNINSTALL_PATH,
+      {
+        AGENT_OFFICE_HOME: home,
+        AGENT_OFFICE_CLAUDE_SETTINGS: settingsPath,
+      },
+      () => writeFileSync(settingsPath, changedByOther, "utf8"),
+    );
+
+    expect(result.code).toBe(1);
+    expect(result.stderr).toContain(
+      "확인하는 동안 settings.json이 바뀌었습니다",
+    );
+    expect(readFileSync(settingsPath, "utf8")).toBe(changedByOther);
+  });
+
   it("제거하면 깊은 비교로 원래 settings와 같아진다(빈 묶음·이벤트 키 정리)", async () => {
     const home = makeTempHome();
     const settingsDir = makeTempSettingsDir();
@@ -733,6 +900,25 @@ describe("리뷰 수정(1회차) — 사용자 데이터 보호", () => {
     expect(existsSync(join(home, "token"))).toBe(true);
     expect(existsSync(join(home, "server.json"))).toBe(true);
     expect(existsSync(join(home, "hook.mjs"))).toBe(true);
+  });
+
+  // F10: 홈 폴더가 아예 없으면(설치한 적이 없거나 이미 지워짐) "설치기가 만든
+  // 폴더가 아니라서" 거절(종료 1)하는 게 아니라 "지울 것이 없었다"(종료 0)로 본다.
+  it("--purge: 홈 폴더가 아예 없으면 '지울 것이 없었습니다' + 종료 0", async () => {
+    const parent = makeTempHome();
+    const home = join(parent, "never-created");
+    const settingsDir = makeTempSettingsDir();
+    const settingsPath = join(settingsDir, "settings.json");
+
+    expect(existsSync(home)).toBe(false);
+
+    const result = await runCli(UNINSTALL_PATH, ["--yes", "--purge"], {
+      AGENT_OFFICE_HOME: home,
+      AGENT_OFFICE_CLAUDE_SETTINGS: settingsPath,
+    });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("지울 것이 없었습니다");
+    expect(existsSync(home)).toBe(false);
   });
 
   it("--purge: classifyPurgeOutcome — 지운 게 없으면 '성공'이 아니라 '지울 것 없음'으로 구분한다", () => {
@@ -1014,6 +1200,30 @@ describe("리뷰 수정(1회차) — 사용자 데이터 보호", () => {
     const copied = readFileSync(join(home, "hook.mjs"));
     const source = readFileSync(HOOK_SCRIPT_SOURCE_PATH);
     expect(copied.equals(source)).toBe(true);
+  });
+
+  // F7: hook.mjs 복사는 같은 폴더 임시 파일 → rename(원자적)이다 — 이미 낡은(다른
+  // 내용의) hook.mjs가 있어도 통째로 새 내용으로 바뀌고, 임시 파일이 남지 않는다.
+  it("F7: 낡은 hook.mjs가 있어도 다시 설치하면 원본과 같은 내용으로 통째로 바뀌고 임시 파일이 안 남는다", async () => {
+    const home = makeTempHome();
+    const settingsDir = makeTempSettingsDir();
+    const settingsPath = join(settingsDir, "settings.json");
+    writeFileSync(join(home, "hook.mjs"), "// 낡은 내용");
+
+    const result = await runCli(INSTALL_PATH, ["--yes"], {
+      AGENT_OFFICE_HOME: home,
+      AGENT_OFFICE_CLAUDE_SETTINGS: settingsPath,
+    });
+    expect(result.code).toBe(0);
+
+    const copied = readFileSync(join(home, "hook.mjs"));
+    const source = readFileSync(HOOK_SCRIPT_SOURCE_PATH);
+    expect(copied.equals(source)).toBe(true);
+
+    const leftoverTmp = readdirSync(home).filter((name) =>
+      name.includes(".tmp-"),
+    );
+    expect(leftoverTmp).toEqual([]);
   });
 
   // M5: settings.json이 심볼릭 링크인 경우 — 이 환경에서 링크를 만들 권한이
