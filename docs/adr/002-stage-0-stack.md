@@ -5,7 +5,7 @@
 ## 결정
 
 - **hook 이벤트**: `SessionStart`/`SessionEnd`, `SubagentStart`/`SubagentStop`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`/`PostToolUseFailure`, `PermissionRequest`, `Notification`(`permission_prompt`·`agent_needs_input`·`elicitation_dialog`·`elicitation_url_dialog`·`idle_prompt`), `Stop`, `StopFailure`만 받는다. 서브에이전트 구분은 공식 필드 `agent_id`(있으면 서브에이전트, 없으면 메인)로 한다. 명령 원문이 섞일 수 있는 필드(`prompt`·`tool_response`·`message`·`last_assistant_message`)는 받지 않는다.
-- **hook 전달 방식**: 백그라운드 명령형 hook(`async: true`) + 의존성 없는 `.mjs` 스크립트. 표준 입력을 읽어 `fetch`로 POST, 시간 제한 1초, 오류 무시, stdout 없음, 항상 종료 코드 0. 서버 `/events`도 항상 본문 없는 `204`로 답한다.
+- **hook 전달 방식**: 백그라운드 명령형 hook(`async: true`) + 의존성 없는 `.mjs` 스크립트. 표준 입력을 읽어 `fetch`로 POST, 시간 제한 1초, 오류 무시, stdout 없음, 항상 종료 코드 0. 서버 `/events`도 항상 본문 없는 `204`로 답한다. 스크립트는 설치 때 만든 비밀 토큰을 헤더에 붙여 POST하고, 서버는 토큰이 없거나 틀리면 버린다(보안 S3 추가 — 설계 §8, 사용자 승인 2026-11-11).
 - **화면**: Vite 8 + React 19 SPA. 렌더러는 PixiJS 8을 `useEffect` 안에서 명령형으로 사용(Pixi 자체 ticker가 렌더 루프). 말풍선은 DOM 오버레이(`textContent`만, 한글 비트맵 글꼴 비현실적 + 보안 S5를 DOM 규칙 하나로 지킴).
 - **서버**: Hono + `@hono/node-server` 2 + `ws`(WebSocket 서버는 Node에 내장되어 있지 않음). 계약 검사는 Zod 4, `packages/shared`에 두고 서버·화면이 같이 쓴다. 실행은 Node 내장 TS 형 제거(24.12+, 플래그 없음).
 - **포트**: 서버(이벤트·WebSocket) **4280**, 화면 개발 서버 **4281**. 둘 다 `127.0.0.1`에만 — 호스트는 코드에 고정하고 환경 변수로 바꿀 수 없다(S1). 포트만 `packages/shared` 설정 한 곳에서 읽고 환경 변수로 덮을 수 있다. WebSocket Origin 허용 목록: `http://127.0.0.1:4281`, `http://localhost:4281`.
