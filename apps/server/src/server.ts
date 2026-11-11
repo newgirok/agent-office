@@ -20,7 +20,7 @@ export function startServer(port: number): Promise<RunningServer> {
       },
       (info) => {
         resolve({
-          host: HOST,
+          host: info.address,
           port: info.port,
           close: () =>
             new Promise((closeResolve) => {
