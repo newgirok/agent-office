@@ -24,7 +24,9 @@ Claude Code 에이전트(메인·서브에이전트·병렬 세션)가 일하는
 
 ```
 pnpm install          # 의존성 (pnpm 12, Node 24)
+pnpm exec turbo telemetry disable   # 처음 한 번 — 바깥으로 보내지 않기(S7)
 pnpm dev              # 서버 127.0.0.1:4280 + 화면 http://127.0.0.1:4281
+pnpm build            # 화면 빌드(Vite)
 pnpm test             # Vitest (모든 패키지)
 pnpm typecheck        # tsc --noEmit
 pnpm lint             # ESLint
