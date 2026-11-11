@@ -13,10 +13,13 @@
  * `secret-assignment`는 핵심어 앞뒤에 다른 글자가 붙는 이름(`DB_PASSWORD` 등)까지 잡아야 해서
  * 정규식 대신 `redactSecretAssignment`로 직접 문자열을 훑는다 — 핵심어를 먼저 찾고(리터럴
  * 교대라 선형) 찾은 자리에서만 앞뒤로 상한 있게 수동으로 살펴 재앙적 백트래킹을 원천적으로 없앤다.
- * 값에 닫는 따옴표가 없으면(글이 중간에 끊긴 경우) 따옴표 없는 값처럼 공백 등 앞까지로 본다 —
- * 그냥 건너뛰면 값이 하나도 안 가려진다. `url-credentials`는 스킴을 임의의 영문자가 아니라
- * 흔히 쓰는 이름 목록으로 좁혔다 — 그래야 스킴이 전혀 없는 글에서 글자마다 스킴처럼 시도하다
- * 비밀번호 쪽 되짚기까지 가는 경로 자체가 막힌다(수량자 상한만으로는 부족했다).
+ * 값에 닫는 따옴표가 없으면(글이 중간에 끊긴 경우) 그 줄 끝까지(줄바꿈 전까지, 없으면 문자열
+ * 끝까지) 통째로 가린다 — 공백에서 멈추면 "비밀번호 뒤에 공백 섞인 글"이 남는다.
+ * `url-credentials`는 스킴을 목록으로 좁히지 않고 일반 규칙을 쓴다: 스킴은 영숫자·`+`·`.`·`-`
+ * 글자가 막 시작하는 자리에서만 시도하고(`(?<![A-Za-z0-9+.-])`로 그 앞이 스킴 글자가 아님을
+ * 확인), 비밀번호 쪽은 글자 하나씩 "다음이 `://`로 시작하지 않는지"만 보고 먹다가 다음 스킴의
+ * `://`를 만나면 멈춘다(`(?:(?!:\/\/)[^\s@'"\`])*`) — 그래서 스킴이 반복되는 적대적 입력에서도
+ * 한 자리에서 되짚는 범위가 다음 `://`까지로 짧게 끊겨 선형이다.
  */
 
 export const BUBBLE_MAX = 80;
@@ -118,6 +121,19 @@ function scanBareValueEnd(text: string, start: number): number {
   return j;
 }
 
+/** 줄바꿈을 만나거나 문자열이 끝날 때까지 값의 끝을 찾는다(닫는 따옴표가 없을 때만 쓴다). */
+function scanToLineEnd(text: string, start: number): number {
+  let j = start;
+  while (j < text.length) {
+    const c = text.charCodeAt(j);
+    if (c === CODE_LF || c === CODE_CR) {
+      break;
+    }
+    j++;
+  }
+  return j;
+}
+
 function redactSecretAssignment(text: string): string {
   let result = "";
   let cursor = 0;
@@ -132,16 +148,17 @@ function redactSecretAssignment(text: string): string {
     const forwardMatch = AFFIX_FORWARD_RE.exec(text);
     const nameEnd = kwEnd + (forwardMatch ? forwardMatch[0].length : 0);
 
-    // 뒤이어 구분자가 될 수 있는 글자(따옴표·공백·`=`·`:`)가 하나도 없으면 애초에 구분자를
+    // 뒤이어 구분자가 될 수 있는 글자(따옴표·공백·`=`·`:`·`?`)가 하나도 없으면 애초에 구분자를
     // 못 찾는다 — 이 경우 접두사 역탐색(앞으로 최대 `AFFIX_MAX`자)까지 할 필요가 없다.
     // `"DB_PASSWORD".repeat(2만)`처럼 구분자가 전혀 없는 긴 글에서 이 조기 종료가 매 일치마다
-    // 역탐색 비용을 없애 준다.
+    // 역탐색 비용을 없애 준다. `?`는 `PASSWORD?=hunter2`처럼 공백 없이 `?=`가 바로 붙는 꼴 때문.
     const peek = text.charCodeAt(nameEnd);
     if (
       peek !== CODE_DQUOTE &&
       peek !== CODE_SQUOTE &&
       peek !== CODE_EQ &&
       peek !== CODE_COLON &&
+      peek !== CODE_QMARK &&
       !isBlankCode(peek)
     ) {
       continue;
@@ -156,9 +173,10 @@ function redactSecretAssignment(text: string): string {
       nameStart--;
     }
 
-    // 구분자: ["']? \s* (= · : · := · ?= · => · =:) \s*
+    // 구분자: ["']? \s* (= · : · == · === · := · ?= · => · =:) \s*
     // (`{"password":"x"}` JSON, `DB_PASSWORD := hunter2`(Makefile·Go), `PASSWORD ?= hunter2`
-    // (Makefile), `'password' => 'hunter2'`(PHP·Ruby), `password=: hunter2`까지 잡는다.)
+    // (Makefile), `'password' => 'hunter2'`(PHP·Ruby), `password=: hunter2`,
+    // `password === 'hunter2'`·`password == "hunter2"`까지 잡는다.)
     let i = nameEnd;
     let code = text.charCodeAt(i);
     if (code === CODE_DQUOTE || code === CODE_SQUOTE) {
@@ -179,7 +197,13 @@ function redactSecretAssignment(text: string): string {
       (c0 === CODE_EQ && c1 === CODE_COLON) // =:
     ) {
       i += 2;
-    } else if (c0 === CODE_EQ || c0 === CODE_COLON) {
+    } else if (c0 === CODE_EQ) {
+      i += 1;
+      // `==`·`===`처럼 `=`가 이어지면 전부 구분자의 일부로 본다.
+      while (text.charCodeAt(i) === CODE_EQ) {
+        i++;
+      }
+    } else if (c0 === CODE_COLON) {
       i += 1;
     } else {
       continue;
@@ -190,12 +214,13 @@ function redactSecretAssignment(text: string): string {
     const sepEnd = i;
 
     // 값: 따옴표로 감쌌으면 따옴표 안 전체, 닫는 따옴표가 없으면(예: `password="hunter2`로
-    // 글이 끊김) 따옴표 없는 값처럼 공백·&·; 전까지(상한 없음, 하나도 없으면 끝까지) 가린다.
+    // 글이 끊김) 그 줄 끝까지(줄바꿈 전까지, 없으면 문자열 끝까지) 통째로 가린다 — 공백에서
+    // 멈추면 "비밀번호 뒤에 공백 섞인 글"이 남는다.
     let valueEnd: number;
     code = text.charCodeAt(i);
     if (code === CODE_DQUOTE || code === CODE_SQUOTE) {
       const close = text.indexOf(String.fromCharCode(code), i + 1);
-      valueEnd = close === -1 ? scanBareValueEnd(text, i) : close + 1;
+      valueEnd = close === -1 ? scanToLineEnd(text, i) : close + 1;
     } else {
       valueEnd = scanBareValueEnd(text, i);
     }
@@ -228,16 +253,19 @@ const rules: readonly Rule[] = [
   {
     // gitleaks에 해당 이름의 규칙 없음(자체 규칙, 설계 §4.5 표 2행): scheme://user:pass@ → 스킴은 남기고
     // 자격 증명만 가린다. 사용자 이름은 없을 수 있고(`scheme://:pass@host`), 비밀번호 안에
-    // `@`·`/`·`#`가 날것으로 섞여도 **마지막** `@` 앞까지를 비밀번호로 본다 — 비밀번호를
-    // "`@`가 아닌 꾸러미(상한 300자) + `@`"의 반복으로 써서, 탐욕적 매칭이 반복 횟수를 하나씩
-    // 줄여가며(글자 하나씩이 아니라) 마지막 `@`를 찾는다. 스킴은 임의의 글자가 아니라 흔히 쓰는
-    // 이름만 받는다 — 임의의 영문자를 다 받으면 스킴이 전혀 없는 글에서 글자마다 스킴처럼
-    // 시도하다 비밀번호 쪽까지 가서 되짚는 시도가 쌓여 재앙적으로 느려진다(실측: 20만 자
-    // 안팎에서 수백 ms). 사용자 이름·비밀번호 꾸러미 모두 상한을 둬 한 자리에서의 되짚기도 작게
-    // 막는다.
+    // `@`·`/`·`#`가 날것으로 섞여도 **마지막** `@` 앞까지를 비밀번호로 본다.
+    //
+    // 스킴은 목록으로 좁히지 않고 일반적인 스킴 글자(영숫자·`+`·`.`·`-`)를 다 받는다 — 대신
+    // `(?<![A-Za-z0-9+.-])`로 **스킴 글자가 막 시작하는 자리에서만** 시도한다. 이게 없으면
+    // `"ws://".repeat(4만)`처럼 스킴이 반복되는 글에서 스킴 글자 하나하나가 전부 "스킴 시작"
+    // 후보가 돼 시도 횟수가 불필요하게 늘어난다.
+    // 비밀번호는 "다음이 `://`로 시작하지 않는 글자(공백·`@`·따옴표·백틱 제외)를 모은 뒤 `@`"의
+    // 반복이다 — 글자마다 "다음 스킴의 `://`가 여기서 시작하는가"만 보고 멈추므로, 한 자리에서
+    // 되짚는 범위가 (고정 상한이 아니라) **다음 `://`까지의 거리**로 저절로 짧게 끊긴다. 탐욕적
+    // 반복이 가장 긴 후보에서 한 단위씩 물러나며 마지막 `@`를 찾아 M-1 동작은 그대로 유지된다.
     name: "url-credentials",
     regex:
-      /(https?|ftps?|sftp|ssh|git|rediss?|postgres(?:ql)?|mongodb(?:\+srv)?|mysql|amqps?|wss?|smtps?|ldaps?|file):\/\/[^\s'"`:]{0,100}:(?:[^\s@'"`]{0,300}@)*[^\s@'"`]{0,300}@/gi,
+      /(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]{0,31}):\/\/[^\s'"`:]{0,100}:(?:(?:(?!:\/\/)[^\s@'"`])*@)+/g,
     replace: (_m, scheme) => `${scheme}://${tag("url-credentials")}`,
   },
   {

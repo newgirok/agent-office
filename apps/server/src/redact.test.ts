@@ -248,15 +248,30 @@ describe("redact", () => {
     expect(result).toContain("[가림:secret-assignment]");
   });
 
-  it("N-1 닫히지 않은 따옴표 뒤 텍스트는 남는다", () => {
-    const result = redact(`password='hunter2 psql`);
-    expect(result).toContain("psql");
-  });
-
   it("N-1 제대로 닫힌 값은 그대로 가려진다(회귀 확인)", () => {
     const result = redact(`password="abc" token="def`);
     expect(result).not.toContain("abc");
     expect(result).not.toContain("def");
+  });
+
+  // 3회차 컨트롤러 결정: 닫히지 않은 따옴표 값은 공백에서 멈추지 않고 그 줄 끝까지 통째로
+  // 가린다(줄바꿈이 있으면 거기까지, 없으면 문자열 끝까지).
+  it.each([
+    [`password='hunter2 psql`, "psql"],
+    [`password=" hunter2`, "hunter2"],
+    [`password="correct horse battery`, "horse battery"],
+  ] as const)(
+    "N-1(3회차) 닫히지 않은 따옴표는 줄 끝까지 가려진다: %s",
+    (input, forbidden) => {
+      const result = redact(input);
+      expect(result).not.toContain(forbidden);
+    },
+  );
+
+  it("N-1(3회차) 닫히지 않은 따옴표는 줄바꿈까지만 가린다(그 뒤는 남김)", () => {
+    const result = redact(`password="hunter2\nnext line`);
+    expect(result).not.toContain("hunter2");
+    expect(result).toContain("next line");
   });
 
   // N-2(2회차): url-credentials의 마지막 @까지 가리는 동작은 유지돼야 한다(재확인).
@@ -269,6 +284,36 @@ describe("redact", () => {
     const result = redact(input);
     expect(result).not.toContain(forbidden);
     expect(result).toContain(kept);
+  });
+
+  // 3회차: 스킴 목록을 없애고 일반 규칙으로 바꿨으니, 목록에 없던 스킴도 가려야 한다.
+  it.each([
+    "mariadb://u:hunter2@h",
+    "mssql://u:hunter2@h",
+    "sqlserver://u:hunter2@h",
+    "jdbc:sqlserver://u:hunter2@h",
+    "socks5h://u:hunter2@h",
+    "nats://u:hunter2@h",
+    "kafka://u:hunter2@h",
+    "s3://u:hunter2@h",
+    "imaps://u:hunter2@h",
+    "bolt://u:hunter2@h",
+    "neo4j+s://u:hunter2@h",
+    "clickhouse://u:hunter2@h",
+    "postgresql+psycopg2://u:hunter2@h",
+    "ws+unix://u:hunter2@h",
+    "HTTPS://u:hunter2@h",
+  ] as const)("3회차 목록 밖 스킴도 가려진다: %s", (input) => {
+    const result = redact(input);
+    expect(result).not.toContain("hunter2");
+    expect(result).toContain("[가림:url-credentials]");
+  });
+
+  it("3회차 300자 넘는 비밀번호도 통째로 가려진다", () => {
+    const longPassword = "p".repeat(400);
+    const result = redact(`https://u:${longPassword}@h`);
+    expect(result).not.toContain("p".repeat(50));
+    expect(result).toContain("[가림:url-credentials]");
   });
 
   // Minor(2회차, secret-assignment): 구분자 꼴을 넓힌다.
@@ -296,6 +341,20 @@ describe("redact", () => {
     expect(result).not.toContain("=abc");
     expect(result).toContain("PRIVATE_KEY");
   });
+
+  // 3회차 Minor: 공백 없는 ?=, ==·===도 구분자로 본다.
+  it.each([
+    ["PASSWORD?=hunter2", "hunter2"],
+    [`password === 'hunter2'`, "hunter2"],
+    [`password == "hunter2"`, "hunter2"],
+  ] as const)("3회차 Minor 구분자: %s", (input, forbidden) => {
+    const result = redact(input);
+    expect(result).not.toContain(forbidden);
+    expect(result).toContain("[가림:secret-assignment]");
+  });
+
+  // 남겨 둘 것(3회차 확인): 이름 꼬리 64자 초과·JSON 이스케이프 따옴표·DB_PASS=는 손대지 않았다
+  // (지시대로 새 테스트를 추가하지 않음 — 2회차에서 추가한 DB_PASS= 테스트만 그대로 유지).
 
   // 남겨 둘 것(2회차 확인): DB_PASS=는 pass 오탐 방지를 위해 그대로 둔다.
   it("DB_PASS=는 pass 핵심어가 없어 그대로", () => {
@@ -365,6 +424,11 @@ describe("redactAndTruncate", () => {
       "a://:*40000": "a://:".repeat(40000),
       // 확인 요청: password=" 반복 20만 자 안팎(닫히지 않은 따옴표가 계속 나옴).
       'password="*20000': 'password="'.repeat(20000),
+      // 3회차: 스킴 목록을 없앤 뒤 흔한 스킴이 반복되는 적대적 입력.
+      "ws://*40000": "ws://".repeat(40000),
+      "wss://*33333": "wss://".repeat(33333),
+      "git://*33333": "git://".repeat(33333),
+      "https://:*22222": "https://:".repeat(22222),
     };
     let worst = { label: "", ms: 0 };
     for (const [label, input] of Object.entries(inputs)) {
