@@ -376,14 +376,20 @@ const rules: readonly Rule[] = [
     // 컨트롤러 결정으로 유지: `docker run -u 1000:1000`도 의도대로 가려진다).
     // 구분자(`=`·공백)는 0~10자로 상한을 둔다(F3로 0도 허용하면서, 사용자 이름 클래스가 `=`를
     // 막지 않아 구분자와 사이에서 되짚을 수 있는 자리라 — 상한으로 끊어 선형을 지킨다).
-    // F2: 따옴표 값이 새던 문제를 고치려고 두 갈래로 나눈다 — (A) `"user:pass with space"`처럼
+    // F2: 따옴표 값이 새던 문제를 고치려고 세 갈래로 나눈다 — (A) `"user:pass with space"`처럼
     // 바깥 따옴표 하나가 `user:pass` 전체를 감싼 꼴(비밀번호 자리는 공백도 받되 따옴표·줄바꿈만
-    // 뺀 단일 클래스), (B) 사용자 이름은 안 감싸고 비밀번호만 따옴표로 감쌀 수 있는 꼴(이중/단일/
-    // 안 감싼 값, 안 닫힌 따옴표는 줄 끝까지). 두 갈래 다 첫 글자(따옴표 또는 일반 글자)로 바로
-    // 갈라져 되짚을 일이 없다.
+    // 뺀 단일 클래스), (B/C) 사용자 이름은 따로(따옴표로 감쌀 수도, 안 감쌀 수도 있음) 받고
+    // 비밀번호는 이중/단일 인용·`$(...)`·`${...}`·안 감싼 값 중 하나(Fix round 2 N4: 사용자·
+    // 비밀번호가 각각 따로 인용된 `"admin":"hunter2"` 꼴, `$(...)`·`${...}` 안에 공백이 있어도
+    // 꼬리가 안 새게). 갈래마다 첫 글자(따옴표·`$`·일반 글자)로 바로 갈려 되짚을 일이 없다.
+    // Fix round 2 N1 교훈: `$(...)`·`${...}`도 닫는 글자를 선택으로 뒀다(아래 secret-flag
+    // 주석 참고 — 필수로 두면 닫는 글자가 없는 줄에서 제곱 시간이 난다).
+    // Fix round 2 N3(오탐 수정): 플래그 앞이 줄 시작이거나 공백일 때만 찾는다(`(?<=^|\s)`,
+    // attached-password와 같은 고정 폭 lookbehind) — `ghcr.io/org/web-ui:latest`·
+    // `my-ubuntu:22.04`·`file-utils.ts:12`처럼 단어 중간의 `-u`까지 가리던 오탐을 막는다.
     name: "curl-auth-user",
     regex:
-      /(-u|--user|-U|--proxy-user)((?:=|\s){0,10})(?:(["'])([^\s'":]{0,100}):([^"'\r\n]*)\3|([^\s'":]{0,100}):(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|([^\s'"]+)))/g,
+      /(?<=^|\s)(-u|--user|-U|--proxy-user)((?:=|\s){0,10})(?:(["'])([^\s'":]{0,100}):([^"'\r\n]*)\3|(?:(["'])([^\s'":]{0,100})\6|([^\s'":]{0,100})):(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|(\$\([^)\r\n]*\)?)|(\$\{[^}\r\n]*\}?)|([^\s'"]+)))/g,
     replace: (
       m,
       flag,
@@ -391,9 +397,13 @@ const rules: readonly Rule[] = [
       outerQuote,
       userA,
       passA,
-      userB,
+      quotedUserQuote,
+      quotedUserName,
+      plainUserName,
       dqB,
       sqB,
+      dollarParenB,
+      dollarBraceB,
       bareB,
     ) => {
       if (outerQuote !== undefined) {
@@ -402,11 +412,14 @@ const rules: readonly Rule[] = [
         }
         return `${flag}${sep}${outerQuote}${userA}:${tag("curl-auth-user")}${outerQuote}`;
       }
-      const value = dqB ?? sqB ?? bareB ?? "";
+      const userQuote = quotedUserQuote ?? "";
+      const user =
+        quotedUserQuote !== undefined ? quotedUserName : plainUserName;
+      const value = dqB ?? sqB ?? dollarParenB ?? dollarBraceB ?? bareB ?? "";
       if (isPlaceholderValue(value)) {
         return m;
       }
-      const prefix = `${flag}${sep}${userB}:`;
+      const prefix = `${flag}${sep}${userQuote}${user}${userQuote}:`;
       const rest = m.slice(prefix.length);
       const quoteChar = rest[0] === '"' || rest[0] === "'" ? rest[0] : "";
       const hasClose =
@@ -425,19 +438,25 @@ const rules: readonly Rule[] = [
     // 것으로 박아서 공백 구간을 `[ \t]*`와 값 클래스가 나눠 가질 방법이 하나뿐이게 했다(앞
     // 따옴표 + 긴 공백 + 꼬리에서 재앙적 백트래킹이 나던 자리 — `\s*`와 값 클래스가 둘 다
     // 공백을 받아 가지가 여러 개였다). 헤더 이름 뒤 `["']?`는 JSON 꼴(`"Authorization":"…"`)
-    // 처럼 키를 감싼 따옴표가 콜론 앞에 올 때를 위한 것(F2).
+    // 처럼 키를 감싼 따옴표가 콜론 앞에 올 때를 위한 것(F2). `\]?`·`[:=]`는 Fix round 2 N4
+    // (`headers["Authorization"] = "…"`처럼 대괄호로 닫고 `=`로 잇는 꼴)를 위한 것 — 둘 다
+    // 선택이거나 글자 하나뿐이라 겹치는 구간이 없다. Fix round 2 N2: 콜론 뒤에 줄바꿈 하나가
+    // 끼어도(`Authorization:\n  Basic …`) 값으로 이어가려고 `(?:\r?\n[ \t]*)?`를 더했다 —
+    // 줄바꿈은 공백·탭과 겹치지 않는 별도 글자라 `[ \t]*` 두 자리와 나눠 가질 방법이 여전히
+    // 하나뿐이다(선형 유지).
     name: "auth-header",
     regex:
-      /(Authorization|Proxy-Authorization)["']?[ \t]*:[ \t]*(?:[^\s\r\n][^\r\n]{7,})/gi,
+      /(Authorization|Proxy-Authorization)["']?\]?[ \t]*[:=][ \t]*(?:\r?\n[ \t]*)?(?:[^\s\r\n][^\r\n]{7,})/gi,
     replace: (_m, header) => `${header}: ${tag("auth-header")}`,
   },
   {
     // 업스트림 없음(설계 §3.5): `Cookie:`·`Set-Cookie:` 뒤 헤더 값 전체를 줄 끝까지 가린다
     // (F2 — 따옴표 무시, JSON 키 따옴표도 `["']?`로 받는다). 값이 하나도 없으면(`Cookie:`만
-    // 있을 때) 클래스가 1자 이상을 요구해 그대로 안 가린다. F1 수정 근거는 auth-header와
-    // 같다(`[ \t]*` + 공백 아닌 첫 글자로 가지를 하나로 줄임).
+    // 있을 때) 클래스가 1자 이상을 요구해 그대로 안 가린다. F1 수정 근거·`\]?`·`[:=]`·줄바꿈
+    // 허용(Fix round 2 N2·N4)은 auth-header와 같다.
     name: "cookie",
-    regex: /(Cookie|Set-Cookie)["']?[ \t]*:[ \t]*(?:[^\s\r\n][^\r\n]*)/gi,
+    regex:
+      /(Cookie|Set-Cookie)["']?\]?[ \t]*[:=][ \t]*(?:\r?\n[ \t]*)?(?:[^\s\r\n][^\r\n]*)/gi,
     replace: (_m, header) => `${header}: ${tag("cookie")}`,
   },
   {
@@ -464,19 +483,27 @@ const rules: readonly Rule[] = [
     // 되짚는 범위가 상수로 끊긴다. `--password-file`처럼 이름이 `-file`·`-path`·`-env`·
     // `-stdin`·`-cmd`·`-command`로 끝나면(값이 경로·이름이라) `replace`에서 되돌린다 — 접미사
     // 글자 집합이 그 글자들도 받아들이므로 구분자까지는 매치되지만 끝 검사로 걸러낸다.
-    // F2: 값은 네 갈래(이중 인용, 단일 인용 — 안 닫히면 줄 끝까지 — `$(...)`(안에 공백이 있어도
-    // 닫는 `)`까지 하나의 값으로 묶는다 — F4 예시 `$(echo fakepass)`가 공백 때문에 안 감싼
-    // 값 클래스에서 잘려 꼬리가 새던 문제), 안 감싼 값)로 받는다.
+    // F2: 값은 다섯 갈래(이중 인용, 단일 인용, `$(...)`, `${...}`, 안 감싼 값)로 받는다.
+    // Fix round 2 N1(ReDoS): `$(...)`·`${...}`는 닫는 글자(`)`·`}`)를 **선택**으로 뒀다
+    // (`\)?`·`\}?` — 따옴표 갈래와 같은 원칙). 처음엔 `)`를 필수로 둬서, 닫는 글자가 한 번도
+    // 안 나오는 줄(`"--token=$( ".repeat(…)`)에서 플래그마다 줄 끝까지 읽고 되돌아가 제곱
+    // 시간이 났다(재현: 1MiB에서 57.6초). 선택으로 바꾸면 닫는 글자가 없을 때 첫 시도가 줄
+    // 끝까지를 **한 번에** 값으로 삼켜 끝나므로(실패 후 되돌아가는 과정이 없음) 선형이다.
+    // Fix round 2 N4: 안 감싼 값 자리에 따옴표가 섞인 토큰(`hun'ter 2'`)도 하나로 묶어야
+    // 해서, 공백·따옴표가 아닌 글자 하나 **또는** 인용 구간(닫는 따옴표는 선택) 반복으로
+    // 바꿨다(`(?:[^\s'"]|'[^'\r\n]*'?|"[^"\r\n]*"?)+`) — 각 대안이 "다음 글자가 무엇인가"로
+    // 바로 갈리므로(공백·따옴표가 아닌 한 글자 / `'` / `"`) 되짚을 일이 없어 선형이다. 순수하게
+    // 통째로 인용된 값은 앞의 이중·단일 인용 갈래가 먼저 잡아 placeholder 검사가 그대로 된다.
     // R2(리뷰): 안 감싼 값이 `--`로 시작하면(다음 플래그) 값으로 보지 않는다(`(?!--)`).
     // curl-auth-user의 placeholder allowlist를 재사용한다.
     name: "secret-flag",
     regex:
-      /(--[a-z0-9-]{0,40}?(?:password|passwd|passphrase|token|secret|api-key|apikey)[a-z0-9-]{0,40})(=|\s+)(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|(\$\([^)\r\n]*\))|(?!--)([^\s'"]+))/gi,
-    replace: (m, name, delim, dq, sq, dollar, bare) => {
+      /(--[a-z0-9-]{0,40}?(?:password|passwd|passphrase|token|secret|api-key|apikey)[a-z0-9-]{0,40})(=|\s+)(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|(\$\([^)\r\n]*\)?)|(\$\{[^}\r\n]*\}?)|(?!--)((?:[^\s'"]|'[^'\r\n]*'?|"[^"\r\n]*"?)+))/gi,
+    replace: (m, name, delim, dq, sq, dollarParen, dollarBrace, mixed) => {
       if (/(?:-file|-path|-env|-stdin|-cmd|-command)$/i.test(name)) {
         return m;
       }
-      const value = dq ?? sq ?? dollar ?? bare ?? "";
+      const value = dq ?? sq ?? dollarParen ?? dollarBrace ?? mixed ?? "";
       if (isPlaceholderValue(value)) {
         return m;
       }
@@ -498,12 +525,14 @@ const rules: readonly Rule[] = [
     // (중첩이 아니라 바깥 반복 1회에 상한 있는 꼴) 선형을 지킨다. `-p` 앞이 줄 시작이거나 공백일
     // 때만(`(?<=^|\s)`, 고정 폭 lookbehind) 찾아 `--path`처럼 다른 플래그 안의 `-p` 조각을
     // 피한다. 명령어 이름 글자 클래스도 20자로 상한을 둬 중첩 없이 선형을 지킨다.
-    // F2: 값은 세 갈래(이중/단일 인용 — 안 닫히면 줄 끝까지 — 또는 안 감싼 값)로 받는다.
+    // F2: 값은 다섯 갈래(이중/단일 인용 — 안 닫히면 줄 끝까지 — `$(...)`·`${...}`(Fix round 2
+    // N4, 안에 공백이 있어도 꼬리가 안 새게 — 닫는 글자는 N1 교훈대로 선택), 안 감싼 값)로
+    // 받는다.
     name: "attached-password",
     regex:
-      /(\b(?:mysql[a-z-]{0,20}|mariadb[a-z-]{0,20})\b[^\n]{0,200}?(?<=^|\s)-p)(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|([^\s'"]+))/gi,
-    replace: (m, prefix, dq, sq, bare) => {
-      const value = dq ?? sq ?? bare ?? "";
+      /(\b(?:mysql[a-z-]{0,20}|mariadb[a-z-]{0,20})\b[^\n]{0,200}?(?<=^|\s)-p)(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|(\$\([^)\r\n]*\)?)|(\$\{[^}\r\n]*\}?)|([^\s'"]+))/gi,
+    replace: (m, prefix, dq, sq, dollarParen, dollarBrace, bare) => {
+      const value = dq ?? sq ?? dollarParen ?? dollarBrace ?? bare ?? "";
       if (isPlaceholderValue(value)) {
         return m;
       }
@@ -519,13 +548,13 @@ const rules: readonly Rule[] = [
   {
     // 업스트림 없음(설계 §3.5): `sshpass -p <값>`은 mysql 계열과 달리 값이 공백으로 떨어질 수
     // 있다(F3: 붙여 쓴 `-pfakepass123`·`-p"hunter2"`도 받으려고 `\s+`를 `\s*`로 완화). 대소문자
-    // 무시(F5, `SSHPASS`). F2: 값은 mysql 규칙과 같이 세 갈래로 받는다. 나머지 구조·선형성
+    // 무시(F5, `SSHPASS`). F2: 값은 mysql 규칙과 같이 다섯 갈래로 받는다. 나머지 구조·선형성
     // 근거는 바로 위 mysql 규칙과 같다.
     name: "attached-password",
     regex:
-      /(\bsshpass\b[^\n]{0,50}?(?<=^|\s)-p\s*)(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|([^\s'"]+))/gi,
-    replace: (m, prefix, dq, sq, bare) => {
-      const value = dq ?? sq ?? bare ?? "";
+      /(\bsshpass\b[^\n]{0,50}?(?<=^|\s)-p\s*)(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|(\$\([^)\r\n]*\)?)|(\$\{[^}\r\n]*\}?)|([^\s'"]+))/gi,
+    replace: (m, prefix, dq, sq, dollarParen, dollarBrace, bare) => {
+      const value = dq ?? sq ?? dollarParen ?? dollarBrace ?? bare ?? "";
       if (isPlaceholderValue(value)) {
         return m;
       }

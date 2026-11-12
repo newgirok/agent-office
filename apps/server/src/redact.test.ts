@@ -693,6 +693,94 @@ describe("redact", () => {
     );
   });
 
+  // Fix round 2(2차 보안 재점검): N1(ReDoS)·N2(헤더 줄바꿈 회귀)·N3(curl-auth-user 오탐)·
+  // N4(남은 누수).
+  it.each([
+    [
+      "N4 curl-auth-user: $(…) 꼬리(공백 있음)",
+      "curl -u admin:$(echo fake) x",
+      "fake",
+      "curl-auth-user",
+    ],
+    [
+      "N4 attached-password(mysql): $(…) 꼬리",
+      "mysql -p$(echo fake) db",
+      "fake",
+      "attached-password",
+    ],
+    [
+      "N4 attached-password(sshpass): $(…) 꼬리",
+      "sshpass -p $(echo fake)",
+      "fake",
+      "attached-password",
+    ],
+    [
+      "N4 secret-flag: ${…} 안 공백(앞쪽 조각)",
+      "mytool --password ${PW:-fake pass}",
+      "fake",
+      "secret-flag",
+    ],
+    [
+      "N4 secret-flag: ${…} 안 공백(뒤쪽 조각)",
+      "mytool --password ${PW:-fake pass}",
+      "pass}",
+      "secret-flag",
+    ],
+    [
+      "N4 curl-auth-user: 사용자·비밀번호 각각 인용",
+      'curl -u "admin":"hunter2" x',
+      "hunter2",
+      "curl-auth-user",
+    ],
+    [
+      "N4 secret-flag: 따옴표가 섞인 토큰(뒤쪽 조각)",
+      "--password hun'ter 2'",
+      "ter 2",
+      "secret-flag",
+    ],
+    [
+      "N4 auth-header: 대괄호+등호",
+      'headers["Authorization"] = "Basic RkFLRTpGQUtF"',
+      "RkFLRTpGQUtF",
+      "auth-header",
+    ],
+    [
+      "N2 auth-header: 콜론 뒤 줄바꿈",
+      "Authorization:\n  Basic RkFLRTpGQUtF",
+      "RkFLRTpGQUtF",
+      "auth-header",
+    ],
+    [
+      "N2 cookie: 콜론 뒤 줄바꿈",
+      "Cookie:\nsid=FAKEcookie",
+      "FAKEcookie",
+      "cookie",
+    ],
+    [
+      "N3 curl-auth-user: 붙여 써도 계속 가려짐(회귀 확인)",
+      "curl -uadmin:fakeX1",
+      "fakeX1",
+      "curl-auth-user",
+    ],
+  ] as const)(
+    "Fix round 2 가려야 함: %s",
+    (_label, input, forbidden, tagName) => {
+      const result = redact(input);
+      expect(result).not.toContain(forbidden);
+      expect(result).toContain(`[가림:${tagName}]`);
+    },
+  );
+
+  // N3: curl-auth-user가 단어 중간의 `-u`까지 가리던 오탐을 고친다(플래그 앞은 줄 시작이거나
+  // 공백일 때만).
+  it.each([
+    "docker pull ghcr.io/org/web-ui:latest",
+    "docker run my-ubuntu:22.04 bash",
+    "sed -n 1,20p src/file-utils.ts:12",
+  ] as const)("Fix round 2 가리면 안 됨(N3): %s", (input) => {
+    expect(redact(input)).toBe(input);
+  });
+
   it("redacts before truncating", () => {
     const s = "x".repeat(70) + " ghp_" + "a".repeat(36);
     expect(redactAndTruncate(s)).not.toMatch(/ghp_|aaaa/);
@@ -764,6 +852,19 @@ describe("redactAndTruncate", () => {
         "mysql" + " ".repeat(200000) + "-px",
       "F1 재확인 attached-password(sshpass) 공백20만":
         "sshpass" + " ".repeat(200000) + "-p x",
+      // Fix round 2 N1(ReDoS 재현, 닫는 `)`를 요구하던 자리): 플래그마다 "$(" 뒤에 닫는 글자가
+      // 한 번도 안 나오는 적대적 입력. 고친 뒤에는 첫 매치가 줄 끝까지 통째로 먹어 선형이다.
+      "N1 --token=$( *18181": "--token=$( ".repeat(18181),
+      "N1 --password $(*15384": "--password $(".repeat(15384),
+      // N1 재확인: 같은 꼴(괄호 대신 중괄호)도 눌러 본다.
+      "N1 --password ${*22222": "--password ${".repeat(22222),
+      // N1 재확인: curl-auth-user·attached-password에도 같은 "$(" 꼬리를 추가했으니 재확인.
+      "N1 -u a:$(*28571": "-u a:$(".repeat(28571),
+      "N1 mysql -p$(*22222": "mysql -p$(".repeat(22222),
+      "N1 sshpass -p$(*20000": "sshpass -p$(".repeat(20000),
+      // Fix round 2 N4(혼합 인용 갈래) 성능: 여는 글자(`'`·`"`)만 반복되는 적대적 입력.
+      "N4 secret-flag --password '*16666": "--password '".repeat(16666),
+      'N4 secret-flag --password "*16666': '--password "'.repeat(16666),
     };
     let worst = { label: "", ms: 0 };
     for (const [label, input] of Object.entries(inputs)) {
