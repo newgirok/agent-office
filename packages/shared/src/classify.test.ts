@@ -34,6 +34,14 @@ describe("classifyTool", () => {
     ["mcp__x__sendMessage", "send"],
     ["mcp__x__createIssue", "edit"],
     ["mcp__x__delete_file", "delete"],
+    // 최종 리뷰: 표 조회가 프로토타입까지 찾지 않는다(`constructor` 같은 이름이 함수를 내던 것).
+    ["mcp__x__constructor_info", "other"],
+    ["mcp__x__to_string", "other"],
+    ["mcp__x____proto__", "other"],
+    ["constructor", "other"],
+    ["toString", "other"],
+    ["__proto__", "other"],
+    ["hasOwnProperty", "other"],
   ] as const)("classifies %s as %s", (toolName, activity) => {
     expect(classifyTool(toolName)).toBe(activity);
   });

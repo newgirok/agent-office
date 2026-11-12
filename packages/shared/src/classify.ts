@@ -58,17 +58,18 @@ function mcpToolName(toolName: string): string | null {
 }
 
 export function classifyTool(toolName: string): Activity {
-  const builtin = BUILTIN_ACTIVITY[toolName];
-  if (builtin) {
-    return builtin;
+  // 자기 키로만 찾는다 — 그냥 `[toolName]`은 프로토타입까지 찾아 `constructor`·`toString`·
+  // `__proto__` 같은 이름에 함수·객체를 낸다.
+  if (Object.hasOwn(BUILTIN_ACTIVITY, toolName)) {
+    return BUILTIN_ACTIVITY[toolName] ?? "other";
   }
 
   const mcpTool = mcpToolName(toolName);
   if (mcpTool !== null) {
     for (const word of mcpWords(mcpTool)) {
-      const activity = MCP_VERB_ACTIVITY[word];
-      if (activity !== undefined) {
-        return activity;
+      // 자기 키로만 찾는다(위 BUILTIN_ACTIVITY와 같은 이유 — `constructor_info`).
+      if (Object.hasOwn(MCP_VERB_ACTIVITY, word)) {
+        return MCP_VERB_ACTIVITY[word] ?? "other";
       }
     }
     return "other";
