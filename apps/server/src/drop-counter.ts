@@ -5,14 +5,19 @@
  * 담지 않는다(S4) — 타입이 이유 문자열만 받게 해서 보장한다.
  */
 
-export type DropReason =
-  | "origin"
-  | "host"
-  | "content-type"
-  | "token"
-  | "body-limit"
-  | "json"
-  | "schema";
+/** `formatDropLine`이 늘어놓는 순서(컨트롤러 결정) — `DropReason`을 이 배열에서
+ * 만들어서 둘이 어긋날 수 없게 한다. */
+const DROP_REASONS = [
+  "origin",
+  "host",
+  "content-type",
+  "token",
+  "body-limit",
+  "json",
+  "schema",
+] as const;
+
+export type DropReason = (typeof DROP_REASONS)[number];
 
 export interface DropCounter {
   count(reason: DropReason): void;
@@ -34,13 +39,13 @@ export function createDropCounter(): DropCounter {
   };
 }
 
-/** 비었으면 `null`, 아니면 처음 센 순서로 0이 아닌 것만 한 줄로. */
+/** 비었으면 `null`, 아니면 `DropReason` 선언 순서로 0이 아닌 것만 한 줄로. */
 export function formatDropLine(
   counts: Partial<Record<DropReason, number>>,
 ): string | null {
-  const parts = (Object.keys(counts) as DropReason[])
-    .filter((reason) => (counts[reason] ?? 0) > 0)
-    .map((reason) => `${reason} ${counts[reason]}`);
+  const parts = DROP_REASONS.filter((reason) => (counts[reason] ?? 0) > 0).map(
+    (reason) => `${reason} ${counts[reason]}`,
+  );
   if (parts.length === 0) {
     return null;
   }

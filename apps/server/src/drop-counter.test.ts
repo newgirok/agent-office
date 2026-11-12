@@ -10,7 +10,7 @@ describe("createDropCounter", () => {
     drops.count("body-limit");
 
     expect(formatDropLine(drops.take())).toBe(
-      "버린 이벤트(지난 1분): schema 3, body-limit 1",
+      "버린 이벤트(지난 1분): body-limit 1, schema 3",
     );
     expect(formatDropLine(drops.take())).toBeNull();
   });
@@ -27,12 +27,12 @@ describe("formatDropLine", () => {
     );
   });
 
-  it("처음 count()한 순서대로 늘어놓는다", () => {
+  it("DropReason 선언 순서(origin·host·content-type·token·body-limit·json·schema)대로 늘어놓는다", () => {
     const drops = createDropCounter();
     drops.count("token");
     drops.count("origin");
     expect(formatDropLine(drops.take())).toBe(
-      "버린 이벤트(지난 1분): token 1, origin 1",
+      "버린 이벤트(지난 1분): origin 1, token 1",
     );
   });
 });

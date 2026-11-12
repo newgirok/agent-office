@@ -209,6 +209,32 @@ describe("POST /events", () => {
     expect(state.snapshot()[0]?.key).toBe("s1");
   });
 
+  // hono의 bodyLimit은 `content-length > maxSize`일 때만 거부한다(같으면 통과) —
+  // 정확히 1MiB(경계)는 받아들여진다.
+  it("정확히 1MiB 본문의 유효한 이벤트 → 204, 상태가 갱신됨", async () => {
+    const state = createOfficeState({ branchOf: () => null });
+    const hub: Hub = { add: vi.fn(), broadcast: vi.fn(), closeAll: vi.fn() };
+    const drops = createDropCounter();
+    const app = createApp({
+      state,
+      getToken: () => TOKEN,
+      serverPort: SERVER_PORT,
+      webPort: WEB_PORT,
+      hub,
+      now: () => 1000,
+      drops,
+    });
+    const ONE_MIB = 1024 * 1024;
+    const fixedLen = JSON.stringify({ ...validEvent, cwd: "/" }).length;
+    const padLength = ONE_MIB - fixedLen;
+    const exact = { ...validEvent, cwd: "/" + "a".repeat(padLength) };
+    const body = JSON.stringify(exact);
+    expect(body.length).toBe(ONE_MIB);
+    const res = await postEvents(app, baseHeaders(), body);
+    expect(res.status).toBe(204);
+    expect(state.snapshot()).toHaveLength(1);
+  });
+
   it("1MiB를 1바이트라도 넘으면 204, broadcast 없음, drops.take()에 body-limit: 1", async () => {
     const { app, broadcastCalls, drops } = makeApp();
     const ONE_MIB = 1024 * 1024;
