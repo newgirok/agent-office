@@ -184,6 +184,14 @@ export function createOfficeState(deps: {
       const agentId = input.agent_id ?? null;
       const key = agentId === null ? sessionId : `${sessionId}:${agentId}`;
 
+      // 리뷰 수정 3: SessionStart는 사람이 다시 실행해야 오므로(수십 ms 안에 오는
+      // 늦은 이벤트와 다름) "정당한 새 시작"으로 본다 — session_id가 재사용되는
+      // --continue/--resume 흐름에서도 새 세션이 끝난 세션 기억 때문에 최대 60초
+      // 동안 안 보이는 일이 없게, 끝난 세션 기억을 지우고 정상 처리한다.
+      if (input.hook_event_name === "SessionStart") {
+        endedSessions.delete(sessionId);
+      }
+
       // 설계 §3.3-2·3: 끝난 세션·key로 늦게 온 이벤트는 행을 다시 만들지 않고 버린다.
       const endedSessionUntil = endedSessions.get(sessionId);
       if (
@@ -283,9 +291,11 @@ export function createOfficeState(deps: {
             pendingPermission.delete(key);
           }
 
-          // 설계 §3.3-4: Stop 뒤 늦게 온 Post는 "끝남" 기억만 남기고 상태를 바꾸지 않는다
-          // — 새 차례는 항상 UserPromptSubmit으로 시작하므로 안전하다.
-          if (rows.get(key)?.status === "done") {
+          // 설계 §3.3-4·§3.2: Stop·StopFailure 뒤 늦게 온 Post는 "끝남" 기억만 남기고
+          // 상태를 바꾸지 않는다 — done·failed 둘 다 사용자가 봐야 하는 끝 상태이고,
+          // 새 차례는 항상 UserPromptSubmit으로 시작하므로 안전하다.
+          const currentStatus = rows.get(key)?.status;
+          if (currentStatus === "done" || currentStatus === "failed") {
             return [];
           }
 
@@ -299,9 +309,11 @@ export function createOfficeState(deps: {
 
         case "PermissionRequest": {
           const toolName = input.tool_name || lastPreTool.get(key) || "";
-          // 설계 §3.3-1: 이 승인 창은 그 tool_name으로 가드를 건다.
+          // 설계 §3.3-1: 이 승인 창은 보정된 도구 이름으로 가드를 건다. 보정 뒤에도
+          // 이름이 없으면(빈 문자열) 이름 없는 가드(null — 어떤 PreToolUse든 막음)로
+          // 거는 쪽이 안전하다.
           pendingPermission.set(key, {
-            toolName: input.tool_name,
+            toolName: toolName || null,
             at: meta.receivedAt,
           });
           const bubbleText =

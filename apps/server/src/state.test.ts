@@ -1259,4 +1259,124 @@ describe("createOfficeState — 순서 가드·유령 행 (설계 §3.3)", () =>
       agent: { status: "working", activity: "think" },
     });
   });
+
+  // 리뷰 수정 1: §3.2가 failed도 done과 같은 끝 상태로 묶으므로, Post 억제도 failed에 적용된다.
+  it("StopFailure 뒤 늦게 온 PostToolUse는 failed를 바꾸지 않고, 이어진 UserPromptSubmit이 working으로 바꾼다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "PreToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+        tool_input: {},
+      },
+      meta(1_000),
+    );
+    state.apply(
+      {
+        hook_event_name: "StopFailure",
+        session_id: "s1",
+        cwd: "/w",
+        error: "timeout",
+      },
+      meta(1_100),
+    );
+
+    const postResult = state.apply(
+      {
+        hook_event_name: "PostToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+      },
+      meta(1_200),
+    );
+    expect(postResult).toEqual([]);
+    expect(state.snapshot()[0]).toMatchObject({
+      status: "failed",
+      bubble: "막힘: timeout",
+    });
+
+    const [message] = state.apply(
+      { hook_event_name: "UserPromptSubmit", session_id: "s1", cwd: "/w" },
+      meta(1_300),
+    );
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: { status: "working", activity: "think" },
+    });
+  });
+
+  // 리뷰 수정 2: PermissionRequest의 tool_name이 빈 문자열이면, lastPreTool로 보정한
+  // 이름을 가드에 쓴다. 보정 뒤에도 비어 있으면 이름 없는 가드(null)로 걸어, 아무
+  // PreToolUse든 2초 안에는 막는다(안전한 쪽).
+  it("가드: PermissionRequest의 tool_name이 비어 있으면 이름 없는 가드로 걸어 어떤 PreToolUse도 막는다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "PermissionRequest",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "",
+        tool_input: {},
+      },
+      meta(1_000),
+    );
+
+    const preResult = state.apply(
+      {
+        hook_event_name: "PreToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+        tool_input: {},
+      },
+      meta(1_500),
+    );
+    expect(preResult).toEqual([]);
+    expect(state.snapshot()[0]).toMatchObject({ status: "waiting" });
+  });
+
+  // 리뷰 수정 3: SessionStart는 사람이 다시 실행해야 오므로 "정당한 새 시작"으로 보고,
+  // 끝난 세션 기억(endedSessions)을 지운 뒤 정상 처리한다(--continue/--resume이 같은
+  // session_id를 다시 쓰는 경우에도 새 세션이 최대 60초 동안 안 보이는 일이 없게 한다).
+  it("SessionEnd 뒤에도 같은 session_id의 SessionStart는 정상 처리된다(끝난 세션 기억을 지움)", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "SessionEnd",
+        session_id: "s1",
+        cwd: "/w",
+        reason: "clear",
+      },
+      meta(1_000),
+    );
+
+    const [startMessage] = state.apply(
+      {
+        hook_event_name: "SessionStart",
+        session_id: "s1",
+        cwd: "/w",
+        source: "startup",
+      },
+      meta(2_000),
+    );
+    expect(startMessage).toMatchObject({
+      type: "upsert",
+      agent: { key: "s1", status: "idle" },
+    });
+
+    const [promptMessage] = state.apply(
+      { hook_event_name: "UserPromptSubmit", session_id: "s1", cwd: "/w" },
+      meta(2_100),
+    );
+    expect(promptMessage).toMatchObject({
+      type: "upsert",
+      agent: { status: "working" },
+    });
+  });
 });
