@@ -110,6 +110,8 @@ type ScreenMessage =
   | { type: "remove"; key: string };
 ```
 - 화면은 이 타입만 `import type`으로 쓴다(번들에 Zod가 들어가지 않음).
+
+> 구현 뒤 바뀐 점(머지 뒤 docs-writer): 화면의 `ScreenMessage` 모양 검사(Zod 없는 손으로 쓴 가드)는 "타입만 import type" 원칙에 예외를 하나 둔다 — `STATUSES`·`ACTIVITIES` 같은 **Zod 없는 상수 배열**은 값으로 `import`해 허용 목록을 만든다(타입은 여전히 `import type`). 번들에 Zod는 그대로 안 들어간다.
 - `classifyTool(toolName): Activity` — 백엔드 규칙의 표 그대로(내장 표 → MCP 동사 → `other`, Bash는 언제나 `execute`).
 - `summarize(event): string` — 말풍선 재료(가리기 전). 예: Read `auth.ts 읽는 중` · Grep `"useSession" 찾는 중` · Edit/Write `relay.ts 고치는 중` · Bash `pnpm test 실행 중`(명령 앞부분) · WebSearch `웹 검색: …` · WebFetch `웹 읽기: <호스트>` · Agent `reviewer에게 맡김` · MCP `<서버> · <도구>` · 기다림 `승인 기다림: Bash`. `.env*` 파일은 이름만.
 
@@ -118,6 +120,8 @@ type ScreenMessage =
 **경로**
 - `POST /events` — 경비(아래) → 처리. **어떤 경우에도 본문 없는 `204`**(경비에 걸려도, 검사 실패여도, 크기 초과여도). 막힌 이유는 화면이 아니라 서버 메모리의 **횟수**로만 센다.
   - 경비: `Origin` 헤더가 있으면 버림(S3) · `Host`가 `127.0.0.1:<포트>`·`localhost:<포트>`가 아니면 버림(S2) · `content-type`이 JSON이 아니면 버림 · `authorization` 토큰이 틀리면 버림(sha256 해시 후 `timingSafeEqual`) · 본문 64KiB 초과면 버림(`hono/body-limit`, `onError`도 204).
+
+> 구현 뒤 바뀐 점(머지 뒤 docs-writer): 본문 상한을 64KiB → 1MiB로 올렸다(2단계 전 작업 — hook은 이미 1MiB까지 보낸다). 나머지 경비 순서·방식은 그대로다.
 - `GET /ws` — `Origin`이 `http://127.0.0.1:<웹 포트>`·`http://localhost:<웹 포트>`, `Host`가 위와 같을 때만 업그레이드, 아니면 `403`. 화면이 보내는 메시지는 무시(보기만 한다), `maxPayload` 1KiB.
 - 그 밖의 경로는 404. CORS 헤더를 내지 않는다.
 
