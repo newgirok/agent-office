@@ -254,7 +254,10 @@ describe("createOfficeState — 상태 규칙 표", () => {
 
   it("Stop 뒤 Notification(idle_prompt) → done 그대로(메시지 없음), 말풍선 끝났어요", () => {
     const state = createOfficeState({ branchOf: noBranch });
-    state.apply({ hook_event_name: "Stop", session_id: "s1", cwd: "/w" }, meta(100));
+    state.apply(
+      { hook_event_name: "Stop", session_id: "s1", cwd: "/w" },
+      meta(100),
+    );
 
     const input: HookInput = {
       hook_event_name: "Notification",
@@ -705,7 +708,10 @@ describe("createOfficeState — 순서 뒤바뀜·그 밖의 규칙", () => {
 
   it("sweep: done 행이 있는 세션은 31분 뒤에도 지우지 않는다", () => {
     const state = createOfficeState({ branchOf: noBranch });
-    state.apply({ hook_event_name: "Stop", session_id: "s1", cwd: "/w" }, meta(1_000));
+    state.apply(
+      { hook_event_name: "Stop", session_id: "s1", cwd: "/w" },
+      meta(1_000),
+    );
 
     const result = state.sweep(1_000 + 31 * 60_000);
     expect(result).toEqual([]);
@@ -767,7 +773,10 @@ describe("createOfficeState — 순서 뒤바뀜·그 밖의 규칙", () => {
 
   it("sweep: done 행이어도 마지막 이벤트 12시간 + 1ms 뒤에는 지운다(안전 상한)", () => {
     const state = createOfficeState({ branchOf: noBranch });
-    state.apply({ hook_event_name: "Stop", session_id: "s1", cwd: "/w" }, meta(1_000));
+    state.apply(
+      { hook_event_name: "Stop", session_id: "s1", cwd: "/w" },
+      meta(1_000),
+    );
 
     const stillThere = state.sweep(1_000 + MAX_SESSION_AGE_MS);
     expect(stillThere).toEqual([]);
