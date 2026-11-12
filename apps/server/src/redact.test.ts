@@ -993,6 +993,46 @@ describe("redact", () => {
     expect(redact(input)).toBe(input);
   });
 
+  // 최종 리뷰: mysql·sshpass의 `-p`는 소문자만 비밀번호다(`-P`는 mysql 포트·sshpass 프롬프트).
+  // `-P`를 먹고 나면 뒤의 진짜 `-p<값>`이 새던 것, 한 명령 안 여러 `-p<값>`이 새던 것.
+  it.each([
+    ["mysql -h127.0.0.1 -P3306 -uroot -phunter2", "hunter2", "-P3306"],
+    ["mysqldump -P3306 -phunter2 db", "hunter2", "-P3306"],
+    ["sshpass -P assword: -p hunter2 ssh host", "hunter2", "-P assword:"],
+    [
+      "mysql -phunter2 -phunter3",
+      "hunter3",
+      "mysql -p[가림:attached-password]",
+    ],
+    [
+      `mysql -e "${"x".repeat(250)}"; mysql -phunter2`,
+      "hunter2",
+      "mysql -p[가림:attached-password]",
+    ],
+    ["MYSQL -u root -pfakeX1", "fakeX1", "MYSQL -u root -p"],
+    ["SSHPASS -p fakeX1", "fakeX1", "SSHPASS -p "],
+    ["MariaDB-Dump -pfakeX1", "fakeX1", "MariaDB-Dump -p"],
+  ] as const)("최종 리뷰 -p 소문자 가려야 함: %s", (input, forbidden, kept) => {
+    const result = redact(input);
+    expect(result).not.toContain(forbidden);
+    expect(result).toContain("[가림:attached-password]");
+    expect(result).toContain(kept);
+  });
+
+  it("최종 리뷰: 한 명령 안 -p<값> 두 개가 모두 가려진다", () => {
+    expect(redact("mysql -phunter2 -phunter3")).toBe(
+      "mysql -p[가림:attached-password] -p[가림:attached-password]",
+    );
+  });
+
+  it.each([
+    "mysql -P3306 db",
+    "mysql -h db -P3306 -u root -p",
+    "mysqldump -P 3306 db",
+  ] as const)("최종 리뷰 가리면 안 됨(포트 -P): %s", (input) => {
+    expect(redact(input)).toBe(input);
+  });
+
   it("redacts before truncating", () => {
     const s = "x".repeat(70) + " ghp_" + "a".repeat(36);
     expect(redactAndTruncate(s)).not.toMatch(/ghp_|aaaa/);
@@ -1097,6 +1137,13 @@ describe("redactAndTruncate", () => {
       "Fix4 attached-password sshpass -p a'*15385": "sshpass -p a'".repeat(
         15385,
       ),
+      // 최종 리뷰: `-p`는 소문자만 — 포트 `-P` 반복 뒤 진짜 `-p`, 한 줄 안 여러 `-p<값>`.
+      "Final mysql -P3306 *28571+-phunter2":
+        "mysql " + "-P3306 ".repeat(28571) + "-phunter2",
+      "Final mysql+ -px*50000": "mysql" + " -px".repeat(50000),
+      "Final sshpass -P x *40000+-p hunter2":
+        "sshpass " + "-P x ".repeat(40000) + "-p hunter2",
+      "Final mysql -P3306 *15385": "mysql -P3306 ".repeat(15385),
     };
     let worst = { label: "", ms: 0 };
     for (const [label, input] of Object.entries(inputs)) {

@@ -328,6 +328,24 @@ function maskFlagValue(value: string, ruleName: string): string | null {
   return `${quote}${tag(ruleName)}${closed ? quote : ""}`;
 }
 
+// 최종 리뷰: attached-password 안쪽 정규식 — 명령 이름 뒤 같은 줄(`rest`)에서 공백 뒤 소문자
+// `-p` 값을 모두 찾는다(`i` 플래그 없음 — `-P`는 mysql 포트·sshpass 프롬프트). mysql 계열은 값이
+// `-p`에 붙어 있을 때만(단독 `-p`는 비밀번호 묻기), sshpass는 공백으로 떨어져도 받는다. 값은
+// `FLAG_VALUE_SOURCE`라 정규식 맨 끝이다(L3).
+const MYSQL_P_RE = new RegExp(
+  String.raw`(?<=\s)(-p)(${FLAG_VALUE_SOURCE})`,
+  "g",
+);
+const SSHPASS_P_RE = new RegExp(
+  String.raw`(?<=\s)(-p\s*)(${FLAG_VALUE_SOURCE})`,
+  "g",
+);
+
+function maskAttachedP(m: string, flag: string, value: string): string {
+  const masked = maskFlagValue(value, "attached-password");
+  return masked === null ? m : `${flag}${masked}`;
+}
+
 const rules: readonly Rule[] = [
   {
     // gitleaks "private-key": (?i)-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----[\s\S-]{64,}?KEY(?: BLOCK)?-----
@@ -584,31 +602,29 @@ const rules: readonly Rule[] = [
     // 따옴표가 섞인 토큰을 하나로 묶는다(secret-flag·curl-auth-user와 같은 상수).
     // Fix round 4: 값은 secret-flag와 같은 `FLAG_VALUE_SOURCE`·`maskFlagValue`로 받는다(L1 인용·
     // `$(…)` 뒤 꼬리, L2 값 전체로 placeholder 판정). 정규식 맨 끝이다(L3).
+    // 최종 리뷰: F5 때 규칙 전체에 `i`를 붙여 `-p`가 포트 `-P3306`과도 맞았고, 그걸 먹고 나면
+    // 다음 일치가 명령 이름부터 다시 찾아야 해서 뒤의 진짜 `-p<값>`(그리고 한 명령 안 두 번째
+    // `-p<값>`)이 샜다. 이제 명령 이름만 대소문자를 무시하고(글자마다 `[Mm]` 꼴, `i` 플래그 없음)
+    // `-p`는 소문자만 본다. 명령 이름 뒤 같은 줄 전체를 한 번에 받아 그 안의 `-p<값>`을 **모두**
+    // `ATTACHED_P_RE`로 가린다(200자 창은 없앴다 — 같은 줄이면 더 가리는 쪽). 바깥은 이름 뒤
+    // 줄 끝까지 읽고 끝나며(되짚을 뒤 조건 없음), 안쪽은 값마다 앞으로만 나아가서 둘 다 선형이다.
     name: "attached-password",
-    regex: new RegExp(
-      String.raw`(\b(?:mysql[a-z-]{0,20}|mariadb[a-z-]{0,20})\b[^\n]{0,200}?(?<=^|\s)-p)(${FLAG_VALUE_SOURCE})`,
-      "gi",
-    ),
-    replace: (m, prefix, value) => {
-      const masked = maskFlagValue(value, "attached-password");
-      return masked === null ? m : `${prefix}${masked}`;
-    },
+    regex:
+      /\b((?:[Mm][Yy][Ss][Qq][Ll]|[Mm][Aa][Rr][Ii][Aa][Dd][Bb])[A-Za-z-]{0,20})\b([^\n]*)/g,
+    replace: (_m, command, rest) =>
+      `${command}${rest.replace(MYSQL_P_RE, maskAttachedP)}`,
   },
   {
     // 업스트림 없음(설계 §3.5): `sshpass -p <값>`은 mysql 계열과 달리 값이 공백으로 떨어질 수
     // 있다(F3: 붙여 쓴 `-pfakepass123`·`-p"hunter2"`도 받으려고 `\s+`를 `\s*`로 완화). 대소문자
     // 무시(F5, `SSHPASS`). F2: 값은 mysql 규칙과 같이 다섯 갈래로 받는다(Fix round 3:
     // `MIXED_VALUE_SOURCE` 공유, Fix round 4: `FLAG_VALUE_SOURCE`·`maskFlagValue` 공유). 나머지
-    // 구조·선형성 근거는 바로 위 mysql 규칙과 같다.
+    // 구조·선형성 근거는 바로 위 mysql 규칙과 같다. 최종 리뷰: sshpass의 `-P`(프롬프트)도 mysql
+    // 포트와 같은 이유로 소문자 `-p`만 보고, 이름 뒤 같은 줄의 `-p`를 모두 가린다(50자 창 없앰).
     name: "attached-password",
-    regex: new RegExp(
-      String.raw`(\bsshpass\b[^\n]{0,50}?(?<=^|\s)-p\s*)(${FLAG_VALUE_SOURCE})`,
-      "gi",
-    ),
-    replace: (m, prefix, value) => {
-      const masked = maskFlagValue(value, "attached-password");
-      return masked === null ? m : `${prefix}${masked}`;
-    },
+    regex: /\b([Ss][Ss][Hh][Pp][Aa][Ss][Ss])\b([^\n]*)/g,
+    replace: (_m, command, rest) =>
+      `${command}${rest.replace(SSHPASS_P_RE, maskAttachedP)}`,
   },
   {
     // gitleaks에 별도 규칙 없음(Authorization 헤더 값, 설계 §4.5 표 5행). 값은 상한 없음(단일 클래스)
