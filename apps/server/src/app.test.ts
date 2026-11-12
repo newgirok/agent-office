@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AgentView, ScreenMessage } from "@agent-office/shared";
 import { createApp } from "./app.ts";
-import type { OfficeState } from "./state.ts";
+import { createDropCounter, type DropCounter } from "./drop-counter.ts";
+import { createOfficeState, type OfficeState } from "./state.ts";
 import type { Hub } from "./ws-hub.ts";
 
 const SERVER_PORT = 4280;
@@ -29,6 +30,7 @@ const fakeAgent: AgentView = {
 function makeApp(token: string | null = TOKEN): {
   app: ReturnType<typeof createApp>;
   broadcastCalls: ScreenMessage[][];
+  drops: DropCounter;
 } {
   const broadcastCalls: ScreenMessage[][] = [];
   const state: OfficeState = {
@@ -41,6 +43,7 @@ function makeApp(token: string | null = TOKEN): {
     broadcast: (msgs) => broadcastCalls.push(msgs),
     closeAll: vi.fn(),
   };
+  const drops = createDropCounter();
   const app = createApp({
     state,
     getToken: () => token,
@@ -48,8 +51,9 @@ function makeApp(token: string | null = TOKEN): {
     webPort: WEB_PORT,
     hub,
     now: () => 1000,
+    drops,
   });
-  return { app, broadcastCalls };
+  return { app, broadcastCalls, drops };
 }
 
 const validEvent = {
@@ -166,8 +170,8 @@ describe("POST /events", () => {
     expect(broadcastCalls).toHaveLength(0);
   });
 
-  it("토큰이 틀리면 204, broadcast 없음", async () => {
-    const { app, broadcastCalls } = makeApp();
+  it("토큰이 틀리면 204, broadcast 없음, drops.take()에 token: 1", async () => {
+    const { app, broadcastCalls, drops } = makeApp();
     const res = await postEvents(
       app,
       { ...baseHeaders(), authorization: "Bearer wrong-token" },
@@ -175,14 +179,48 @@ describe("POST /events", () => {
     );
     expect(res.status).toBe(204);
     expect(broadcastCalls).toHaveLength(0);
+    expect(drops.take()).toEqual({ token: 1 });
   });
 
-  it("본문이 64KiB를 넘으면 204, broadcast 없음", async () => {
-    const { app, broadcastCalls } = makeApp();
-    const big = { ...validEvent, cwd: "/" + "a".repeat(65 * 1024) };
+  it("512KiB 본문(허용 키 + 큰 tool_response)의 유효한 PostToolUse → 204, 상태가 갱신됨", async () => {
+    const state = createOfficeState({ branchOf: () => null });
+    const hub: Hub = { add: vi.fn(), broadcast: vi.fn(), closeAll: vi.fn() };
+    const drops = createDropCounter();
+    const app = createApp({
+      state,
+      getToken: () => TOKEN,
+      serverPort: SERVER_PORT,
+      webPort: WEB_PORT,
+      hub,
+      now: () => 1000,
+      drops,
+    });
+    const big = {
+      hook_event_name: "PostToolUse",
+      session_id: "s1",
+      cwd: "/tmp",
+      tool_name: "Read",
+      tool_use_id: "t1",
+      tool_response: "a".repeat(512 * 1024),
+    };
     const res = await postEvents(app, baseHeaders(), JSON.stringify(big));
     expect(res.status).toBe(204);
+    expect(state.snapshot()).toHaveLength(1);
+    expect(state.snapshot()[0]?.key).toBe("s1");
+  });
+
+  it("1MiB를 1바이트라도 넘으면 204, broadcast 없음, drops.take()에 body-limit: 1", async () => {
+    const { app, broadcastCalls, drops } = makeApp();
+    const ONE_MIB = 1024 * 1024;
+    const fixedLen = JSON.stringify({ ...validEvent, cwd: "/" }).length;
+    const padLength = ONE_MIB + 1 - fixedLen;
+    const big = { ...validEvent, cwd: "/" + "a".repeat(padLength) };
+    const body = JSON.stringify(big);
+    expect(body.length).toBe(ONE_MIB + 1);
+    const res = await postEvents(app, baseHeaders(), body);
+    expect(res.status).toBe(204);
     expect(broadcastCalls).toHaveLength(0);
+    expect(drops.take()).toEqual({ "body-limit": 1 });
   });
 
   it("JSON이 아니면 204, broadcast 없음", async () => {
@@ -236,6 +274,7 @@ describe("POST /events", () => {
       webPort: WEB_PORT,
       hub,
       now: () => 1000,
+      drops: createDropCounter(),
     });
 
     const first = await postEvents(

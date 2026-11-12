@@ -18,8 +18,9 @@ import type { OfficeState } from "./state.ts";
 import type { Hub } from "./ws-hub.ts";
 import { isAllowedHost, isAllowedOrigin } from "./guards.ts";
 import { tokenMatches } from "./token.ts";
+import type { DropCounter, DropReason } from "./drop-counter.ts";
 
-const MAX_EVENT_BODY_BYTES = 64 * 1024;
+const MAX_EVENT_BODY_BYTES = 1024 * 1024;
 const SENT_AT_HEADER = "x-agent-office-sent-at";
 const SENT_AT_PATTERN = /^[0-9]+$/;
 
@@ -30,13 +31,12 @@ export function createApp(deps: {
   webPort: number;
   hub: Hub;
   now(): number;
+  drops: DropCounter;
 }): Hono {
-  const { state, getToken, serverPort, webPort, hub } = deps;
+  const { state, getToken, serverPort, webPort, hub, drops } = deps;
 
-  // 버린 이유는 여기(메모리)에만 센다 — 요청 내용은 담지 않는다.
-  const dropped: Record<string, number> = {};
-  function countDrop(reason: string): Response {
-    dropped[reason] = (dropped[reason] ?? 0) + 1;
+  function countDrop(reason: DropReason): Response {
+    drops.count(reason);
     return new Response(null, { status: 204 });
   }
 

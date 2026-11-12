@@ -8,6 +8,7 @@ import { createApp } from "./app.ts";
 import { createOfficeState } from "./state.ts";
 import { createBranchReader } from "./git-branch.ts";
 import { createHub } from "./ws-hub.ts";
+import { createDropCounter, formatDropLine } from "./drop-counter.ts";
 
 const SWEEP_INTERVAL_MS = 60_000;
 const WS_MAX_PAYLOAD_BYTES = 1024;
@@ -35,6 +36,7 @@ export function startServer(
 
     const state = createOfficeState({ branchOf: createBranchReader() });
     const hub = createHub();
+    const drops = createDropCounter();
     const wss = new WebSocketServer({
       noServer: true,
       maxPayload: WS_MAX_PAYLOAD_BYTES,
@@ -115,10 +117,15 @@ export function startServer(
         webPort,
         hub,
         now: Date.now,
+        drops,
       });
 
       const sweepTimer = setInterval(() => {
         hub.broadcast(state.sweep(Date.now()));
+        const dropLine = formatDropLine(drops.take());
+        if (dropLine !== null) {
+          console.log(dropLine);
+        }
       }, SWEEP_INTERVAL_MS);
       sweepTimer.unref();
 
