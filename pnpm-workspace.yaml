@@ -2,3 +2,12 @@ packages:
   - apps/*
   - packages/*
   - hooks
+
+# 의존성이 들고 온 Agent Skill(SKILL.md)을 Claude Code에 연결하지 않는다 — 패키지가
+# 에이전트에게 바깥 요청(WebFetch 등)을 지시할 수 있어서(보안 S7, 새 의존성 = 승인 필수).
+skills:
+  dirs: []
+
+permissions:
+  pixi.js:
+    skills: false
