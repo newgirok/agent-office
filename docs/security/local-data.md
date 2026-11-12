@@ -26,12 +26,22 @@ agent-office는 로컬 전용이지만, 다루는 데이터는 **내 에이전�
 - hook 요청은 브라우저가 아니므로 `Origin`이 없다. **`Origin`이 있는 요청은 이벤트 받는 경로에서 거절**한다 — 웹페이지가 가짜 이벤트를 넣지 못하게.
 - **설치별 비밀 토큰**을 요구한다(헤더). 없거나 틀리면 버린다 — Host·Origin 검사만으로는 같은 PC의 다른 프로그램이 가짜 이벤트를 넣는 것을 못 막는다. 토큰은 저장소 밖에 둔다.
 - `Content-Type: application/json`만 받는다.
-- 받은 이벤트는 계약(`packages/shared`) 스키마로 검사하고, 맞지 않으면 버린다. 크기 상한을 둔다.
+- 받은 이벤트는 계약(`packages/shared`) 스키마로 검사하고, 맞지 않으면 버린다. 본문 크기 상한은 **1MiB**(hook이 보내는 표준 입력 상한과 같다).
 
 ## S4. 비밀값 가리기
 
 - 명령·경로·검색어·프롬프트 글은 **서버에서 가린 뒤** 화면으로 보낸다. 화면 쪽에서 가리는 것은 인정하지 않는다(이미 소켓을 탔다). 가린 자리는 `[가림:<종류>]`로 남는다(예: `[가림:url-credentials]`·`[가림:github-token]`).
-- 최소한 가릴 것: GitHub 토큰(`gh[pousr]_…`), Anthropic·OpenAI 키(`sk-ant-…`·`sk-…`), AWS 키(`AKIA…`), `Bearer …`, `password=`·`token=`·`secret=` 뒤의 값, URL 안의 `user:pass@`.
+- 최소한 가릴 것(규칙 전체·정규식은 `apps/server/src/redact.ts` 주석에 근거와 함께 있다):
+  - GitHub 토큰(`gh[pousr]_…`), Anthropic·OpenAI 키(`sk-ant-…`·`sk-…`), AWS 키(`AKIA…`), Slack·Google·Stripe 키, JWT, `Bearer …`.
+  - GitLab 토큰 `glpat-`(옛 고정 20자 형식과 2025년 이후 routable 형식 모두).
+  - `npm_` + 36자 토큰.
+  - `Authorization`·`Proxy-Authorization`·`Cookie`·`Set-Cookie` 헤더 값 — 헤더 이름 뒤 **줄 끝까지** 가린다(다음 줄로 넘어간 값, JSON 안, `headers["Authorization"] = "…"` 꼴도 포함).
+  - `curl -u`·`--user`·`-U`·`--proxy-user` 뒤 `user:pass`의 **비밀번호만**(사용자 이름은 남긴다) — curl 명령이라는 문맥 조건은 안 본다("애매하면 가린다" 원칙, 그래서 `docker run -u 1000:1000`의 뒤 값도 가려진다).
+  - `--password`·`--passwd`·`--passphrase`·`--token`·`--secret`·`--api-key`·`--apikey` 뒤 값 — 이름 앞뒤에 다른 글자가 붙어도(`--db-password`), `=`·공백·인용(`"`·`'`)·`$(…)`·`${…}`·인용 뒤 꼬리까지 값으로 보고, 대소문자를 가리지 않는다. 다만 이름이 `-file`·`-path`·`-env`·`-stdin`·`-cmd`·`-command`로 끝나면(값이 경로·파일이라) 빼고, 값이 `--`로 시작하면(다음 플래그) 값으로 보지 않는다.
+  - mysql·mariadb 계열 명령의 `-p<붙은 값>`(소문자 `-p`만 — 대문자 `-P`는 포트 옵션이라 다르다), `sshpass -p <값>`.
+  - `password=`·`token=`·`secret=` 같은 대입 꼴(환경 변수처럼 이름 앞뒤에 글자가 붙은 `DB_PASSWORD` 등도 포함), URL 안의 `user:pass@`.
+- **자리표시자(placeholder)는 가리지 않는다**: 값 **전체**가 `changeme`·`password`·`pass`·`pwd`·`test`·`token`·`***`·`xxx…`·`$VAR`·`${VAR}`·`$(cmd)`·`<…>`·`{{…}}` 중 하나일 때만이다 — 값의 일부만 그런 모양이면(`${PW}hunter2`) 그래도 가린다.
+- 원칙: **애매하면 가린다, 값만 가리고 명령·헤더 이름은 남긴다.** 정규식은 닫는 글자(따옴표·`)`·`}`)를 필수로 요구하지 않는다 — 필수로 두면 닫는 글자가 한 번도 안 나오는 긴 줄에서 되짚다 느려진다(재앙적 백트래킹). 알려진 한계: 줄을 넘어간 인용 값의 다음 줄은 안 가려진다(헤더 값은 예외), 비밀번호 **안에** `://`가 그대로 들어 있으면 끝까지 못 가린다. 과잉 가림(받아들인 쪽): `docker run -u 1000:1000`의 뒤 값, `--token-ttl 3600`처럼 비밀이 아닌 값도 이름이 맞으면 가려진다.
 - hook은 표준 입력을 그대로 127.0.0.1로 보낸다 — 가리는 일은 hook이 아니라 서버가 한다. 도구 **결과 본문**(`tool_response` — 파일 내용·명령 출력)·`prompt` 등은 서버가 받는 즉시 **계약 스키마(허용된 키 목록)로 걸러 메모리에서 버린다** — 저장하지도, 화면으로 내보내지도 않는다. 말풍선에는 "무엇을 했는지" 요약만 쓴다.
 - `.env*` 파일은 경로만 보여 주고, 그 내용이 실린 필드는 버린다.
 - 말풍선 글은 길이 상한을 둔다.

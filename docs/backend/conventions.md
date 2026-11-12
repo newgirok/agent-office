@@ -28,6 +28,8 @@ packages/shared/  ← 이벤트 계약 (hook 원본 이벤트 → 화면용 이�
 - **상태**(5): `working`·`waiting`·`done`·`idle`·`failed`. `waiting`은 이유(`permission`·`question`)를 같이 둔다.
 - **활동**(10, `status = working`일 때만): `think`·`read`·`search`·`fetch`·`edit`·`delete`·`execute`·`send`·`delegate`·`other`. 이름은 ACP `ToolKind`를 그대로 쓰고 `send`·`delegate`만 더했다.
 - **도구 → 분류**는 `packages/shared`의 순수 함수 하나로 한다. 순서: ① 내장 도구는 직접 적은 표 → ② MCP 도구(`mcp__<서버>__<도구>`)는 이름의 동사 규칙(`send|post|reply|publish|invite|pay`→`send`, `delete|remove`→`delete`, `create|update|write|edit`→`edit`, `search|find|query`→`search`, `get|list|read`→`read`) → ③ `other`. **Bash는 명령 내용을 보지 않고 언제나 `execute`** — 명령 원문 해석은 비밀값·오판 위험이 크다.
+  - MCP 동사 규칙은 이름을 `_`·`-`·대문자 경계로 나눈 **단어 단위**로 맞춘다(글자가 포함되는 것만으로는 안 됨 — `edit`이 다른 단어 중간 글자와 맞으면 안 된다). 나눈 단어를 앞에서부터 보고 **처음 동사 규칙에 맞는 단어**를 쓴다.
+  - 내장 표·MCP 동사 표 조회는 모두 `Object.hasOwn`으로 **자기 키로만** 한다 — `표[이름]`처럼 그냥 색인하면 프로토타입까지 찾아 `constructor`·`toString` 같은 도구 이름에 함수를 낸다.
 - 이 표 전체를 1단계에서 Zod 스키마 + 단위 테스트로 고정한다.
 
 ## 서버
@@ -37,8 +39,11 @@ packages/shared/  ← 이벤트 계약 (hook 원본 이벤트 → 화면용 이�
 - `127.0.0.1`에만 바인딩한다(보안 S1). **호스트는 코드에 고정**하고 환경 변수로 바꿀 수 없다. 포트만 `packages/shared`의 설정 모듈에서 읽고 환경 변수(`AGENT_OFFICE_SERVER_PORT`·`AGENT_OFFICE_WEB_PORT`)로 덮을 수 있다.
 - `startServer(port): Promise<RunningServer>` 함수로 둔다(`apps/server/src/server.ts`) — 포트를 주입받게 해서, 3단계 데스크톱 앱(Electron 트레이)이 같은 함수를 그대로 가져다 쓸 수 있게 한다.
 - 경로는 두 개로 시작한다 — 이벤트 받기(`POST /events`, hook 전용 — 보안 S3)와 화면 연결(WebSocket — 보안 S2).
-- `/events`는 **항상 본문 없는 `204`**로 답한다. 받은 이벤트 내용이 무엇이든 응답은 같다 — 응답 본문이 Claude Code에 결정으로 읽힐 수 있어서다(보안 S8). 경비는 순서대로 적용한다(걸리면 바로 204): `Origin` 있으면 거절(S3) → `Host` 검사(S2) → `Content-Type: application/json`만 → 설치별 토큰 → 본문 크기 상한 → `JSON.parse` → 계약 스키마(모르는 필드·이벤트는 버림) → 상태 정규화(말풍선 재료 만들기) → 비밀값 가리기·자르기 → 메모리 상태 갱신 → WebSocket 중계. 어느 단계에서 막혀도 이유는 화면이 아니라 서버 메모리의 **횟수로만** 센다(요청 내용은 세지 않는다).
-- 상태는 메모리에만 둔다(보안 S6). 세션·에이전트가 일정 시간 조용하면 정리한다.
+- `/events`는 **항상 본문 없는 `204`**로 답한다. 받은 이벤트 내용이 무엇이든 응답은 같다 — 응답 본문이 Claude Code에 결정으로 읽힐 수 있어서다(보안 S8). 경비는 순서대로 적용한다(걸리면 바로 204): `Origin` 있으면 거절(S3) → `Host` 검사(S2) → `Content-Type: application/json`만 → 설치별 토큰 → 본문 크기 상한(**1MiB**) → `JSON.parse` → 계약 스키마(모르는 필드·이벤트는 버림) → 상태 정규화(말풍선 재료 만들기) → 비밀값 가리기·자르기 → 메모리 상태 갱신 → WebSocket 중계. 어느 단계에서 막혀도 이유는 화면이 아니라 서버 메모리의 **횟수로만** 센다(요청 내용은 세지 않는다). 1분마다(sweep 주기) 버린 것이 있을 때만 이유별 횟수를 콘솔에 한 줄 남긴다(`버린 이벤트(지난 1분): origin 1, token 3` 꼴, `DropReason` 선언 순서로 늘어놓는다) — 요청 본문·헤더 값은 세지도 남기지도 않는다.
+- 상태는 메모리에만 둔다(보안 S6). 세션·에이전트가 일정 시간 조용하면 정리한다 — **30분**(working·idle만 있는 세션). 세션의 행 중 하나라도 `waiting`·`done`·`failed`(사용자가 봐야 하는 상태)면 그 세션은 **12시간**(마지막 이벤트 기준)으로 늘려서, 터미널을 그냥 닫은 경우에도 승인 대기·끝난 표시가 쉽게 안 사라지게 한다.
+- **승인 순서 가드**: `PermissionRequest`·`Notification(permission_prompt)`이 도구 시작(`PreToolUse`)보다 먼저 오면, 그 뒤 **2초** 안에 오는 같은 도구의 `PreToolUse`가 "기다림" 상태를 덮지 못하게 막는다. `Notification(permission_prompt)`은 이벤트에 도구 이름이 없어 **이름 없는 가드**(어떤 `PreToolUse`든 막음)를 건다. 가드는 같은 도구의 `PostToolUse`(또는 이름 없는 가드면 아무 `PostToolUse`)·`UserPromptSubmit`·`Stop`에서 풀린다.
+- **늦게 오는 이벤트 방어**: `SubagentStop`으로 지운 key, `SessionEnd`로 지운 세션은 그 뒤 **60초** 동안 늦게 온 이벤트가 행을 다시 만들지 못하게 기억한다. `SessionStart`는 사람이 다시 실행해야 오므로(`/clear`·`--resume`이 같은 `session_id`를 재사용해도) 이 기억을 바로 푼다 — 끝난 세션인데 새로 시작한 세션이 최대 60초 안 보이는 일이 없게.
+- **상태 뜻**: `Notification(idle_prompt)`(응답을 끝낸 지 60초, 입력 없음)은 `done`으로 본다 — 이미 `done`·`failed`면 덮지 않는다. `PermissionRequest(ExitPlanMode)`는 말풍선 "계획 승인 기다림"(다른 도구는 "승인 기다림: <도구>"). `done`·`failed` 뒤 늦게 온 `PostToolUse`·`PostToolUseFailure`는 "끝남" 기억만 남기고 상태를 바꾸지 않는다(새 차례는 항상 `UserPromptSubmit`으로 시작해 안전하다).
 - 화면이 새로 연결하면 지금 상태(에이전트 목록·마지막 말풍선)를 먼저 보내고, 그 뒤 이벤트를 이어 보낸다.
 - 받는 쪽이 느려도 서버가 쌓아 두지 않는다 — 화면별 대기열 상한을 두고, 넘치면 오래된 것부터 버린다.
 - 화면으로 나가는 표시 필드(`branch`·`agentId`·`agentType`·`sessionId`·말풍선·폴더 이름)는 모두 `redactAndTruncate`(가린 뒤 자르기)를 거친다. 다만 `key`(내부 맵 색인)는 **원래 값**으로 계산한다 — 표시용 가리기가 같은 세션·에이전트를 다른 행으로 쪼개면 안 된다.
