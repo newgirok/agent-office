@@ -131,8 +131,9 @@ async function main() {
 
   // settings를 먼저(한 번만) 읽어 검사한다 — 여기서 중단되면(파싱 실패·구조 이상)
   // 홈 폴더 쪽은 전혀 만들지 않는다(리뷰 M1). F8: 같이 떠 둔 바이트 스냅샷은 사용자
-  // 확인을 기다리는 동안(또는 그 전후로) 다른 프로세스가 settings.json을 바꾼
-  // 뒤에 우리가 그 변경을 덮어쓰지 않도록, 쓰기 직전에 다시 비교할 때 쓴다.
+  // 확인을 기다리는 동안(또는 그 전후로)이나 `prepareHomeFiles` 같은 다른 I/O를
+  // 하는 동안 다른 프로세스가 settings.json을 바꾸지 않았는지, 아래에서 두 번
+  // 다시 비교할 때 쓴다.
   const readResult = readSettingsOnce(settingsPath);
   const settingsSnapshotBeforeConfirm = readResult.bytes;
   if (!readResult.ok) {
@@ -178,10 +179,10 @@ async function main() {
   // settings 상위 폴더(예: ~/.claude)가 없을 수 있다(리뷰 M2).
   mkdirSync(dirname(settingsPath), { recursive: true });
 
-  // F8: 다시 읽어, 확인을 기다리는 동안 settings.json이 바뀌었으면(다른 설치기·
-  // 에디터 등) 쓰지 않고 중단한다. Task 7: 이 재확인보다 먼저 홈 폴더 쪽에 손을
-  // 대면 "settings는 안 바뀌고 홈 폴더만 이미 생긴" 상태로 멈출 수 있어, 재확인을
-  // 통과한 뒤에만 `prepareHomeFiles`를 부른다.
+  // 첫 재확인(F8): 확인 질문을 기다리는 동안 settings.json이 바뀌었으면, 홈
+  // 폴더 쪽에 손대기 전에 멈춘다(Task 7 — 그 전에는 이 재확인보다 먼저 홈
+  // 폴더를 만들어, "settings는 안 바뀌고 홈 폴더만 이미 생긴" 상태로 멈출 수
+  // 있었다).
   if (
     !snapshotsEqual(
       settingsSnapshotBeforeConfirm,
@@ -195,13 +196,30 @@ async function main() {
     return;
   }
 
-  // 확인(또는 --yes)과 재확인을 모두 지난 뒤에만 홈 폴더 쪽에 손을 댄다(리뷰 M1,
-  // Task 7).
+  // 첫 재확인을 지난 뒤에만 홈 폴더 쪽에 손을 댄다(리뷰 M1, Task 7).
   try {
     prepareHomeFiles(home, port);
   } catch (err) {
     console.error(
       `홈 폴더를 준비하지 못했습니다(${err.code ?? err.message}): ${home}`,
+    );
+    process.exitCode = 1;
+    return;
+  }
+
+  // 두 번째 재확인(F8, Fix round 1): `prepareHomeFiles`의 여러 파일 I/O를
+  // 거치는 동안에도 settings.json이 바뀌지 않았는지, 쓰기(백업 포함) 바로
+  // 직전에 다시 비교한다 — 이 재확인과 아래 쓰기 사이에는 다른 I/O를 두지
+  // 않는다. 실패하면 첫 재확인과 같은 메시지·종료 코드로 멈춘다(이때 홈 폴더
+  // 파일은 남아도 해가 없다 — `--purge`로 지울 수 있다).
+  if (
+    !snapshotsEqual(
+      settingsSnapshotBeforeConfirm,
+      readFileBytesIfExists(settingsPath),
+    )
+  ) {
+    console.error(
+      "확인하는 동안 settings.json이 바뀌었습니다. 다시 실행하세요.",
     );
     process.exitCode = 1;
     return;
