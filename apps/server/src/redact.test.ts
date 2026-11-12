@@ -42,7 +42,9 @@ describe("redact", () => {
       "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIiwibmFtZSI6IkpvaG4gRG9lIiwiaWF0IjoxNTE2MjM5MDIyfQ.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c",
       ["SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c"],
     ],
-    ["bearer", "curl -H 'Authorization: Bearer abc.def.ghi'", ["abc.def.ghi"]],
+    // auth-header가 bearer보다 먼저 와서 "Authorization: Bearer x"를 먼저 가리므로(작업 지시
+    // 순서 요구), bearer 전용 테스트는 Authorization 헤더가 아닌 자리의 Bearer를 쓴다.
+    ["bearer", "curl -H 'X-Auth: Bearer abc.def.ghi'", ["abc.def.ghi"]],
     ["secret-assignment", "password=hunter2 ./run", ["hunter2"]],
   ] as const)("%s: 가려야 할 값이 사라진다", (ruleName, input, forbidden) => {
     const result = redact(input);
@@ -396,6 +398,96 @@ describe("redact", () => {
     expect(redact(input)).toBe(input);
   });
 
+  // Task4: 비밀값 가리기 넓히기(설계 §3.5) — curl -u/--user, Authorization·Cookie 헤더,
+  // glpat·npm 토큰, 비밀 플래그, mysql·sshpass -p.
+  it.each([
+    ["curl-auth-user", "curl -u admin:hunter2 https://x", "hunter2"],
+    ["curl-auth-user (--user=)", "curl --user=admin:hunter2 x", "hunter2"],
+    [
+      "auth-header (curl -H, 이중 인용)",
+      'curl -H "Authorization: Basic YWRtaW46aHVudGVyMg==" x',
+      "YWRtaW46aHVudGVyMg==",
+    ],
+    [
+      "auth-header (token 스킴)",
+      "Authorization: token ghx_abcdefgh12345678",
+      "ghx_abcdefgh12345678",
+    ],
+    [
+      "auth-header (Proxy-Authorization)",
+      "Proxy-Authorization: Basic YWRtaW46aHVudGVyMg==",
+      "YWRtaW46aHVudGVyMg==",
+    ],
+    [
+      "cookie (Cookie)",
+      "Cookie: session=abc123def456; theme=dark",
+      "abc123def456",
+    ],
+    [
+      "cookie (Set-Cookie)",
+      "Set-Cookie: sid=abc123def456; Path=/",
+      "abc123def456",
+    ],
+    [
+      "gitlab-token (옛 20자)",
+      "glpat-abcdefghij1234567890",
+      "abcdefghij1234567890",
+    ],
+    [
+      "gitlab-token (새 routable 형식)",
+      "glpat-bzox79Of-KE9FD2LjoXXF4CvyxA.0r03gxo7s",
+      "bzox79Of-KE9FD2LjoXXF4CvyxA",
+    ],
+    ["npm-token", `npm_${"a".repeat(36)}`, "a".repeat(36)],
+    ["secret-flag (--password 공백)", "mytool --password hunter2", "hunter2"],
+    ["secret-flag (--password=)", "mytool --password=hunter2", "hunter2"],
+    ["secret-flag (--token)", "cli --token abcdef123456", "abcdef123456"],
+    ["secret-flag (--api-key=)", "cli --api-key=abcdef123456", "abcdef123456"],
+    [
+      "attached-password (mysql -p 붙은 값)",
+      "mysql -u root -phunter2 db",
+      "hunter2",
+    ],
+    [
+      "attached-password (mysqldump -p 붙은 값)",
+      "mysqldump -phunter2 db",
+      "hunter2",
+    ],
+    [
+      "attached-password (sshpass -p 공백)",
+      "sshpass -p hunter2 ssh host",
+      "hunter2",
+    ],
+  ] as const)("Task4 가려야 함: %s", (ruleLabel, input, forbidden) => {
+    const result = redact(input);
+    expect(result).not.toContain(forbidden);
+    const ruleName = ruleLabel.split(" ")[0];
+    expect(result).toContain(`[가림:${ruleName}]`);
+  });
+
+  // Task4: 애매해 보여도 placeholder·파일 경로·단독 -p 등은 그대로 둬야 한다(최소 목록).
+  it.each([
+    "mytool --password-file ./p.txt",
+    "git commit -p",
+    "ls -p",
+    "mysql -u root -p db",
+    "curl -u $USER:$PASS x",
+    "curl -u '<user>:<pass>' x",
+    "mytool --password changeme",
+    "npm install",
+    "npm_config_cache=/tmp",
+    "Cookie:",
+  ] as const)("Task4 가리면 안 됨: %s", (input) => {
+    expect(redact(input)).toBe(input);
+  });
+
+  it("Task4 80자 경계에 걸친 --password 값도 조각이 새지 않는다", () => {
+    const s = "x".repeat(70) + " --password hunter2";
+    const result = redactAndTruncate(s);
+    expect(result).not.toContain("hunter2");
+    expect(result.length).toBeLessThanOrEqual(80);
+  });
+
   it("redacts before truncating", () => {
     const s = "x".repeat(70) + " ghp_" + "a".repeat(36);
     expect(redactAndTruncate(s)).not.toMatch(/ghp_|aaaa/);
@@ -444,6 +536,15 @@ describe("redactAndTruncate", () => {
       "wss://*33333": "wss://".repeat(33333),
       "git://*33333": "git://".repeat(33333),
       "https://:*22222": "https://:".repeat(22222),
+      // Task4: 새 규칙마다 적대적 입력(약 20만 자).
+      "curl -u *25000": "curl -u ".repeat(25000),
+      "Authorization: *13334": "Authorization: ".repeat(13334),
+      "Cookie: *25000": "Cookie: ".repeat(25000),
+      "glpat-a*28572": "glpat-a".repeat(28572),
+      "npm_a*40000": "npm_a".repeat(40000),
+      "--password *18182": "--password ".repeat(18182),
+      "mysql -p*25000": "mysql -p".repeat(25000),
+      "sshpass -p *16667": "sshpass -p ".repeat(16667),
     };
     let worst = { label: "", ms: 0 };
     for (const [label, input] of Object.entries(inputs)) {

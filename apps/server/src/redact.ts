@@ -244,6 +244,38 @@ function redactSecretAssignment(text: string): string {
   return result;
 }
 
+// 공통 allowlist(설계 §3.5·작업 지시): curl-auth-user·secret-flag·attached-password가 함께
+// 쓴다 — gitleaks "curl-auth-user" 규칙의 placeholder allowlist를 그대로 옮긴 것이다. 값이
+// 사람이 일부러 넣은 자리표시자(placeholder) 꼴이면 가리지 않는다. 각 패턴은 단일 레벨
+// 수량자뿐이고(`<...>`·`${...}`·`$(...)`·`{{...}}`처럼 바깥 괄호 안에서 괄호 자체는 다시
+// 못 나오게 글자 클래스로 제한해 중첩이 없다) 매치된 값(이미 짧게 잘린 문자열)에만 적용되므로
+// 선형이다.
+const PLACEHOLDER_EXACT = new Set([
+  "changeme",
+  "changeit",
+  "password",
+  "pass",
+  "pwd",
+  "test",
+  "token",
+]);
+
+function isPlaceholderValue(value: string): boolean {
+  const lower = value.toLowerCase();
+  if (PLACEHOLDER_EXACT.has(lower)) {
+    return true;
+  }
+  return (
+    /^\*+$/.test(value) || // ***
+    /^x+$/i.test(value) || // xxx…
+    /^<[^<>]*>$/.test(value) || // <user>·<pass>
+    /^\$[A-Za-z_][A-Za-z0-9_]*$/.test(value) || // $VAR
+    /^\$\{[^{}]*\}$/.test(value) || // ${VAR}
+    /^\$\([^()]*\)$/.test(value) || // $(...)
+    /^\{\{[^{}]*\}\}$/.test(value) // {{...}}
+  );
+}
+
 const rules: readonly Rule[] = [
   {
     // gitleaks "private-key": (?i)-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----[\s\S-]{64,}?KEY(?: BLOCK)?-----
@@ -332,6 +364,93 @@ const rules: readonly Rule[] = [
     name: "jwt",
     regex:
       /ey[a-zA-Z0-9]{17,}\.ey[a-zA-Z0-9/\\_-]{17,}\.(?:[a-zA-Z0-9/\\_-]{10,}={0,2})?/g,
+  },
+  {
+    // gitleaks "curl-auth-user" 규칙을 옮김(설계 §3.5): `-u`·`--user`(`=` 또는 공백) 뒤
+    // `user:pass`에서 비밀번호만 가린다(사용자 이름은 남긴다). gitleaks 원본의 "curl 명령 안"이라는
+    // 문맥 조건은 뺐다(애매하면 가린다 — 설계 §3.5). 사용자 이름 자리는 공백·따옴표·`:`만 빼고 다
+    // 받아(`$USER`·`<user>` 등도 들어오게) 상한 100자로 묶고, 비밀번호 자리는 공백·따옴표만 빼고
+    // 상한 없이(단일 클래스) 받는다 — 둘 다 서로 다른 글자 집합이라 사이에서 되짚을 일이 없어
+    // 선형이다.
+    name: "curl-auth-user",
+    regex: /(-u|--user)(=|\s)+(['"]?)([^\s'":]{0,100}):([^\s'"]+)\3/g,
+    replace: (m, flag, sep, quote, user, pass) =>
+      isPlaceholderValue(pass)
+        ? m
+        : `${flag}${sep}${quote}${user}:${tag("curl-auth-user")}${quote}`,
+  },
+  {
+    // gitleaks "curl-auth-header"에서 curl 문맥 조건을 뺀 형태(설계 §3.5): `Authorization:`·
+    // `Proxy-Authorization:`(대소문자 무시) 뒤 값을 줄 끝·따옴표 앞까지 통째로 가린다. 값은 8자
+    // 이상일 때만 가려서 너무 짧은 값의 오탐을 줄인다. 값 클래스는 줄바꿈·따옴표만 빼고 상한
+    // 없이(단일 클래스) 받는다.
+    name: "auth-header",
+    regex:
+      /(['"]?)(Authorization|Proxy-Authorization)\s*:\s*([^\r\n'"]{8,})\1/gi,
+    replace: (_m, quote, header) =>
+      `${quote}${header}: ${tag("auth-header")}${quote}`,
+  },
+  {
+    // 업스트림 없음(설계 §3.5): `Cookie:`·`Set-Cookie:` 뒤 헤더 값 전체를 가린다. `key=value; …`를
+    // 값 단위로 나누는 게 믿을 만하지 않아 헤더 값 전체를 가린다(업계 관행). 값이 하나도 없으면
+    // (`Cookie:`만 있을 때) 클래스가 1자 이상을 요구해 그대로 안 가린다.
+    name: "cookie",
+    regex: /(['"]?)(Cookie|Set-Cookie)\s*:\s*([^\r\n'"]+)\1/gi,
+    replace: (_m, quote, header) =>
+      `${quote}${header}: ${tag("cookie")}${quote}`,
+  },
+  {
+    // gitleaks "gitlab-pat"(옛 고정 20자) + GitLab 새 routable 형식(`glpat-<base64url>.<version>.
+    // <checksum>`, 2025-07부터 GitLab.com 기본, gitleaks 이슈 #1655). 접두사 뒤 20~300자(단일
+    // 클래스), 그 뒤 `.`로 이어지는 구간을 최대 두 번까지만 허용한다 — 바깥 반복이 2회로 상한
+    // 있어 중첩 수량자가 아니라 선형이다.
+    name: "gitlab-token",
+    regex: /glpat-[A-Za-z0-9_-]{20,300}(?:\.[A-Za-z0-9_-]{1,50}){0,2}/g,
+  },
+  {
+    // gitleaks "npm-access-token": `npm_` + 36자(npm 새 토큰 형식). 1단계와 같은 방식으로
+    // 느슨하게 최소 36자만 본다(단일 클래스, 상한 없음).
+    name: "npm-token",
+    regex: /npm_[A-Za-z0-9]{36,}/g,
+  },
+  {
+    // 업스트림에 공백 구분 규칙 없음 → gitleaks "generic-api-key"를 참고해 직접 작성(설계 §3.5):
+    // `--password`·`--passwd`·`--token`·`--api-key`·`--apikey`·`--secret`·`--client-secret` 뒤
+    // `=`·공백으로 준 값만 가린다. `--password-file`처럼 뒤에 글자가 더 붙으면 구분자(`=`·공백)가
+    // 바로 안 나와 애초에 안 걸린다(따로 lookahead 없이도 막힌다). curl-auth-user의 placeholder
+    // allowlist를 재사용한다.
+    name: "secret-flag",
+    regex:
+      /(--(?:password|passwd|token|api-key|apikey|secret|client-secret)(?:=|\s+))(['"]?)([^\s'"]+)\2/g,
+    replace: (m, prefix, quote, value) =>
+      isPlaceholderValue(value)
+        ? m
+        : `${prefix}${quote}${tag("secret-flag")}${quote}`,
+  },
+  {
+    // 업스트림 없음(설계 §3.5): mysql·mysqldump·mariadb·mariadb-dump 명령의 `-p<값>`(붙어 있을
+    // 때만 — 단독 `-p`는 비밀번호를 묻는 옵션이라 제외하려고 값 클래스가 1자 이상을 요구한다).
+    // 명령어와 `-p` 사이는 다른 플래그가 섞일 수 있어 지연 수량자로 찾되, 상한을 200자로 묶어
+    // (중첩이 아니라 바깥 반복 1회에 상한 있는 꼴) 선형을 지킨다. `-p` 앞이 줄 시작이거나 공백일
+    // 때만(`(?<=^|\s)`, 고정 폭 lookbehind) 찾아 `--path`처럼 다른 플래그 안의 `-p` 조각을
+    // 피한다.
+    name: "attached-password",
+    regex:
+      /(\b(?:mysql|mysqldump|mariadb|mariadb-dump)\b[^\n]{0,200}?(?<=^|\s)-p)(['"]?)([^\s'"]+)\2/g,
+    replace: (m, prefix, quote, value) =>
+      isPlaceholderValue(value)
+        ? m
+        : `${prefix}${quote}${tag("attached-password")}${quote}`,
+  },
+  {
+    // 업스트림 없음(설계 §3.5): `sshpass -p <값>`은 mysql 계열과 달리 값이 공백으로 떨어져 있다
+    // (`-p` 뒤 `\s+`를 요구). 나머지 구조·선형성 근거는 바로 위 mysql 규칙과 같다.
+    name: "attached-password",
+    regex: /(\bsshpass\b[^\n]{0,50}?(?<=^|\s)-p\s+)(['"]?)([^\s'"]+)\2/g,
+    replace: (m, prefix, quote, value) =>
+      isPlaceholderValue(value)
+        ? m
+        : `${prefix}${quote}${tag("attached-password")}${quote}`,
   },
   {
     // gitleaks에 별도 규칙 없음(Authorization 헤더 값, 설계 §4.5 표 5행). 값은 상한 없음(단일 클래스)
