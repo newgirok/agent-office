@@ -488,6 +488,211 @@ describe("redact", () => {
     expect(result.length).toBeLessThanOrEqual(80);
   });
 
+  // Fix round 1(리뷰·보안 점검): F2(따옴표 값이 샘)·F3(curl -U·--proxy-user·붙여 씀)·
+  // F4(allowlist 너무 넓음)·F5(대소문자·이름 범위 넓힘)·Minor를 한 표로 모은다. 라벨에서
+  // 규칙 이름을 유추하지 않고 기대 태그를 직접 적는다(F5처럼 라벨이 규칙 이름과 다른 경우가
+  // 있어서).
+  it.each([
+    [
+      "F2 auth-header: node -e 단일 인용 값",
+      "node -e \"fetch(u,{headers:{Authorization:'Basic RkFLRTpGQUtF'}})\"",
+      "RkFLRTpGQUtF",
+      "auth-header",
+    ],
+    [
+      "F2 auth-header: JSON 값",
+      '{"Authorization":"Basic RkFLRTpGQUtF"}',
+      "RkFLRTpGQUtF",
+      "auth-header",
+    ],
+    [
+      "F2 cookie: 이스케이프된 이중 인용 값",
+      'curl -H "Cookie: sid=\\"FAKEcookieVAL123\\"" https://x',
+      "FAKEcookieVAL123",
+      "cookie",
+    ],
+    [
+      "F2 cookie: 세미콜론 뒤 단일 인용 값",
+      "Cookie: a=1; session='abc123def456'",
+      "abc123def456",
+      "cookie",
+    ],
+    [
+      "F2 curl-auth-user: 전체가 이중 인용",
+      'curl -u "admin:hun ter2"',
+      "hun ter2",
+      "curl-auth-user",
+    ],
+    [
+      "F2 curl-auth-user: 비밀번호만 이중 인용",
+      'curl -u admin:"hunter2"',
+      "hunter2",
+      "curl-auth-user",
+    ],
+    [
+      "F2 attached-password: mysql -p 뒤 단일 인용(공백 포함)",
+      "mysql -p'hunter 2'",
+      "hunter 2",
+      "attached-password",
+    ],
+    [
+      "F2 secret-flag: 이중 인용(공백 포함)",
+      'mytool --password "fake pass 123"',
+      "fake pass 123",
+      "secret-flag",
+    ],
+    [
+      "F2 secret-flag: 단일 인용(공백 포함)",
+      "--password 'hun ter2'",
+      "hun ter2",
+      "secret-flag",
+    ],
+    [
+      "F2 secret-flag: 안 닫힌 이중 인용",
+      '--password "hunter2',
+      "hunter2",
+      "secret-flag",
+    ],
+    [
+      "F3 curl-auth-user: -u 붙여 씀",
+      "curl -uadmin:fakepass123",
+      "fakepass123",
+      "curl-auth-user",
+    ],
+    [
+      "F3 curl-auth-user: -U",
+      "curl -U admin:fakepass123",
+      "fakepass123",
+      "curl-auth-user",
+    ],
+    [
+      "F3 curl-auth-user: --proxy-user",
+      "curl --proxy-user admin:fakepass123",
+      "fakepass123",
+      "curl-auth-user",
+    ],
+    [
+      "F3 attached-password: sshpass -p 붙여 씀",
+      "sshpass -pfakepass123",
+      "fakepass123",
+      "attached-password",
+    ],
+    [
+      "F3 attached-password: sshpass -p 붙여 씀+인용",
+      'sshpass -p"hunter2"',
+      "hunter2",
+      "attached-password",
+    ],
+    [
+      "F4 secret-flag: ${VAR:-값} 꼴은 placeholder 아님",
+      "mytool --password ${PW:-fakepass123}",
+      "fakepass123",
+      "secret-flag",
+    ],
+    [
+      "F4 secret-flag: $(공백 있는 명령) 꼴은 placeholder 아님",
+      "mytool --password $(echo fakepass123)",
+      "fakepass123",
+      "secret-flag",
+    ],
+    [
+      "F5 secret-flag: 대문자 --PASSWORD",
+      "mytool --PASSWORD hunter2",
+      "hunter2",
+      "secret-flag",
+    ],
+    [
+      "F5 secret-flag: --db-password(접두 붙음)",
+      "mytool --db-password hunter2",
+      "hunter2",
+      "secret-flag",
+    ],
+    [
+      "F5 secret-flag: --access-token(접두 붙음)",
+      "cli --access-token abc123456",
+      "abc123456",
+      "secret-flag",
+    ],
+    [
+      "F5 secret-flag: --passphrase",
+      "cli --passphrase hunter2",
+      "hunter2",
+      "secret-flag",
+    ],
+    [
+      "F5 attached-password: 대문자 MYSQL",
+      "MYSQL -phunter2 db",
+      "hunter2",
+      "attached-password",
+    ],
+    [
+      "F5 attached-password: 대문자 SSHPASS",
+      "SSHPASS -p hunter2 ssh host",
+      "hunter2",
+      "attached-password",
+    ],
+    [
+      "F5 attached-password: mysqladmin(mysql 계열 확장)",
+      "mysqladmin -phunter2",
+      "hunter2",
+      "attached-password",
+    ],
+    [
+      "Minor attached-password: mariadb",
+      "mariadb -phunter2 db",
+      "hunter2",
+      "attached-password",
+    ],
+    [
+      "Minor attached-password: mariadb-dump",
+      "mariadb-dump -phunter2 db",
+      "hunter2",
+      "attached-password",
+    ],
+  ] as const)(
+    "Fix round 1 가려야 함: %s",
+    (_label, input, forbidden, tagName) => {
+      const result = redact(input);
+      expect(result).not.toContain(forbidden);
+      expect(result).toContain(`[가림:${tagName}]`);
+    },
+  );
+
+  // Fix round 1: F4 — 공백 없는 $(명령) 하나·단순 ${VAR}는 여전히 placeholder로 안 가린다(회귀 확인).
+  it.each(["mytool --password ${VAR}", "mytool --password $(cat)"] as const)(
+    "Fix round 1 가리면 안 됨(F4 회귀): %s",
+    (input) => {
+      expect(redact(input)).toBe(input);
+    },
+  );
+
+  // Fix round 1: R2(리뷰) — secret-flag 값이 `--`로 시작하면 값으로 보지 않는다.
+  it("Fix round 1 R2: --password --verbose는 그대로(다음 플래그를 값으로 안 삼킨다)", () => {
+    expect(redact("mytool --password --verbose")).toBe(
+      "mytool --password --verbose",
+    );
+  });
+
+  it("Fix round 1 R2: --password --token은 --token만 따로 가려진다", () => {
+    const result = redact("mytool --password --token abc123456");
+    expect(result).not.toContain("abc123456");
+    expect(result).toContain("--token [가림:secret-flag]");
+  });
+
+  it("Fix round 1 R2: 한 개 대시 값(--password -x)은 지금처럼 가려진다", () => {
+    expect(redact("mytool --password -x")).toBe(
+      "mytool --password [가림:secret-flag]",
+    );
+  });
+
+  // Fix round 1: R1(리뷰, 컨트롤러 결정 — 지금 동작 유지) curl 문맥 없이 넓게 가리는 동작을
+  // 의도한 동작으로 고정한다.
+  it("Fix round 1 R1: curl 문맥 없는 docker run -u도 의도대로 가려진다", () => {
+    expect(redact("docker run -u 1000:1000 img")).toBe(
+      "docker run -u 1000:[가림:curl-auth-user] img",
+    );
+  });
+
   it("redacts before truncating", () => {
     const s = "x".repeat(70) + " ghp_" + "a".repeat(36);
     expect(redactAndTruncate(s)).not.toMatch(/ghp_|aaaa/);
@@ -545,6 +750,20 @@ describe("redactAndTruncate", () => {
       "--password *18182": "--password ".repeat(18182),
       "mysql -p*25000": "mysql -p".repeat(25000),
       "sshpass -p *16667": "sshpass -p ".repeat(16667),
+      // Fix round 1 F1(ReDoS 재현): 앞 따옴표 + 긴 공백(20만 자) + 꼬리. auth-header·cookie는
+      // `\s*`와 값 클래스가 둘 다 공백을 받아서 재앙적이었던 자리(고친 뒤 재확인), 나머지는
+      // "같은 꼴"로 한 번씩 더 눌러 본다(구조적으로 공백·값 클래스가 안 겹쳐 애초에 안전).
+      'F1 auth-header "+공백20만+꼬리':
+        '"Authorization:' + " ".repeat(200000) + " 실행 중",
+      'F1 cookie "+공백20만+꼬리': '"Cookie:' + " ".repeat(200000) + " 실행 중",
+      "F1 재확인 curl-auth-user 공백20만":
+        "curl -u" + " ".repeat(200000) + " 실행 중",
+      "F1 재확인 secret-flag 공백20만":
+        "--password" + " ".repeat(200000) + "실행중",
+      "F1 재확인 attached-password(mysql) 공백20만":
+        "mysql" + " ".repeat(200000) + "-px",
+      "F1 재확인 attached-password(sshpass) 공백20만":
+        "sshpass" + " ".repeat(200000) + "-p x",
     };
     let worst = { label: "", ms: 0 };
     for (const [label, input] of Object.entries(inputs)) {
