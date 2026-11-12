@@ -33,6 +33,17 @@ React 밖의 순수 모듈. `subscribe`·`getSnapshot`은 함수 타입 프로�
 - 구독 해제 뒤 닫기 지연 타이머가 도는 동안 서버가 먼저 소켓을 닫았으면(소켓 `null`, 재연결 타이머도 없음), 다시 구독할 때 바로 새로 연결한다.
 - `snapshot`은 agents를 통째로 바꾸고, `upsert`·`remove`는 기존 목록에 반영한다. 내용이 바뀔 때만 새 스냅샷 객체를 만든다.
 
+### 화면 메시지 검사(`lib/office/screen-message-guard.ts`)
+
+Zod 없이 손으로 쓴 타입 가드(화면 번들에 Zod를 넣지 않는다). 허용 값 목록은 `@agent-office/shared/screen`의 **상수 배열**(`STATUSES`·`ACTIVITIES`)을 값으로 `import`해서 쓴다 — 타입만 `import type`으로 쓰는 원칙의 예외다(Zod가 없는 상수 배열이라 번들 크기에 영향이 없다). `WaitingReason`은 shared에 상수 배열이 없어 여기 `Record<WaitingReason, true>`로 두고, 값을 빠뜨리면 컴파일이 깨지게 한다.
+
+- 모양이 틀린 메시지는 `null`을 돌려줘 버린다. `snapshot`은 배열 원소 중 틀린 것만 걸러내고(`filter`), 전체를 버리지 않는다.
+- 숫자 필드(`updatedAt`·`latencyMs`)는 `Number.isFinite`로 검사한다 — `NaN`·`Infinity`는 통과시키지 않는다.
+
+### 글 목록 에러 경계(`features/event-list/event-list-error-boundary.tsx`)
+
+`EventList`를 감싼다. 렌더링이 던지면 고정 문구("목록을 그리지 못했습니다. 새로 고침해 주세요.") 한 줄만 보여 준다 — 한 행 때문에 화면 전체가 하얗게 되지 않게.
+
 ## 픽셀아트 렌더링
 
 - 그림을 키울 때 흐려지지 않게 한다 — 텍스처를 불러오기 전에 `TextureStyle.defaultOptions.scaleMode = 'nearest'`, `roundPixels: true`, CSS `image-rendering: pixelated`.
@@ -47,6 +58,14 @@ React 밖의 순수 모듈. `subscribe`·`getSnapshot`은 함수 타입 프로�
 
 - **DOM 오버레이**(캐릭터 좌표에 맞춘 요소)에 **`textContent`만** 적는다. `innerHTML`·`dangerouslySetInnerHTML` 금지([보안 S5](../security/local-data.md#s5-화면에-그리기)). 캔버스(PixiJS) 위에 글자를 직접 그리지 않는다 — 한글 비트맵 글꼴은 11,172자라 비현실적이고, DOM 규칙 하나로 S5를 지킬 수 있다.
 - 비밀값 가리기는 서버가 한다. 화면은 받은 글을 그대로(길이만 줄여) 그린다.
+
+## 글 목록 묶기·정렬(`features/event-list/event-list.tsx`)
+
+2단계에서 사무실로 다시 그릴 자리라 지금은 단순한 목록으로만 둔다.
+
+- 세션(`sessionId`)별로 묶는다. 묶음 제목(폴더·브랜치)은 **메인 행**(`agentId === null`)에서 가져오고, 메인 행이 없으면 그 세션의 첫 행에서 가져온다.
+- 묶음 안 행, 묶음 자체 모두 **기다림(`waiting`)이 있는 쪽이 위**로 가게 정렬한다(안정 정렬 — `waiting` 여부가 같으면 원래 순서를 유지한다).
+- 행의 상태 칸은 `waiting`일 때만 굵게(`<strong>`) 그린다.
 
 ## 바깥 자원
 
