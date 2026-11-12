@@ -817,6 +817,182 @@ describe("redact", () => {
     },
   );
 
+  // Fix round 4(보안 재점검): L1 — 따옴표·`$(…)`·`${…}` 값 바로 뒤에 붙은 꼬리, 백슬래시로
+  // 이스케이프한 따옴표. L2 — placeholder는 앞 조각이 아니라 값 전체로 판정한다.
+  it.each([
+    [
+      "L1 curl-auth-user: 인용 비밀번호 뒤 꼬리",
+      'curl -u admin:"hun"ter2 x',
+      "ter2",
+      "curl-auth-user",
+    ],
+    [
+      "L1 secret-flag: 단일 인용 뒤 꼬리",
+      "mytool --password 'hun'ter2 x",
+      "ter2",
+      "secret-flag",
+    ],
+    [
+      "L1 attached-password(mysql): 이중 인용 뒤 꼬리",
+      'mysql -p"hun"ter2 db',
+      "ter2",
+      "attached-password",
+    ],
+    [
+      "L1 attached-password(sshpass): 단일 인용 뒤 꼬리",
+      "sshpass -p 'hun'ter2 ssh",
+      "ter2",
+      "attached-password",
+    ],
+    [
+      "L1 secret-flag: 백슬래시 따옴표",
+      'mytool --password "hun\\"ter2" x',
+      "ter2",
+      "secret-flag",
+    ],
+    [
+      "L1 curl-auth-user: 백슬래시 따옴표",
+      'curl -u admin:"hun\\"ter2" x',
+      "ter2",
+      "curl-auth-user",
+    ],
+    [
+      "L1 attached-password(mysql): 백슬래시 따옴표",
+      'mysql -p"hun\\"ter2" db',
+      "ter2",
+      "attached-password",
+    ],
+    [
+      "L1 secret-flag: $(…) 뒤 꼬리",
+      "mytool --password $(echo fake)tail2",
+      "tail2",
+      "secret-flag",
+    ],
+    [
+      "L1 secret-flag: ${…} 뒤 꼬리",
+      "mytool --password ${PW:-fake}tail2",
+      "tail2",
+      "secret-flag",
+    ],
+    [
+      "L1 curl-auth-user: $(…) 뒤 꼬리",
+      "curl -u admin:$(echo fake)tail2",
+      "tail2",
+      "curl-auth-user",
+    ],
+    [
+      "L1 attached-password(sshpass): $(…) 뒤 꼬리",
+      "sshpass -p $(echo fake)tail2 ssh",
+      "tail2",
+      "attached-password",
+    ],
+    [
+      "L1 curl-auth-user: 통째 인용 안의 다른 따옴표",
+      'curl -u "admin:hun\'ter2" x',
+      "ter2",
+      "curl-auth-user",
+    ],
+    [
+      "L1 curl-auth-user: 통째 인용이 안 닫힘",
+      'curl -u "admin:hunter2',
+      "hunter2",
+      "curl-auth-user",
+    ],
+    [
+      "L1 curl-auth-user: 통째 인용 안 백슬래시 따옴표",
+      'curl -u "admin:hun\\"ter2" x',
+      "ter2",
+      "curl-auth-user",
+    ],
+    [
+      "L2 secret-flag: ${VAR} 뒤 꼬리",
+      "mytool --password ${PW}hunter2 x",
+      "hunter2",
+      "secret-flag",
+    ],
+    [
+      "L2 secret-flag: $(cmd) 뒤 꼬리",
+      "mytool --password $(cat)hunter2 x",
+      "hunter2",
+      "secret-flag",
+    ],
+    [
+      'L2 secret-flag: "$VAR" 뒤 꼬리',
+      'mytool --password "$PW"hunter2 x',
+      "hunter2",
+      "secret-flag",
+    ],
+    [
+      "L2 attached-password(mysql): ${VAR} 뒤 꼬리",
+      "mysql -p${PW}hunter2 db",
+      "hunter2",
+      "attached-password",
+    ],
+    [
+      "L2 attached-password(sshpass): $(cmd) 뒤 꼬리",
+      "sshpass -p $(cat)hunter2 ssh",
+      "hunter2",
+      "attached-password",
+    ],
+    [
+      'L2 curl-auth-user: 통째 인용 "$VAR" 뒤 꼬리',
+      'curl -u "admin:$VAR"hunter2 x',
+      "hunter2",
+      "curl-auth-user",
+    ],
+    [
+      "L2 curl-auth-user: ${VAR} 뒤 꼬리",
+      "curl -u admin:${PW}hunter2 x",
+      "hunter2",
+      "curl-auth-user",
+    ],
+  ] as const)(
+    "Fix round 4 가려야 함: %s",
+    (_label, input, forbidden, tagName) => {
+      const result = redact(input);
+      expect(result).not.toContain(forbidden);
+      expect(result).toContain(`[가림:${tagName}]`);
+    },
+  );
+
+  // Fix round 4: 꼬리를 먹더라도 값 뒤의 다음 인자(공백 뒤)는 남는다(말풍선 전체 가림은 반목표).
+  it.each([
+    [
+      'mytool --password "hun\\"ter2" x',
+      'mytool --password "[가림:secret-flag]" x',
+    ],
+    [
+      "mytool --password 'hun'ter2 x",
+      "mytool --password '[가림:secret-flag]' x",
+    ],
+    [
+      "mytool --password $(echo fake)tail2 x",
+      "mytool --password [가림:secret-flag] x",
+    ],
+    ['mysql -p"hun"ter2 db', 'mysql -p"[가림:attached-password]" db'],
+    ['curl -u admin:"hun"ter2 x', 'curl -u admin:"[가림:curl-auth-user]" x'],
+    ['curl -u "admin:hun\'ter2" x', 'curl -u "admin:[가림:curl-auth-user]" x'],
+    [
+      'curl -u "admin:$VAR"hunter2 x',
+      'curl -u "admin:[가림:curl-auth-user]" x',
+    ],
+  ] as const)("Fix round 4 모양: %s", (input, expected) => {
+    expect(redact(input)).toBe(expected);
+  });
+
+  // Fix round 4 L2: 값 전체가 placeholder일 때는 지금처럼 그대로 둔다(회귀 확인).
+  it.each([
+    'mytool --password "$PW"',
+    "mytool --password ${VAR} x",
+    "mytool --password $(cat) x",
+    'mysql -p"$PW" db',
+    "sshpass -p $(cat) ssh host",
+    'curl -u "admin:$VAR" x',
+    "curl -u admin:${PW} x",
+  ] as const)("Fix round 4 가리면 안 됨(L2 회귀): %s", (input) => {
+    expect(redact(input)).toBe(input);
+  });
+
   it("redacts before truncating", () => {
     const s = "x".repeat(70) + " ghp_" + "a".repeat(36);
     expect(redactAndTruncate(s)).not.toMatch(/ghp_|aaaa/);
@@ -909,6 +1085,18 @@ describe("redactAndTruncate", () => {
       'Fix3 attached-password mysql -p"*22222': 'mysql -p"'.repeat(22222),
       "Fix3 attached-password sshpass -p'*18181": "sshpass -p'".repeat(18181),
       'Fix3 attached-password sshpass -p"*18181': 'sshpass -p"'.repeat(18181),
+      // Fix round 4: 인용·`$(…)` 뒤 꼬리(`MIXED_VALUE_SOURCE` 덧붙임)·백슬래시 이스케이프·
+      // 통째 인용 갈래(닫는 따옴표 선택)를 같은 꼴로 누른다.
+      'Fix4 curl-auth-user -u "a:"*16667': 'curl -u "a:"'.repeat(16667),
+      "Fix4 curl-auth-user -u 'a:$(*15385": "curl -u 'a:$(".repeat(15385),
+      'Fix4 secret-flag --password "x"*14286': '--password "x"'.repeat(14286),
+      'Fix4 secret-flag --password \\"*15385': '--password \\"'.repeat(15385),
+      "Fix4 secret-flag $(x)+a'*100000":
+        "--password $(x)" + "a'".repeat(100000),
+      "Fix4 attached-password mysql -p'\"*20000": "mysql -p'\"".repeat(20000),
+      "Fix4 attached-password sshpass -p a'*15385": "sshpass -p a'".repeat(
+        15385,
+      ),
     };
     let worst = { label: "", ms: 0 };
     for (const [label, input] of Object.entries(inputs)) {

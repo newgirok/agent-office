@@ -286,7 +286,47 @@ function isPlaceholderValue(value: string): boolean {
 // 줄 끝까지, N1 교훈과 같은 원칙)의 반복이다. 각 대안이 "다음 글자가 무엇인가"(공백·따옴표가
 // 아닌 한 글자 / `'` / `"`)로 바로 갈려 되짚을 일이 없어 선형이다. 정규식 리터럴이 아니라
 // source 문자열로 둬서 `new RegExp`로 조합하는 자리에서만 쓴다.
-const MIXED_VALUE_SOURCE = String.raw`(?:[^\s'"]|'[^'\r\n]*'?|"[^"\r\n]*"?)+`;
+// Fix round 4 L1: 이중 인용 안에서는 백슬래시+글자(`\"` 등)를 한 단위로 먹는다
+// (`"hun\"ter2"`가 `\"`에서 끊겨 `ter2"`가 남던 자리). `[^"\\\r\n]`와 `\\.`는 첫 글자
+// (백슬래시인가)로 갈려 겹치지 않는다. 단일 인용은 셸에서 백슬래시가 이스케이프가 아니라 그대로 둔다.
+// 주의(L3): 닫는 따옴표가 선택이라 `''`·`""`를 "닫힌 빈 인용 하나"로도 "안 닫힌 인용 둘"로도
+// 읽을 수 있다(읽는 방법이 여러 가지). 그래서 이 조각은 **반드시 정규식 맨 끝에만** 둔다 —
+// 뒤에 실패할 수 있는 무엇이든 붙이면 그 읽는 방법을 전부 되짚어 지수 시간이 난다. 맨 끝이면
+// 처음 고른(탐욕) 읽기가 곧 성공이라 되짚지 않는다.
+const DQ_INNER_SOURCE = String.raw`(?:[^"\\\r\n]|\\.)*`;
+const MIXED_VALUE_SOURCE = String.raw`(?:[^\s'"]|'[^'\r\n]*'?|"${DQ_INNER_SOURCE}"?)+`;
+// Fix round 4 L1: 플래그 값 전체. `$(...)`·`${...}`로 시작하면(안에 공백이 있어도 하나로 묶으려고)
+// 그 구간 뒤에 바로 붙은 꼬리(`$(echo fake)tail2`)까지 `MIXED_VALUE_SOURCE`로 이어 먹고, 아니면
+// `MIXED_VALUE_SOURCE` 하나로 받는다(따옴표로 시작하는 값·인용 뒤 꼬리 `'hun'ter2`도 여기서 하나로
+// 묶인다). 두 갈래 모두 `MIXED_VALUE_SOURCE`로 끝나므로 이 조각도 **정규식 맨 끝에만** 둔다(L3).
+const DOLLAR_SOURCE = String.raw`\$\([^)\r\n]*\)?|\$\{[^}\r\n]*\}?`;
+const FLAG_VALUE_SOURCE = String.raw`(?:${DOLLAR_SOURCE})(?:${MIXED_VALUE_SOURCE})?|${MIXED_VALUE_SOURCE}`;
+
+// 값이 따옴표로 시작하면 첫 인용 구간(닫는 따옴표는 선택)을 읽는다. `^`에 묶인 탐욕 매치라
+// 첫 시도에서 바로 끝난다(되짚을 뒤 조건이 없음).
+const QUOTED_HEAD_RE = new RegExp(
+  String.raw`^(?:"(${DQ_INNER_SOURCE})("?)|'([^'\r\n]*)('?))`,
+);
+
+/**
+ * Fix round 4 L2: 플래그 값 **전체**(꼬리 포함)로 placeholder를 판정하고 가린 모양을 만든다.
+ * 값 전체가 인용 하나(`"$PW"`)면 따옴표 안을, 아니면 값 그대로를 본다 — `${PW}hunter2`·
+ * `"$PW"hunter2`처럼 앞 조각만 placeholder인 값은 가린다. placeholder면 `null`.
+ * 따옴표로 시작한 값은 그 따옴표(닫혔으면 닫는 것까지)를 남기고, 꼬리는 태그 안으로 사라진다.
+ */
+function maskFlagValue(value: string, ruleName: string): string | null {
+  const head = QUOTED_HEAD_RE.exec(value);
+  if (head === null) {
+    return isPlaceholderValue(value) ? null : tag(ruleName);
+  }
+  const quote = value[0] ?? "";
+  const inner = head[1] ?? head[3] ?? "";
+  const closed = (head[2] ?? head[4] ?? "") !== "";
+  if (head[0].length === value.length && isPlaceholderValue(inner)) {
+    return null;
+  }
+  return `${quote}${tag(ruleName)}${closed ? quote : ""}`;
+}
 
 const rules: readonly Rule[] = [
   {
@@ -399,49 +439,53 @@ const rules: readonly Rule[] = [
     // `admin:hun'ter 2'`처럼 따옴표가 섞인 토큰도 하나로 묶는다. 통째 인용(A)은 닫는
     // 따옴표 바로 뒤에 더 이어지는 글자가 있으면(`"admin:hun"ter2`) 그 자리부터
     // `MIXED_VALUE_SOURCE`를 한 번 더(0회 이상이 되도록 `?`로) 이어 붙여 꼬리까지 값에
-    // 포함시킨다 — 이 자리는 캡처하지 않고 매치에만 포함시켜(출력에는 안 씀) 통째로 가린다.
+    // 포함시킨다(Fix round 4부터는 이 꼬리도 비밀번호 자리와 함께 캡처해 placeholder 판정에 쓴다).
+    // Fix round 4:통째 인용(A)을 이중·단일 두 갈래로 나눴다 — 하나로 묶으면 안쪽 글자 클래스가
+    // 두 따옴표를 다 빼야 해서 `"admin:hun'ter2"`가 매치를 못 해 원문이 남았다. 닫는 따옴표도
+    // 선택으로 바꿔(N1 교훈) 안 닫힌 `"admin:hunter2`도 가린다. 이중 인용 안은 `\"`를 한 단위로
+    // 먹는다(L1). A의 비밀번호 자리(꼬리 포함)와 B/C의 값(`FLAG_VALUE_SOURCE` — `$(…)`·`${…}`·인용
+    // 뒤 꼬리까지)은 `maskFlagValue`가 값 전체로 placeholder를 판정한다(L2). 어느 갈래든
+    // `MIXED_VALUE_SOURCE`로 끝나 정규식 맨 끝이다(L3).
     name: "curl-auth-user",
     regex: new RegExp(
-      String.raw`(?<=^|\s)(-u|--user|-U|--proxy-user)((?:=|\s){0,10})(?:(["'])([^\s'":]{0,100}):([^"'\r\n]*)\3(?:${MIXED_VALUE_SOURCE})?|(?:(["'])([^\s'":]{0,100})\6|([^\s'":]{0,100})):(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|(\$\([^)\r\n]*\)?)|(\$\{[^}\r\n]*\}?)|(${MIXED_VALUE_SOURCE})))`,
+      String.raw`(?<=^|\s)(-u|--user|-U|--proxy-user)((?:=|\s){0,10})(?:"([^\s'":]{0,100}):(${DQ_INNER_SOURCE}"?(?:${MIXED_VALUE_SOURCE})?)|'([^\s'":]{0,100}):([^'\r\n]*'?(?:${MIXED_VALUE_SOURCE})?)|(?:(["'])([^\s'":]{0,100})\7|([^\s'":]{0,100})):(${FLAG_VALUE_SOURCE}))`,
       "g",
     ),
     replace: (
       m,
       flag,
       sep,
-      outerQuote,
-      userA,
-      passA,
+      dqUserA,
+      dqRestA,
+      sqUserA,
+      sqRestA,
       quotedUserQuote,
       quotedUserName,
       plainUserName,
-      dqB,
-      sqB,
-      dollarParenB,
-      dollarBraceB,
-      mixedB,
+      value,
     ) => {
-      if (outerQuote !== undefined) {
-        if (isPlaceholderValue(passA)) {
+      if (dqRestA !== undefined || sqRestA !== undefined) {
+        // 통째 인용: 여는 따옴표를 비밀번호 자리 앞에 다시 붙여 "인용으로 시작하는 값"으로 판정한다.
+        const quote = dqRestA !== undefined ? '"' : "'";
+        const user = dqRestA !== undefined ? dqUserA : sqUserA;
+        const masked = maskFlagValue(
+          `${quote}${dqRestA ?? sqRestA}`,
+          "curl-auth-user",
+        );
+        if (masked === null) {
           return m;
         }
-        return `${flag}${sep}${outerQuote}${userA}:${tag("curl-auth-user")}${outerQuote}`;
+        // `masked`는 여는 따옴표로 시작하므로 그 한 글자를 떼고 사용자 이름 뒤에 잇는다.
+        return `${flag}${sep}${quote}${user}:${masked.slice(1)}`;
       }
       const userQuote = quotedUserQuote ?? "";
       const user =
         quotedUserQuote !== undefined ? quotedUserName : plainUserName;
-      const value = dqB ?? sqB ?? dollarParenB ?? dollarBraceB ?? mixedB ?? "";
-      if (isPlaceholderValue(value)) {
+      const masked = maskFlagValue(value, "curl-auth-user");
+      if (masked === null) {
         return m;
       }
-      const prefix = `${flag}${sep}${userQuote}${user}${userQuote}:`;
-      const rest = m.slice(prefix.length);
-      const quoteChar = rest[0] === '"' || rest[0] === "'" ? rest[0] : "";
-      const hasClose =
-        quoteChar !== "" &&
-        rest.length >= 2 &&
-        rest[rest.length - 1] === quoteChar;
-      return `${prefix}${quoteChar}${tag("curl-auth-user")}${hasClose ? quoteChar : ""}`;
+      return `${flag}${sep}${userQuote}${user}${userQuote}:${masked}`;
     },
   },
   {
@@ -507,31 +551,23 @@ const rules: readonly Rule[] = [
     // Fix round 2 N4: 안 감싼 값 자리에 따옴표가 섞인 토큰(`hun'ter 2'`)도 하나로 묶어야
     // 해서 `MIXED_VALUE_SOURCE`(위 상수 — Fix round 3에서 curl-auth-user·attached-password와
     // 공유하게 뺌)를 쓴다 — 각 대안이 "다음 글자가 무엇인가"로 바로 갈리므로(공백·따옴표가
-    // 아닌 한 글자 / `'` / `"`) 되짚을 일이 없어 선형이다. 순수하게 통째로 인용된 값은 앞의
-    // 이중·단일 인용 갈래가 먼저 잡아 placeholder 검사가 그대로 된다.
+    // 아닌 한 글자 / `'` / `"`) 되짚을 일이 없어 선형이다.
     // R2(리뷰): 안 감싼 값이 `--`로 시작하면(다음 플래그) 값으로 보지 않는다(`(?!--)`).
     // curl-auth-user의 placeholder allowlist를 재사용한다.
+    // Fix round 4: 값은 `FLAG_VALUE_SOURCE` 하나로 받는다 — 인용·`$(…)`·`${…}` 바로 뒤에 붙은
+    // 꼬리(`'hun'ter2`·`$(echo fake)tail2`)까지 값이고(L1), placeholder는 `maskFlagValue`가
+    // 값 전체로 판정한다(L2 — `${PW}hunter2`는 가린다). 정규식 맨 끝이다(L3).
     name: "secret-flag",
     regex: new RegExp(
-      String.raw`(--[a-z0-9-]{0,40}?(?:password|passwd|passphrase|token|secret|api-key|apikey)[a-z0-9-]{0,40})(=|\s+)(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|(\$\([^)\r\n]*\)?)|(\$\{[^}\r\n]*\}?)|(?!--)(${MIXED_VALUE_SOURCE}))`,
+      String.raw`(--[a-z0-9-]{0,40}?(?:password|passwd|passphrase|token|secret|api-key|apikey)[a-z0-9-]{0,40})(=|\s+)(?!--)(${FLAG_VALUE_SOURCE})`,
       "gi",
     ),
-    replace: (m, name, delim, dq, sq, dollarParen, dollarBrace, mixed) => {
+    replace: (m, name, delim, value) => {
       if (/(?:-file|-path|-env|-stdin|-cmd|-command)$/i.test(name)) {
         return m;
       }
-      const value = dq ?? sq ?? dollarParen ?? dollarBrace ?? mixed ?? "";
-      if (isPlaceholderValue(value)) {
-        return m;
-      }
-      const prefix = `${name}${delim}`;
-      const rest = m.slice(prefix.length);
-      const quoteChar = rest[0] === '"' || rest[0] === "'" ? rest[0] : "";
-      const hasClose =
-        quoteChar !== "" &&
-        rest.length >= 2 &&
-        rest[rest.length - 1] === quoteChar;
-      return `${prefix}${quoteChar}${tag("secret-flag")}${hasClose ? quoteChar : ""}`;
+      const masked = maskFlagValue(value, "secret-flag");
+      return masked === null ? m : `${name}${delim}${masked}`;
     },
   },
   {
@@ -546,47 +582,32 @@ const rules: readonly Rule[] = [
     // N4, 안에 공백이 있어도 꼬리가 안 새게 — 닫는 글자는 N1 교훈대로 선택), 안 감싼 값)로
     // 받는다. Fix round 3: 안 감싼 값도 `MIXED_VALUE_SOURCE`를 써서 `-phun'ter 2'`처럼
     // 따옴표가 섞인 토큰을 하나로 묶는다(secret-flag·curl-auth-user와 같은 상수).
+    // Fix round 4: 값은 secret-flag와 같은 `FLAG_VALUE_SOURCE`·`maskFlagValue`로 받는다(L1 인용·
+    // `$(…)` 뒤 꼬리, L2 값 전체로 placeholder 판정). 정규식 맨 끝이다(L3).
     name: "attached-password",
     regex: new RegExp(
-      String.raw`(\b(?:mysql[a-z-]{0,20}|mariadb[a-z-]{0,20})\b[^\n]{0,200}?(?<=^|\s)-p)(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|(\$\([^)\r\n]*\)?)|(\$\{[^}\r\n]*\}?)|(${MIXED_VALUE_SOURCE}))`,
+      String.raw`(\b(?:mysql[a-z-]{0,20}|mariadb[a-z-]{0,20})\b[^\n]{0,200}?(?<=^|\s)-p)(${FLAG_VALUE_SOURCE})`,
       "gi",
     ),
-    replace: (m, prefix, dq, sq, dollarParen, dollarBrace, mixed) => {
-      const value = dq ?? sq ?? dollarParen ?? dollarBrace ?? mixed ?? "";
-      if (isPlaceholderValue(value)) {
-        return m;
-      }
-      const rest = m.slice(prefix.length);
-      const quoteChar = rest[0] === '"' || rest[0] === "'" ? rest[0] : "";
-      const hasClose =
-        quoteChar !== "" &&
-        rest.length >= 2 &&
-        rest[rest.length - 1] === quoteChar;
-      return `${prefix}${quoteChar}${tag("attached-password")}${hasClose ? quoteChar : ""}`;
+    replace: (m, prefix, value) => {
+      const masked = maskFlagValue(value, "attached-password");
+      return masked === null ? m : `${prefix}${masked}`;
     },
   },
   {
     // 업스트림 없음(설계 §3.5): `sshpass -p <값>`은 mysql 계열과 달리 값이 공백으로 떨어질 수
     // 있다(F3: 붙여 쓴 `-pfakepass123`·`-p"hunter2"`도 받으려고 `\s+`를 `\s*`로 완화). 대소문자
     // 무시(F5, `SSHPASS`). F2: 값은 mysql 규칙과 같이 다섯 갈래로 받는다(Fix round 3:
-    // `MIXED_VALUE_SOURCE` 공유). 나머지 구조·선형성 근거는 바로 위 mysql 규칙과 같다.
+    // `MIXED_VALUE_SOURCE` 공유, Fix round 4: `FLAG_VALUE_SOURCE`·`maskFlagValue` 공유). 나머지
+    // 구조·선형성 근거는 바로 위 mysql 규칙과 같다.
     name: "attached-password",
     regex: new RegExp(
-      String.raw`(\bsshpass\b[^\n]{0,50}?(?<=^|\s)-p\s*)(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|(\$\([^)\r\n]*\)?)|(\$\{[^}\r\n]*\}?)|(${MIXED_VALUE_SOURCE}))`,
+      String.raw`(\bsshpass\b[^\n]{0,50}?(?<=^|\s)-p\s*)(${FLAG_VALUE_SOURCE})`,
       "gi",
     ),
-    replace: (m, prefix, dq, sq, dollarParen, dollarBrace, mixed) => {
-      const value = dq ?? sq ?? dollarParen ?? dollarBrace ?? mixed ?? "";
-      if (isPlaceholderValue(value)) {
-        return m;
-      }
-      const rest = m.slice(prefix.length);
-      const quoteChar = rest[0] === '"' || rest[0] === "'" ? rest[0] : "";
-      const hasClose =
-        quoteChar !== "" &&
-        rest.length >= 2 &&
-        rest[rest.length - 1] === quoteChar;
-      return `${prefix}${quoteChar}${tag("attached-password")}${hasClose ? quoteChar : ""}`;
+    replace: (m, prefix, value) => {
+      const masked = maskFlagValue(value, "attached-password");
+      return masked === null ? m : `${prefix}${masked}`;
     },
   },
   {
