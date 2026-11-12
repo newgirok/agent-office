@@ -32,7 +32,10 @@ type Rule = {
   readonly regex?: RegExp;
   /** 기본은 일치한 전체를 `[가림:<name>]`로 바꾼다. 일부 규칙만 앞부분(스킴·이름)을 남긴다. */
   readonly replace?: (...match: string[]) => string;
-  /** `regex`로는 선형 성능을 보장하기 어려운 규칙(secret-assignment)만 직접 문자열을 훑는다. */
+  /**
+   * `regex`로는 선형 성능을 보장하기 어려운 규칙(secret-assignment)이나 `exec` 반복이 더 빠른
+   * 규칙(curl-auth-user, Perf fix)만 직접 문자열을 훑는다.
+   */
   readonly apply?: (text: string) => string;
 };
 
@@ -104,6 +107,18 @@ function isBlankCode(code: number): boolean {
   );
 }
 
+/** 이름 뒤 구분자의 첫 글자가 될 수 있는가(따옴표·공백·`=`·`:`·`?`). */
+function isSeparatorStartCode(code: number): boolean {
+  return (
+    code === CODE_DQUOTE ||
+    code === CODE_SQUOTE ||
+    code === CODE_EQ ||
+    code === CODE_COLON ||
+    code === CODE_QMARK ||
+    isBlankCode(code)
+  );
+}
+
 /** 공백·탭·줄바꿈·`&`·`;`를 만나거나 문자열이 끝날 때까지(상한 없음) 값의 끝을 찾는다. */
 function scanBareValueEnd(text: string, start: number): number {
   let j = start;
@@ -146,6 +161,13 @@ function redactSecretAssignment(text: string): string {
     if (kwStart < cursor) {
       continue; // 이미 처리한 구간과 겹치면 건너뛴다.
     }
+    // Perf fix: 핵심어 바로 뒤가 접미사 글자도, 구분자가 될 수 있는 글자도 아니면(예: 이미 가린
+    // `[가림:attached-password]`의 `]`) 접미사 탐색을 해도 길이 0이고 아래 `peek` 검사에서 어차피
+    // 건너뛴다 — 정규식을 돌리기 전에 미리 건너뛴다(결과는 같다).
+    const afterKeyword = text.charCodeAt(kwEnd);
+    if (!isAffixCode(afterKeyword) && !isSeparatorStartCode(afterKeyword)) {
+      continue;
+    }
 
     AFFIX_FORWARD_RE.lastIndex = kwEnd;
     const forwardMatch = AFFIX_FORWARD_RE.exec(text);
@@ -155,15 +177,7 @@ function redactSecretAssignment(text: string): string {
     // 못 찾는다 — 이 경우 접두사 역탐색(앞으로 최대 `AFFIX_MAX`자)까지 할 필요가 없다.
     // `"DB_PASSWORD".repeat(2만)`처럼 구분자가 전혀 없는 긴 글에서 이 조기 종료가 매 일치마다
     // 역탐색 비용을 없애 준다. `?`는 `PASSWORD?=hunter2`처럼 공백 없이 `?=`가 바로 붙는 꼴 때문.
-    const peek = text.charCodeAt(nameEnd);
-    if (
-      peek !== CODE_DQUOTE &&
-      peek !== CODE_SQUOTE &&
-      peek !== CODE_EQ &&
-      peek !== CODE_COLON &&
-      peek !== CODE_QMARK &&
-      !isBlankCode(peek)
-    ) {
+    if (!isSeparatorStartCode(text.charCodeAt(nameEnd))) {
       continue;
     }
 
@@ -260,24 +274,46 @@ const PLACEHOLDER_EXACT = new Set([
   "token",
 ]);
 
+// `PLACEHOLDER_EXACT`에서 가장 긴 단어 길이(`changeme`·`changeit`·`password`).
+const PLACEHOLDER_EXACT_MAX = 8;
+
 function isPlaceholderValue(value: string): boolean {
-  const lower = value.toLowerCase();
-  if (PLACEHOLDER_EXACT.has(lower)) {
-    return true;
+  // Perf fix: 값마다(한 줄에 `-p<값>`이 수만 개일 수 있다) 정규식 일곱 개를 다 돌리지 않게 첫
+  // 글자로 갈라 그 글자로 시작할 수 있는 꼴만 본다. 각 꼴은 첫 글자가 정해져 있고(`*`·`x`·`<`·
+  // `$`·`{`), 정해진 단어는 모두 `c`·`p`·`t`로 시작하므로 판정 결과는 가르기 전과 같다.
+  switch (value.charCodeAt(0)) {
+    case 0x2a: // *
+      return /^\*+$/.test(value); // ***
+    case 0x78: // x
+    case 0x58: // X
+      return /^x+$/i.test(value); // xxx…
+    case 0x3c: // <
+      return /^<[^<>]*>$/.test(value); // <user>·<pass>
+    case 0x24: // $
+      return (
+        /^\$[A-Za-z_][A-Za-z0-9_]*$/.test(value) || // $VAR
+        // F4(리뷰): `${VAR}`는 변수 이름만 있을 때만 placeholder다. 안에 `:-`·`:=`·`-`·`=`가
+        // 있으면(`${PW:-fakepass123}` 같은 bash 기본값 문법) 진짜 값이 섞여 있을 수 있어 제외한다.
+        /^\$\{[A-Za-z_][A-Za-z0-9_]*\}$/.test(value) || // ${VAR}
+        // F4(리뷰): `$(...)`는 안에 공백 없는 명령 이름 하나만 placeholder로 본다. `$(echo fakepass)`
+        // 처럼 공백이 섞이면(인자가 있다는 뜻) 진짜 값일 수 있어 제외한다.
+        /^\$\([^\s()]+\)$/.test(value) // $(cmd)
+      );
+    case 0x7b: // {
+      return /^\{\{[^{}]*\}\}$/.test(value); // {{...}}
+    case 0x63: // c
+    case 0x43: // C
+    case 0x70: // p
+    case 0x50: // P
+    case 0x74: // t
+    case 0x54: // T
+      return (
+        value.length <= PLACEHOLDER_EXACT_MAX &&
+        PLACEHOLDER_EXACT.has(value.toLowerCase())
+      );
+    default:
+      return false;
   }
-  return (
-    /^\*+$/.test(value) || // ***
-    /^x+$/i.test(value) || // xxx…
-    /^<[^<>]*>$/.test(value) || // <user>·<pass>
-    /^\$[A-Za-z_][A-Za-z0-9_]*$/.test(value) || // $VAR
-    // F4(리뷰): `${VAR}`는 변수 이름만 있을 때만 placeholder다. 안에 `:-`·`:=`·`-`·`=`가
-    // 있으면(`${PW:-fakepass123}` 같은 bash 기본값 문법) 진짜 값이 섞여 있을 수 있어 제외한다.
-    /^\$\{[A-Za-z_][A-Za-z0-9_]*\}$/.test(value) || // ${VAR}
-    // F4(리뷰): `$(...)`는 안에 공백 없는 명령 이름 하나만 placeholder로 본다. `$(echo fakepass)`
-    // 처럼 공백이 섞이면(인자가 있다는 뜻) 진짜 값일 수 있어 제외한다.
-    /^\$\([^\s()]+\)$/.test(value) || // $(cmd)
-    /^\{\{[^{}]*\}\}$/.test(value) // {{...}}
-  );
 }
 
 // Fix round 3: curl-auth-user·secret-flag·attached-password(mysql·sshpass)가 함께 쓰는
@@ -302,11 +338,41 @@ const MIXED_VALUE_SOURCE = String.raw`(?:[^\s'"]|'[^'\r\n]*'?|"${DQ_INNER_SOURCE
 const DOLLAR_SOURCE = String.raw`\$\([^)\r\n]*\)?|\$\{[^}\r\n]*\}?`;
 const FLAG_VALUE_SOURCE = String.raw`(?:${DOLLAR_SOURCE})(?:${MIXED_VALUE_SOURCE})?|${MIXED_VALUE_SOURCE}`;
 
-// 값이 따옴표로 시작하면 첫 인용 구간(닫는 따옴표는 선택)을 읽는다. `^`에 묶인 탐욕 매치라
-// 첫 시도에서 바로 끝난다(되짚을 뒤 조건이 없음).
-const QUOTED_HEAD_RE = new RegExp(
-  String.raw`^(?:"(${DQ_INNER_SOURCE})("?)|'([^'\r\n]*)('?))`,
-);
+const CODE_BACKSLASH = 0x5c,
+  CODE_LINE_SEPARATOR = 0x2028,
+  CODE_PARAGRAPH_SEPARATOR = 0x2029;
+
+/**
+ * 따옴표로 시작하는 값의 첫 인용 구간(닫는 따옴표는 선택)이 안쪽에서 끝나는 자리를 찾는다 —
+ * 이중 인용은 `DQ_INNER_SOURCE`(`[^"\\\r\n]` 또는 백슬래시+줄바꿈 아닌 한 글자), 단일 인용은
+ * `[^'\r\n]`와 같은 규칙이다. Perf fix: 예전에는 같은 꼴의 정규식(`QUOTED_HEAD_RE`)을 값마다
+ * 돌렸는데, `-u "a:"` 같은 값이 수만 개인 줄에서 그 호출이 가장 비쌌다.
+ */
+function quotedInnerEnd(value: string, quote: number, start: number): number {
+  let i = start;
+  for (;;) {
+    const c = value.charCodeAt(i);
+    if (c === quote || c === CODE_LF || c === CODE_CR || Number.isNaN(c)) {
+      return i;
+    }
+    if (quote === CODE_DQUOTE && c === CODE_BACKSLASH) {
+      // `\\.`의 `.`는 줄 끝 글자(\n·\r·U+2028·U+2029)와 문자열 끝에는 안 맞는다.
+      const next = value.charCodeAt(i + 1);
+      if (
+        Number.isNaN(next) ||
+        next === CODE_LF ||
+        next === CODE_CR ||
+        next === CODE_LINE_SEPARATOR ||
+        next === CODE_PARAGRAPH_SEPARATOR
+      ) {
+        return i;
+      }
+      i += 2;
+    } else {
+      i++;
+    }
+  }
+}
 
 /**
  * Fix round 4 L2: 플래그 값 **전체**(꼬리 포함)로 placeholder를 판정하고 가린 모양을 만든다.
@@ -315,35 +381,144 @@ const QUOTED_HEAD_RE = new RegExp(
  * 따옴표로 시작한 값은 그 따옴표(닫혔으면 닫는 것까지)를 남기고, 꼬리는 태그 안으로 사라진다.
  */
 function maskFlagValue(value: string, ruleName: string): string | null {
-  const head = QUOTED_HEAD_RE.exec(value);
-  if (head === null) {
+  const first = value.charCodeAt(0);
+  if (first !== CODE_DQUOTE && first !== CODE_SQUOTE) {
     return isPlaceholderValue(value) ? null : tag(ruleName);
   }
-  const quote = value[0] ?? "";
-  const inner = head[1] ?? head[3] ?? "";
-  const closed = (head[2] ?? head[4] ?? "") !== "";
-  if (head[0].length === value.length && isPlaceholderValue(inner)) {
+  const tail = maskAfterOpenQuote(value, 1, first, ruleName);
+  return tail === null ? null : value.charAt(0) + tail;
+}
+
+/**
+ * `maskFlagValue`의 인용 갈래 — 여는 따옴표(`quote`) **다음** 자리 `start`부터 `text` 끝까지가
+ * 값의 나머지일 때, 가린 나머지(태그 + 첫 인용이 닫혔으면 닫는 따옴표)를 돌려준다. 첫 인용이 값
+ * 전체이고 그 안쪽이 placeholder면 `null`. curl-auth-user 통째 인용 갈래가 여는 따옴표를 다시
+ * 붙였다 떼지 않고 바로 쓴다(Perf fix).
+ */
+function maskAfterOpenQuote(
+  text: string,
+  start: number,
+  quote: number,
+  ruleName: string,
+): string | null {
+  const innerEnd = quotedInnerEnd(text, quote, start);
+  const closed = text.charCodeAt(innerEnd) === quote;
+  const headEnd = closed ? innerEnd + 1 : innerEnd;
+  if (
+    headEnd === text.length &&
+    isPlaceholderValue(text.slice(start, innerEnd))
+  ) {
     return null;
   }
-  return `${quote}${tag(ruleName)}${closed ? quote : ""}`;
+  return closed ? tag(ruleName) + String.fromCharCode(quote) : tag(ruleName);
 }
 
 // 최종 리뷰: attached-password 안쪽 정규식 — 명령 이름 뒤 같은 줄(`rest`)에서 공백 뒤 소문자
 // `-p` 값을 모두 찾는다(`i` 플래그 없음 — `-P`는 mysql 포트·sshpass 프롬프트). mysql 계열은 값이
 // `-p`에 붙어 있을 때만(단독 `-p`는 비밀번호 묻기), sshpass는 공백으로 떨어져도 받는다. 값은
 // `FLAG_VALUE_SOURCE`라 정규식 맨 끝이다(L3).
-const MYSQL_P_RE = new RegExp(
-  String.raw`(?<=\s)(-p)(${FLAG_VALUE_SOURCE})`,
+// Perf fix: `-p` 앞 공백은 뒤돌아보기(`(?<=\s)`) 대신 일치에 넣는다 — 앞 일치의 값은 끝의 공백을
+// 먹지 않으므로 그 공백은 언제나 다음 일치가 쓸 수 있어 결과가 같고, 측정상 약 2배 빠르다. 캡처
+// 그룹도 두지 않는다(일치마다 캡처 문자열을 만드는 비용이 컸다) — 일치는 언제나 공백 한 글자 +
+// `-p`(3글자)로 시작하므로 `maskAttachedP`가 그 뒤를 잘라 값을 얻는다.
+const MYSQL_P_RE = new RegExp(String.raw`\s-p(?:${FLAG_VALUE_SOURCE})`, "g");
+const SSHPASS_P_RE = new RegExp(
+  String.raw`\s-p\s*(?:${FLAG_VALUE_SOURCE})`,
   "g",
 );
-const SSHPASS_P_RE = new RegExp(
-  String.raw`(?<=\s)(-p\s*)(${FLAG_VALUE_SOURCE})`,
+const WHITESPACE_RE = /\s/;
+// 공백 한 글자 + `-p`.
+const ATTACHED_FLAG_LENGTH = 3;
+
+/**
+ * `rest`(명령 이름 뒤 같은 줄) 안의 `-p<값>`을 모두 가린다. Perf fix: `rest.replace(re, 함수)`는
+ * 일치마다 캡처 인자를 만들어 함수를 불러서, 한 줄에 `-p<값>`이 수만 개인 입력에서 그 비용이
+ * 가장 컸다. 같은 결과를 `exec` 반복과 문자열 이어 붙이기로 만든다. 값은 1자 이상이라 빈 일치로
+ * 제자리를 맴돌 일이 없다. placeholder면 원문을 그대로 둔다. `spacedValue`는 sshpass처럼 `-p`와
+ * 값 사이에 공백이 올 수 있을 때 — 정규식의 `\s*`와 같은 글자(`\s`)만 건너뛴다.
+ */
+function maskAttachedP(rest: string, re: RegExp, spacedValue: boolean): string {
+  let out = "";
+  let last = 0;
+  re.lastIndex = 0;
+  for (let m = re.exec(rest); m !== null; m = re.exec(rest)) {
+    const whole = m[0];
+    let valueStart = ATTACHED_FLAG_LENGTH;
+    if (spacedValue) {
+      while (
+        valueStart < whole.length &&
+        WHITESPACE_RE.test(whole.charAt(valueStart))
+      ) {
+        valueStart++;
+      }
+    }
+    const masked = maskFlagValue(whole.slice(valueStart), "attached-password");
+    if (masked !== null) {
+      out += rest.slice(last, m.index) + whole.slice(0, valueStart) + masked;
+      last = m.index + whole.length;
+    }
+  }
+  return out + rest.slice(last);
+}
+
+/**
+ * `text.replace(re, 함수)`와 같은 결과를 `exec` 반복과 문자열 이어 붙이기로 만든다. Perf fix:
+ * 캡처가 많은 정규식(curl-auth-user는 10개)은 일치마다 캡처를 함수 인자로 넘기는 비용이 컸다
+ * (측정상 절반). `re`는 `g` 플래그여야 하고, 일치는 언제나 비어 있지 않아야 한다(빈 일치면
+ * 제자리를 맴돈다 — curl-auth-user 일치는 플래그부터 최소 3글자).
+ */
+function replaceMatches(
+  text: string,
+  re: RegExp,
+  replace: (m: RegExpExecArray) => string,
+): string {
+  let out = "";
+  let last = 0;
+  re.lastIndex = 0;
+  for (let m = re.exec(text); m !== null; m = re.exec(text)) {
+    out += text.slice(last, m.index) + replace(m);
+    last = m.index + m[0].length;
+  }
+  return out + text.slice(last);
+}
+
+// curl-auth-user 규칙(아래 `rules`의 주석 참고)의 정규식.
+const CURL_AUTH_USER_RE = new RegExp(
+  String.raw`(?<=^|\s)(-u|--user|-U|--proxy-user)((?:=|\s){0,10})(?:"([^\s'":]{0,100}):(${DQ_INNER_SOURCE}"?(?:${MIXED_VALUE_SOURCE})?)|'([^\s'":]{0,100}):([^'\r\n]*'?(?:${MIXED_VALUE_SOURCE})?)|(?:(["'])([^\s'":]{0,100})\7|([^\s'":]{0,100})):(${FLAG_VALUE_SOURCE}))`,
   "g",
 );
 
-function maskAttachedP(m: string, flag: string, value: string): string {
-  const masked = maskFlagValue(value, "attached-password");
-  return masked === null ? m : `${flag}${masked}`;
+/** curl-auth-user 한 일치를 가린다(캡처 번호는 `CURL_AUTH_USER_RE` 순서). */
+function maskCurlAuthUser(m: RegExpExecArray): string {
+  const whole = m[0];
+  const flag = m[1] ?? "";
+  const sep = m[2] ?? "";
+  const dqRestA = m[4];
+  const sqRestA = m[6];
+  if (dqRestA !== undefined || sqRestA !== undefined) {
+    // 통째 인용: 비밀번호 자리(꼬리 포함)는 여는 따옴표 바로 뒤의 "인용으로 시작하는 값"의
+    // 나머지라, `maskAfterOpenQuote`로 그대로 판정한다.
+    const isDouble = dqRestA !== undefined;
+    const tail = maskAfterOpenQuote(
+      (isDouble ? dqRestA : sqRestA) ?? "",
+      0,
+      isDouble ? CODE_DQUOTE : CODE_SQUOTE,
+      "curl-auth-user",
+    );
+    if (tail === null) {
+      return whole;
+    }
+    const quote = isDouble ? '"' : "'";
+    const user = (isDouble ? m[3] : m[5]) ?? "";
+    return `${flag}${sep}${quote}${user}:${tail}`;
+  }
+  const userQuote = m[7] ?? "";
+  const user = (m[7] !== undefined ? m[8] : m[9]) ?? "";
+  const masked = maskFlagValue(m[10] ?? "", "curl-auth-user");
+  if (masked === null) {
+    return whole;
+  }
+  return `${flag}${sep}${userQuote}${user}${userQuote}:${masked}`;
 }
 
 const rules: readonly Rule[] = [
@@ -465,46 +640,9 @@ const rules: readonly Rule[] = [
     // 뒤 꼬리까지)은 `maskFlagValue`가 값 전체로 placeholder를 판정한다(L2). 어느 갈래든
     // `MIXED_VALUE_SOURCE`로 끝나 정규식 맨 끝이다(L3).
     name: "curl-auth-user",
-    regex: new RegExp(
-      String.raw`(?<=^|\s)(-u|--user|-U|--proxy-user)((?:=|\s){0,10})(?:"([^\s'":]{0,100}):(${DQ_INNER_SOURCE}"?(?:${MIXED_VALUE_SOURCE})?)|'([^\s'":]{0,100}):([^'\r\n]*'?(?:${MIXED_VALUE_SOURCE})?)|(?:(["'])([^\s'":]{0,100})\7|([^\s'":]{0,100})):(${FLAG_VALUE_SOURCE}))`,
-      "g",
-    ),
-    replace: (
-      m,
-      flag,
-      sep,
-      dqUserA,
-      dqRestA,
-      sqUserA,
-      sqRestA,
-      quotedUserQuote,
-      quotedUserName,
-      plainUserName,
-      value,
-    ) => {
-      if (dqRestA !== undefined || sqRestA !== undefined) {
-        // 통째 인용: 여는 따옴표를 비밀번호 자리 앞에 다시 붙여 "인용으로 시작하는 값"으로 판정한다.
-        const quote = dqRestA !== undefined ? '"' : "'";
-        const user = dqRestA !== undefined ? dqUserA : sqUserA;
-        const masked = maskFlagValue(
-          `${quote}${dqRestA ?? sqRestA}`,
-          "curl-auth-user",
-        );
-        if (masked === null) {
-          return m;
-        }
-        // `masked`는 여는 따옴표로 시작하므로 그 한 글자를 떼고 사용자 이름 뒤에 잇는다.
-        return `${flag}${sep}${quote}${user}:${masked.slice(1)}`;
-      }
-      const userQuote = quotedUserQuote ?? "";
-      const user =
-        quotedUserQuote !== undefined ? quotedUserName : plainUserName;
-      const masked = maskFlagValue(value, "curl-auth-user");
-      if (masked === null) {
-        return m;
-      }
-      return `${flag}${sep}${userQuote}${user}${userQuote}:${masked}`;
-    },
+    // Perf fix: `exec` 반복으로 돈다(`replaceMatches` 참고) — 정규식·바꾸기는 `CURL_AUTH_USER_RE`·
+    // `maskCurlAuthUser`(위).
+    apply: (text) => replaceMatches(text, CURL_AUTH_USER_RE, maskCurlAuthUser),
   },
   {
     // gitleaks "curl-auth-header"에서 curl 문맥 조건을 뺀 형태(설계 §3.5): `Authorization:`·
@@ -606,13 +744,13 @@ const rules: readonly Rule[] = [
     // 다음 일치가 명령 이름부터 다시 찾아야 해서 뒤의 진짜 `-p<값>`(그리고 한 명령 안 두 번째
     // `-p<값>`)이 샜다. 이제 명령 이름만 대소문자를 무시하고(글자마다 `[Mm]` 꼴, `i` 플래그 없음)
     // `-p`는 소문자만 본다. 명령 이름 뒤 같은 줄 전체를 한 번에 받아 그 안의 `-p<값>`을 **모두**
-    // `ATTACHED_P_RE`로 가린다(200자 창은 없앴다 — 같은 줄이면 더 가리는 쪽). 바깥은 이름 뒤
+    // `MYSQL_P_RE`(sshpass는 `SSHPASS_P_RE`)로 가린다(200자 창은 없앴다 — 같은 줄이면 더 가리는 쪽). 바깥은 이름 뒤
     // 줄 끝까지 읽고 끝나며(되짚을 뒤 조건 없음), 안쪽은 값마다 앞으로만 나아가서 둘 다 선형이다.
     name: "attached-password",
     regex:
       /\b((?:[Mm][Yy][Ss][Qq][Ll]|[Mm][Aa][Rr][Ii][Aa][Dd][Bb])[A-Za-z-]{0,20})\b([^\n]*)/g,
     replace: (_m, command, rest) =>
-      `${command}${rest.replace(MYSQL_P_RE, maskAttachedP)}`,
+      `${command}${maskAttachedP(rest, MYSQL_P_RE, false)}`,
   },
   {
     // 업스트림 없음(설계 §3.5): `sshpass -p <값>`은 mysql 계열과 달리 값이 공백으로 떨어질 수
@@ -624,7 +762,7 @@ const rules: readonly Rule[] = [
     name: "attached-password",
     regex: /\b([Ss][Ss][Hh][Pp][Aa][Ss][Ss])\b([^\n]*)/g,
     replace: (_m, command, rest) =>
-      `${command}${rest.replace(SSHPASS_P_RE, maskAttachedP)}`,
+      `${command}${maskAttachedP(rest, SSHPASS_P_RE, true)}`,
   },
   {
     // gitleaks에 별도 규칙 없음(Authorization 헤더 값, 설계 §4.5 표 5행). 값은 상한 없음(단일 클래스)
