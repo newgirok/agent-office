@@ -781,6 +781,42 @@ describe("redact", () => {
     expect(redact(input)).toBe(input);
   });
 
+  // Fix round 3: 보고서의 걱정거리 3곳 — curl-auth-user·attached-password(mysql·sshpass)의
+  // 값 자리도 secret-flag와 같은 "따옴표 섞인 토큰" 갈래를 쓴다.
+  it.each([
+    [
+      "curl-auth-user: 통째 인용 뒤 바로 붙은 글자",
+      'curl -u "admin:hun"ter2 x',
+      "ter2",
+      "curl-auth-user",
+    ],
+    [
+      "curl-auth-user: 안 감싼 값 속 인용",
+      "curl -u admin:hun'ter 2' x",
+      "ter 2",
+      "curl-auth-user",
+    ],
+    [
+      "attached-password(mysql): 안 감싼 값 속 인용",
+      "mysql -phun'ter 2'",
+      "ter 2",
+      "attached-password",
+    ],
+    [
+      "attached-password(sshpass): 안 감싼 값 속 인용",
+      "sshpass -p hun'ter 2'",
+      "ter 2",
+      "attached-password",
+    ],
+  ] as const)(
+    "Fix round 3 가려야 함: %s",
+    (_label, input, forbidden, tagName) => {
+      const result = redact(input);
+      expect(result).not.toContain(forbidden);
+      expect(result).toContain(`[가림:${tagName}]`);
+    },
+  );
+
   it("redacts before truncating", () => {
     const s = "x".repeat(70) + " ghp_" + "a".repeat(36);
     expect(redactAndTruncate(s)).not.toMatch(/ghp_|aaaa/);
@@ -865,6 +901,14 @@ describe("redactAndTruncate", () => {
       // Fix round 2 N4(혼합 인용 갈래) 성능: 여는 글자(`'`·`"`)만 반복되는 적대적 입력.
       "N4 secret-flag --password '*16666": "--password '".repeat(16666),
       'N4 secret-flag --password "*16666': '--password "'.repeat(16666),
+      // Fix round 3: curl-auth-user·attached-password에도 같은 혼합 인용 갈래를 추가했으니
+      // 같은 꼴로 재확인.
+      "Fix3 curl-auth-user -u a:'*33333": "-u a:'".repeat(33333),
+      'Fix3 curl-auth-user -u a:"*33333': '-u a:"'.repeat(33333),
+      "Fix3 attached-password mysql -p'*22222": "mysql -p'".repeat(22222),
+      'Fix3 attached-password mysql -p"*22222': 'mysql -p"'.repeat(22222),
+      "Fix3 attached-password sshpass -p'*18181": "sshpass -p'".repeat(18181),
+      'Fix3 attached-password sshpass -p"*18181': 'sshpass -p"'.repeat(18181),
     };
     let worst = { label: "", ms: 0 };
     for (const [label, input] of Object.entries(inputs)) {

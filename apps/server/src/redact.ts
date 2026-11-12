@@ -280,6 +280,14 @@ function isPlaceholderValue(value: string): boolean {
   );
 }
 
+// Fix round 3: curl-auth-user·secret-flag·attached-password(mysql·sshpass)가 함께 쓰는
+// "값 안에 따옴표가 섞인 토큰" 갈래(상수 하나로 묶어 세 규칙이 따로 베껴 쓰다 다시 어긋나지
+// 않게 한다). 공백·따옴표가 아닌 글자 하나 또는 인용 구간(닫는 따옴표는 선택 — 안 닫히면
+// 줄 끝까지, N1 교훈과 같은 원칙)의 반복이다. 각 대안이 "다음 글자가 무엇인가"(공백·따옴표가
+// 아닌 한 글자 / `'` / `"`)로 바로 갈려 되짚을 일이 없어 선형이다. 정규식 리터럴이 아니라
+// source 문자열로 둬서 `new RegExp`로 조합하는 자리에서만 쓴다.
+const MIXED_VALUE_SOURCE = String.raw`(?:[^\s'"]|'[^'\r\n]*'?|"[^"\r\n]*"?)+`;
+
 const rules: readonly Rule[] = [
   {
     // gitleaks "private-key": (?i)-----BEGIN[ A-Z0-9_-]{0,100}PRIVATE KEY(?: BLOCK)?-----[\s\S-]{64,}?KEY(?: BLOCK)?-----
@@ -387,9 +395,16 @@ const rules: readonly Rule[] = [
     // Fix round 2 N3(오탐 수정): 플래그 앞이 줄 시작이거나 공백일 때만 찾는다(`(?<=^|\s)`,
     // attached-password와 같은 고정 폭 lookbehind) — `ghcr.io/org/web-ui:latest`·
     // `my-ubuntu:22.04`·`file-utils.ts:12`처럼 단어 중간의 `-u`까지 가리던 오탐을 막는다.
+    // Fix round 3: 안 감싼 비밀번호 자리(B/C 공통)는 `MIXED_VALUE_SOURCE`를 써서
+    // `admin:hun'ter 2'`처럼 따옴표가 섞인 토큰도 하나로 묶는다. 통째 인용(A)은 닫는
+    // 따옴표 바로 뒤에 더 이어지는 글자가 있으면(`"admin:hun"ter2`) 그 자리부터
+    // `MIXED_VALUE_SOURCE`를 한 번 더(0회 이상이 되도록 `?`로) 이어 붙여 꼬리까지 값에
+    // 포함시킨다 — 이 자리는 캡처하지 않고 매치에만 포함시켜(출력에는 안 씀) 통째로 가린다.
     name: "curl-auth-user",
-    regex:
-      /(?<=^|\s)(-u|--user|-U|--proxy-user)((?:=|\s){0,10})(?:(["'])([^\s'":]{0,100}):([^"'\r\n]*)\3|(?:(["'])([^\s'":]{0,100})\6|([^\s'":]{0,100})):(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|(\$\([^)\r\n]*\)?)|(\$\{[^}\r\n]*\}?)|([^\s'"]+)))/g,
+    regex: new RegExp(
+      String.raw`(?<=^|\s)(-u|--user|-U|--proxy-user)((?:=|\s){0,10})(?:(["'])([^\s'":]{0,100}):([^"'\r\n]*)\3(?:${MIXED_VALUE_SOURCE})?|(?:(["'])([^\s'":]{0,100})\6|([^\s'":]{0,100})):(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|(\$\([^)\r\n]*\)?)|(\$\{[^}\r\n]*\}?)|(${MIXED_VALUE_SOURCE})))`,
+      "g",
+    ),
     replace: (
       m,
       flag,
@@ -404,7 +419,7 @@ const rules: readonly Rule[] = [
       sqB,
       dollarParenB,
       dollarBraceB,
-      bareB,
+      mixedB,
     ) => {
       if (outerQuote !== undefined) {
         if (isPlaceholderValue(passA)) {
@@ -415,7 +430,7 @@ const rules: readonly Rule[] = [
       const userQuote = quotedUserQuote ?? "";
       const user =
         quotedUserQuote !== undefined ? quotedUserName : plainUserName;
-      const value = dqB ?? sqB ?? dollarParenB ?? dollarBraceB ?? bareB ?? "";
+      const value = dqB ?? sqB ?? dollarParenB ?? dollarBraceB ?? mixedB ?? "";
       if (isPlaceholderValue(value)) {
         return m;
       }
@@ -490,15 +505,17 @@ const rules: readonly Rule[] = [
     // 시간이 났다(재현: 1MiB에서 57.6초). 선택으로 바꾸면 닫는 글자가 없을 때 첫 시도가 줄
     // 끝까지를 **한 번에** 값으로 삼켜 끝나므로(실패 후 되돌아가는 과정이 없음) 선형이다.
     // Fix round 2 N4: 안 감싼 값 자리에 따옴표가 섞인 토큰(`hun'ter 2'`)도 하나로 묶어야
-    // 해서, 공백·따옴표가 아닌 글자 하나 **또는** 인용 구간(닫는 따옴표는 선택) 반복으로
-    // 바꿨다(`(?:[^\s'"]|'[^'\r\n]*'?|"[^"\r\n]*"?)+`) — 각 대안이 "다음 글자가 무엇인가"로
-    // 바로 갈리므로(공백·따옴표가 아닌 한 글자 / `'` / `"`) 되짚을 일이 없어 선형이다. 순수하게
-    // 통째로 인용된 값은 앞의 이중·단일 인용 갈래가 먼저 잡아 placeholder 검사가 그대로 된다.
+    // 해서 `MIXED_VALUE_SOURCE`(위 상수 — Fix round 3에서 curl-auth-user·attached-password와
+    // 공유하게 뺌)를 쓴다 — 각 대안이 "다음 글자가 무엇인가"로 바로 갈리므로(공백·따옴표가
+    // 아닌 한 글자 / `'` / `"`) 되짚을 일이 없어 선형이다. 순수하게 통째로 인용된 값은 앞의
+    // 이중·단일 인용 갈래가 먼저 잡아 placeholder 검사가 그대로 된다.
     // R2(리뷰): 안 감싼 값이 `--`로 시작하면(다음 플래그) 값으로 보지 않는다(`(?!--)`).
     // curl-auth-user의 placeholder allowlist를 재사용한다.
     name: "secret-flag",
-    regex:
-      /(--[a-z0-9-]{0,40}?(?:password|passwd|passphrase|token|secret|api-key|apikey)[a-z0-9-]{0,40})(=|\s+)(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|(\$\([^)\r\n]*\)?)|(\$\{[^}\r\n]*\}?)|(?!--)((?:[^\s'"]|'[^'\r\n]*'?|"[^"\r\n]*"?)+))/gi,
+    regex: new RegExp(
+      String.raw`(--[a-z0-9-]{0,40}?(?:password|passwd|passphrase|token|secret|api-key|apikey)[a-z0-9-]{0,40})(=|\s+)(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|(\$\([^)\r\n]*\)?)|(\$\{[^}\r\n]*\}?)|(?!--)(${MIXED_VALUE_SOURCE}))`,
+      "gi",
+    ),
     replace: (m, name, delim, dq, sq, dollarParen, dollarBrace, mixed) => {
       if (/(?:-file|-path|-env|-stdin|-cmd|-command)$/i.test(name)) {
         return m;
@@ -527,12 +544,15 @@ const rules: readonly Rule[] = [
     // 피한다. 명령어 이름 글자 클래스도 20자로 상한을 둬 중첩 없이 선형을 지킨다.
     // F2: 값은 다섯 갈래(이중/단일 인용 — 안 닫히면 줄 끝까지 — `$(...)`·`${...}`(Fix round 2
     // N4, 안에 공백이 있어도 꼬리가 안 새게 — 닫는 글자는 N1 교훈대로 선택), 안 감싼 값)로
-    // 받는다.
+    // 받는다. Fix round 3: 안 감싼 값도 `MIXED_VALUE_SOURCE`를 써서 `-phun'ter 2'`처럼
+    // 따옴표가 섞인 토큰을 하나로 묶는다(secret-flag·curl-auth-user와 같은 상수).
     name: "attached-password",
-    regex:
-      /(\b(?:mysql[a-z-]{0,20}|mariadb[a-z-]{0,20})\b[^\n]{0,200}?(?<=^|\s)-p)(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|(\$\([^)\r\n]*\)?)|(\$\{[^}\r\n]*\}?)|([^\s'"]+))/gi,
-    replace: (m, prefix, dq, sq, dollarParen, dollarBrace, bare) => {
-      const value = dq ?? sq ?? dollarParen ?? dollarBrace ?? bare ?? "";
+    regex: new RegExp(
+      String.raw`(\b(?:mysql[a-z-]{0,20}|mariadb[a-z-]{0,20})\b[^\n]{0,200}?(?<=^|\s)-p)(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|(\$\([^)\r\n]*\)?)|(\$\{[^}\r\n]*\}?)|(${MIXED_VALUE_SOURCE}))`,
+      "gi",
+    ),
+    replace: (m, prefix, dq, sq, dollarParen, dollarBrace, mixed) => {
+      const value = dq ?? sq ?? dollarParen ?? dollarBrace ?? mixed ?? "";
       if (isPlaceholderValue(value)) {
         return m;
       }
@@ -548,13 +568,15 @@ const rules: readonly Rule[] = [
   {
     // 업스트림 없음(설계 §3.5): `sshpass -p <값>`은 mysql 계열과 달리 값이 공백으로 떨어질 수
     // 있다(F3: 붙여 쓴 `-pfakepass123`·`-p"hunter2"`도 받으려고 `\s+`를 `\s*`로 완화). 대소문자
-    // 무시(F5, `SSHPASS`). F2: 값은 mysql 규칙과 같이 다섯 갈래로 받는다. 나머지 구조·선형성
-    // 근거는 바로 위 mysql 규칙과 같다.
+    // 무시(F5, `SSHPASS`). F2: 값은 mysql 규칙과 같이 다섯 갈래로 받는다(Fix round 3:
+    // `MIXED_VALUE_SOURCE` 공유). 나머지 구조·선형성 근거는 바로 위 mysql 규칙과 같다.
     name: "attached-password",
-    regex:
-      /(\bsshpass\b[^\n]{0,50}?(?<=^|\s)-p\s*)(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|(\$\([^)\r\n]*\)?)|(\$\{[^}\r\n]*\}?)|([^\s'"]+))/gi,
-    replace: (m, prefix, dq, sq, dollarParen, dollarBrace, bare) => {
-      const value = dq ?? sq ?? dollarParen ?? dollarBrace ?? bare ?? "";
+    regex: new RegExp(
+      String.raw`(\bsshpass\b[^\n]{0,50}?(?<=^|\s)-p\s*)(?:"([^"\r\n]*)"?|'([^'\r\n]*)'?|(\$\([^)\r\n]*\)?)|(\$\{[^}\r\n]*\}?)|(${MIXED_VALUE_SOURCE}))`,
+      "gi",
+    ),
+    replace: (m, prefix, dq, sq, dollarParen, dollarBrace, mixed) => {
+      const value = dq ?? sq ?? dollarParen ?? dollarBrace ?? mixed ?? "";
       if (isPlaceholderValue(value)) {
         return m;
       }
