@@ -10,6 +10,7 @@
 
 import type { Status } from "@agent-office/shared/screen";
 import type { CharacterFrame } from "./director.ts";
+import { OFFICE_WIDTH } from "./office-layout.ts";
 import { CHARACTER_FOOT } from "./sprites/character-sprites.ts";
 import styles from "./overlay.module.css";
 
@@ -22,6 +23,14 @@ export interface Overlay {
 const BUBBLE_GAP = 13;
 /** 발밑에서 이름표 위끝까지 논리 px. */
 const LABEL_GAP = 1;
+/**
+ * 최대 폭(CSS px) — 요소에 직접 넣어 이 값 하나만 쓴다. 가로 중심을
+ * [반폭, 사무실 폭 × 배율 − 반폭] 안에 붙잡아 사무실 밖으로 나가지 않게 한다
+ * (왼쪽은 잘리고, 오른쪽은 스크롤바를 만들어 배율이 오르내리는 고리를 막음).
+ * 실제 폭을 재지 않는다 — 매 틱 레이아웃 읽기를 피하려고 최대 폭의 반을 쓴다.
+ */
+export const BUBBLE_MAX_WIDTH = 192;
+export const LABEL_MAX_WIDTH = 100;
 /** 기다림은 늘 맨 위 — 나머지 z-index는 발 y(0~192)라 이보다 작다. */
 const WAITING_Z = 1000;
 
@@ -62,10 +71,16 @@ interface Entry {
   readonly label: Tag;
 }
 
-function makeTag(container: HTMLElement, key: string, part: string): Tag {
+function makeTag(
+  container: HTMLElement,
+  key: string,
+  part: string,
+  maxWidth: number,
+): Tag {
   const el = container.ownerDocument.createElement("div");
   el.dataset.key = key;
   el.dataset.part = part;
+  el.style.maxWidth = `${maxWidth}px`;
   container.appendChild(el);
   return {
     el,
@@ -111,6 +126,12 @@ function wholeScale(scale: number): number {
   return Number.isFinite(scale) ? Math.max(1, Math.floor(scale)) : 1;
 }
 
+/** 가로 중심을 사무실 안으로 — 폭 `maxWidth`인 요소가 양끝을 넘지 않게. */
+function inside(x: number, maxWidth: number, scale: number): number {
+  const half = maxWidth / 2;
+  return Math.min(Math.max(x, half), OFFICE_WIDTH * scale - half);
+}
+
 export function createOverlay(container: HTMLElement): Overlay {
   const entries = new Map<string, Entry>();
 
@@ -118,8 +139,8 @@ export function createOverlay(container: HTMLElement): Overlay {
     let entry = entries.get(key);
     if (entry === undefined) {
       entry = {
-        bubble: makeTag(container, key, "bubble"),
-        label: makeTag(container, key, "label"),
+        bubble: makeTag(container, key, "bubble", BUBBLE_MAX_WIDTH),
+        label: makeTag(container, key, "label", LABEL_MAX_WIDTH),
       };
       entries.set(key, entry);
     }
@@ -129,19 +150,21 @@ export function createOverlay(container: HTMLElement): Overlay {
   function place(f: CharacterFrame, scale: number): void {
     const entry = entryFor(f.key);
     const x = f.x * scale;
+    const bubbleX = inside(x, BUBBLE_MAX_WIDTH, scale);
+    const labelX = inside(x, LABEL_MAX_WIDTH, scale);
     const head = (f.y - CHARACTER_FOOT.y - BUBBLE_GAP) * scale;
     const foot = (f.y + LABEL_GAP) * scale;
     const zIndex = String(f.status === "waiting" ? WAITING_Z : f.y);
     write(entry.bubble, {
       text: f.bubble,
-      transform: `translate(${x}px, ${head}px) translate(-50%, -100%)`,
+      transform: `translate(${bubbleX}px, ${head}px) translate(-50%, -100%)`,
       className: classOf(BUBBLE_CLASSES, f.status),
       hidden: !f.visible || f.bubble === "",
       zIndex,
     });
     write(entry.label, {
       text: f.label,
-      transform: `translate(${x}px, ${foot}px) translateX(-50%)`,
+      transform: `translate(${labelX}px, ${foot}px) translateX(-50%)`,
       className: classOf(LABEL_CLASSES, f.status),
       hidden: !f.visible || f.label === "",
       zIndex,

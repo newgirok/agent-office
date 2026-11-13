@@ -40,6 +40,8 @@ const NOOP_SCENE: OfficeScene = { destroy: () => {} };
  * 서버 `snapshot`을 새 배열로 보낸다. 감독은 첫 `setAgents`의 캐릭터를 걷지 않고
  * 자리에 바로 놓으므로, 그 첫 호출이 실제 서버 목록이 되게 시작 때 배열을 기억해
  * 두고 다른 배열이 올 때부터 넘긴다(이미 행이 있으면 서버에서 온 것이라 바로 넘김).
+ * 한계: 장면 시작 전에 스토어가 이미 빈 서버 snapshot을 받아 둔 경우, 처음 나타나는
+ * 에이전트는 문을 거치지 않고 자리에 바로 놓인다(지금 App 구조에선 생기지 않음).
  */
 function agentFeed(
   initial: readonly AgentView[],
@@ -68,7 +70,7 @@ function watchSize(viewport: HTMLElement, onResize: () => void): () => void {
 export async function startOfficeScene(
   options: OfficeSceneOptions,
 ): Promise<OfficeScene> {
-  const { host, overlayHost, store, document: doc, signal } = options;
+  const { host, store, signal } = options;
   const initialAgents = store.getSnapshot().agents;
   const renderer = await options.mountRenderer(host);
   if (signal?.aborted === true) {
@@ -76,18 +78,43 @@ export async function startOfficeScene(
     return NOOP_SCENE;
   }
 
+  // 붙인 것을 푸는 일 — 붙인 순서의 거꾸로, 렌더러가 맨 마지막. 한 번만 돈다.
+  const cleanups: (() => void)[] = [() => renderer.destroy()];
+  function teardown(): void {
+    for (const cleanup of cleanups.splice(0).reverse()) cleanup();
+  }
+
+  try {
+    attach(options, renderer, initialAgents, cleanups);
+  } catch (error) {
+    // 시작 단계가 던지면 구독·리스너·ticker가 남지 않게 모두 풀고 다시 던진다.
+    teardown();
+    throw error;
+  }
+  return { destroy: teardown };
+}
+
+/** 감독·오버레이·구독·배율·ticker·탭 숨김을 붙이고, 풀 일을 `cleanups`에 쌓는다. */
+function attach(
+  options: OfficeSceneOptions,
+  renderer: OfficeRenderer,
+  initialAgents: readonly AgentView[],
+  cleanups: (() => void)[],
+): void {
+  const { host, overlayHost, store, document: doc } = options;
   const director = createDirector({
     now: options.now(),
     reducedMotion: options.reducedMotion,
   });
   const overlay = createOverlay(overlayHost);
+  cleanups.push(() => overlay.destroy());
   const viewport = host.parentElement ?? host;
   let scale = 1;
   let frames: readonly CharacterFrame[] = [];
   let reported = false;
 
   const feed = agentFeed(initialAgents, (agents) => director.setAgents(agents));
-  const unsubscribe = store.subscribe(() => feed(store.getSnapshot().agents));
+  cleanups.push(store.subscribe(() => feed(store.getSnapshot().agents)));
   feed(store.getSnapshot().agents);
 
   function resize(): void {
@@ -95,7 +122,7 @@ export async function startOfficeScene(
     renderer.setScale(scale);
     overlay.update(frames, scale);
   }
-  const unwatchSize = watchSize(viewport, resize);
+  cleanups.push(watchSize(viewport, resize));
   resize();
 
   renderer.ticker.add(() => {
@@ -118,19 +145,9 @@ export async function startOfficeScene(
     else renderer.ticker.start();
   }
   doc.addEventListener("visibilitychange", onVisibility);
+  cleanups.push(() =>
+    doc.removeEventListener("visibilitychange", onVisibility),
+  );
   if (doc.hidden) renderer.ticker.stop();
   else if (!renderer.ticker.started) renderer.ticker.start();
-
-  let destroyed = false;
-  return {
-    destroy() {
-      if (destroyed) return;
-      destroyed = true;
-      doc.removeEventListener("visibilitychange", onVisibility);
-      unwatchSize();
-      unsubscribe();
-      overlay.destroy();
-      renderer.destroy();
-    },
-  };
 }

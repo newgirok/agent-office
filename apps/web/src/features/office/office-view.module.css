@@ -12,6 +12,8 @@
   height: calc(100vh - 9rem);
   min-height: 192px;
   overflow: auto;
+  /* 스크롤바가 생겼다 사라지며 폭이 바뀌어 배율이 오르내리는 고리를 막는다. */
+  scrollbar-gutter: stable;
 }
 
 .stage {

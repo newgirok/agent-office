@@ -194,3 +194,25 @@ it("mountRenderer가 실패하면 그 오류로 거절한다(에러 경계가 �
   ).rejects.toBe(failure);
   expect(store.listenerCount()).toBe(0);
 });
+
+it("마운트 뒤 시작 단계가 던지면 붙인 것을 모두 풀고 렌더러를 한 번 destroy한 뒤 거절한다", async () => {
+  const fake = fakeRenderer();
+  const failure = new Error("setScale 실패");
+  fake.setScale.mockImplementationOnce(() => {
+    throw failure;
+  });
+  const store = manualStore({ connection: "open", agents: [agent("a")] });
+
+  await expect(
+    startOfficeScene(options(store, () => Promise.resolve(fake.renderer))),
+  ).rejects.toBe(failure);
+
+  expect(fake.destroy).toHaveBeenCalledTimes(1);
+  expect(store.listenerCount()).toBe(0);
+  expect(overlayHost.children).toHaveLength(0);
+  hidden = true;
+  document.dispatchEvent(new Event("visibilitychange"));
+  window.dispatchEvent(new Event("resize"));
+  expect(fake.stop).not.toHaveBeenCalled();
+  expect(fake.setScale).toHaveBeenCalledTimes(1);
+});

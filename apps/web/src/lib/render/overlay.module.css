@@ -1,5 +1,5 @@
 /* 말풍선·이름표 — 설계 §5.6. 색은 사무실 팔레트(palette.ts)에서 골랐다.
-   글자 크기는 배율과 무관하게 고정(§5.7). */
+   글자 크기는 배율과 무관하게 고정(§5.7). 최대 폭은 overlay.ts 상수를 요소에 직접 넣는다. */
 
 .tag {
   position: absolute;
@@ -24,7 +24,6 @@
 }
 
 .bubble {
-  max-width: 16em;
   padding: 2px 6px;
   border-radius: 4px;
   font-size: 12px;
@@ -33,7 +32,6 @@
 }
 
 .label {
-  max-width: 10em;
   padding: 0 4px;
   border-radius: 2px;
   font-size: 10px;

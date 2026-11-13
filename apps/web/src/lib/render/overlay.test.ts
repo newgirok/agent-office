@@ -2,7 +2,13 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { lookFor } from "./character-look.ts";
 import type { CharacterFrame } from "./director.ts";
-import { createOverlay, type Overlay } from "./overlay.ts";
+import {
+  BUBBLE_MAX_WIDTH,
+  LABEL_MAX_WIDTH,
+  createOverlay,
+  type Overlay,
+} from "./overlay.ts";
+import { OFFICE_WIDTH } from "./office-layout.ts";
 import styles from "./overlay.module.css";
 
 function cls(name: string): string {
@@ -180,4 +186,31 @@ it("destroy는 모든 요소를 지운다", () => {
   overlay.destroy();
 
   expect(container.children).toHaveLength(0);
+});
+
+/** transform의 첫 translate x(px) — 요소의 가로 중심. */
+function centerX(el: HTMLElement): number {
+  const match = /translate\((-?[\d.]+)px/.exec(el.style.transform);
+  if (match?.[1] === undefined) throw new Error("translate x가 없다");
+  return Number(match[1]);
+}
+
+it("말풍선·이름표는 사무실 가로 밖으로 나가지 않는다 — 1배율 왼쪽 끝(x=17)", () => {
+  overlay.update([frame({ x: 17 })], 1);
+
+  expect(centerX(bubbleOf()) - BUBBLE_MAX_WIDTH / 2).toBeGreaterThanOrEqual(0);
+  expect(centerX(labelOf()) - LABEL_MAX_WIDTH / 2).toBeGreaterThanOrEqual(0);
+  expect(bubbleOf().style.maxWidth).toBe(`${BUBBLE_MAX_WIDTH}px`);
+  expect(labelOf().style.maxWidth).toBe(`${LABEL_MAX_WIDTH}px`);
+});
+
+it("말풍선·이름표는 사무실 가로 밖으로 나가지 않는다 — 1배율 오른쪽 끝(x=300)", () => {
+  overlay.update([frame({ x: 300 })], 1);
+
+  expect(centerX(bubbleOf()) + BUBBLE_MAX_WIDTH / 2).toBeLessThanOrEqual(
+    OFFICE_WIDTH,
+  );
+  expect(centerX(labelOf()) + LABEL_MAX_WIDTH / 2).toBeLessThanOrEqual(
+    OFFICE_WIDTH,
+  );
 });
