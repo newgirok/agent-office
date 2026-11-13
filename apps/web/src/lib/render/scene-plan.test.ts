@@ -1,0 +1,145 @@
+import { describe, expect, it } from "vitest";
+import { lookFor } from "./character-look.ts";
+import type { CharacterFrame } from "./director.ts";
+import { DESKS } from "./office-layout.ts";
+import type { SceneItem } from "./scene-plan.ts";
+import { characterOrigin, iconOrigin, planScene } from "./scene-plan.ts";
+import { HEAD_OFFSETS, ICON_SPRITES } from "./sprites/character-sprites.ts";
+
+function frame(
+  key: string,
+  overrides: Partial<CharacterFrame> = {},
+): CharacterFrame {
+  return {
+    key,
+    x: 30,
+    y: 66,
+    pose: "stand",
+    frame: 0,
+    icon: null,
+    look: lookFor(key),
+    deskId: null,
+    monitor: null,
+    bubble: "",
+    status: "working",
+    label: key,
+    visible: true,
+    ...overrides,
+  };
+}
+
+function seated(
+  key: string,
+  deskId: number,
+  more: Partial<CharacterFrame> = {},
+) {
+  const seat = DESKS[deskId]?.seat ?? { x: 0, y: 0 };
+  return frame(key, {
+    ...seat,
+    pose: "sit-type",
+    deskId,
+    monitor: "text",
+    ...more,
+  });
+}
+
+function names(items: readonly SceneItem[]): string[] {
+  return items.map((item) =>
+    item.kind === "monitor"
+      ? `monitor-${item.deskId}:${item.screen}`
+      : item.frame.key,
+  );
+}
+
+describe("planScene", () => {
+  it("빈 입력이면 책상 6개 모니터만 모두 off", () => {
+    expect(names(planScene([]).items)).toEqual(
+      DESKS.map((desk) => `monitor-${desk.id}:off`),
+    );
+  });
+
+  it("책상의 모니터는 그 책상을 deskId로 가진 프레임의 monitor — 앉아 있지 않아도", () => {
+    const away = frame("away", { deskId: 4, monitor: "on", y: 66 });
+    const plan = planScene([seated("a", 1, { monitor: "alert" }), away]);
+    const screens = plan.items.flatMap((item) =>
+      item.kind === "monitor" ? [item.screen] : [],
+    );
+    expect(screens).toEqual(["off", "alert", "off", "off", "on", "off"]);
+  });
+
+  it("앉은 캐릭터 바로 뒤에 그 책상 모니터, 선 캐릭터는 발 y 순서로 책상 사이에 끼운다", () => {
+    const plan = planScene([
+      frame("walker", { y: 122, pose: "walk-left" }),
+      seated("back", 4),
+      frame("window", { y: 46, pose: "stand-window" }),
+      seated("front", 0),
+    ]);
+    expect(names(plan.items)).toEqual([
+      "window",
+      "front",
+      "monitor-0:text",
+      "monitor-1:off",
+      "monitor-2:off",
+      "walker",
+      "monitor-3:off",
+      "back",
+      "monitor-4:text",
+      "monitor-5:off",
+    ]);
+  });
+
+  it("자기 좌석에 막 도착해 아직 걷는 자세면 앉은 캐릭터가 아니라 모니터 앞에 그린다", () => {
+    const arriving = seated("arriving", 2, { pose: "walk-down" });
+    const order = names(planScene([arriving]).items);
+    expect(order.indexOf("arriving")).toBe(order.indexOf("monitor-2:text") + 1);
+  });
+
+  it("visible false·모르는 자세·프레임·아이콘·잘못된 좌표는 그 캐릭터만 건너뛴다", () => {
+    const bad = [
+      frame("hidden", { visible: false }),
+      frame("pose", { pose: "dance" as CharacterFrame["pose"] }),
+      frame("frame", { frame: 7 }),
+      frame("icon", { icon: "bomb" as CharacterFrame["icon"] }),
+      frame("nan", { x: Number.NaN }),
+      frame("ok", { icon: "magnifier" }),
+    ];
+    const plan = planScene(bad);
+    const keys = plan.items.flatMap((item) =>
+      item.kind === "character" ? [item.frame.key] : [],
+    );
+    expect(keys).toEqual(["ok"]);
+    expect(plan.icons.map((f) => f.key)).toEqual(["ok"]);
+  });
+
+  it("아이콘은 그리는 순서대로(아래 캐릭터가 뒤에) 모은다", () => {
+    const plan = planScene([
+      seated("low", 3, { icon: "alert", pose: "sit-raise-hand" }),
+      frame("high", { y: 46, icon: "check" }),
+    ]);
+    expect(plan.icons.map((f) => f.key)).toEqual(["high", "low"]);
+  });
+});
+
+describe("좌표", () => {
+  it("캐릭터 틀 왼쪽 위 = 발 위치 − 발 기준점", () => {
+    expect(characterOrigin(frame("a", { x: 100, y: 91 }))).toEqual({
+      x: 90,
+      y: 66,
+    });
+  });
+
+  it("아이콘은 머리 위 가운데, 프레임 1에서 1px 위로 튄다", () => {
+    const icon = ICON_SPRITES.alert;
+    const head = HEAD_OFFSETS["sit-raise-hand"][0] ?? { x: 0, y: 0 };
+    const base = seated("a", 0, { pose: "sit-raise-hand", icon: "alert" });
+    const still = iconOrigin(base, icon);
+    const origin = characterOrigin(base);
+    const offCenter = still.x + icon.width / 2 - (origin.x + head.x + 7);
+    expect(Math.abs(offCenter)).toBeLessThanOrEqual(0.5);
+    expect(still.y + icon.height).toBeLessThanOrEqual(origin.y + head.y);
+    expect(iconOrigin({ ...base, frame: 1 }, icon)).toEqual({
+      x: still.x,
+      y: still.y - 1,
+    });
+  });
+});
