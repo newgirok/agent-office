@@ -10,7 +10,7 @@
  */
 
 import type { Point, ZoneName } from "./office-layout.ts";
-import { TILE, ZONE_SLOTS } from "./office-layout.ts";
+import { DOOR, TILE, ZONE_SLOTS } from "./office-layout.ts";
 
 export type Seat =
   | { readonly kind: "desk"; readonly deskId: number }
@@ -26,27 +26,71 @@ export interface Seating {
 
 const DESK_COUNT = 6;
 const LOUNGE_COUNT = 4;
+const HIDDEN_SEAT: Seat = { kind: "hidden" };
 
 function firstFreeIndex(slots: readonly (string | null)[]): number {
   return slots.findIndex((occupant) => occupant === null);
+}
+
+/** 칸 번호가 아니라 도착 순서가 가장 앞선 key를 고른다(없으면 undefined). */
+function earliestArrival(
+  keys: readonly string[],
+  arrivalOrder: ReadonlyMap<string, number>,
+): string | undefined {
+  return keys.reduce<string | undefined>((earliest, key) => {
+    if (earliest === undefined) return key;
+    const earliestOrder = arrivalOrder.get(earliest) ?? Infinity;
+    const order = arrivalOrder.get(key) ?? Infinity;
+    return order < earliestOrder ? key : earliest;
+  }, undefined);
 }
 
 export function createSeating(): Seating {
   const desks = new Array<string | null>(DESK_COUNT).fill(null);
   const lounge = new Array<string | null>(LOUNGE_COUNT).fill(null);
   const seats = new Map<string, Seat>();
+  const arrivalOrder = new Map<string, number>();
+  let nextArrival = 0;
   let promotedSinceLast: string[] = [];
+
+  /** 책상이 비어 생긴 휴게 칸(slot)에 숨김 중 가장 먼저 온 key를 채운다. */
+  function backfillLoungeFromHidden(slot: number): void {
+    const hiddenKeys = [...seats.entries()]
+      .filter(([, seat]) => seat.kind === "hidden")
+      .map(([key]) => key);
+    const nextKey = earliestArrival(hiddenKeys, arrivalOrder);
+    if (nextKey === undefined) return;
+    lounge[slot] = nextKey;
+    seats.set(nextKey, { kind: "lounge", slot });
+  }
+
+  /** 책상(deskId)이 비면 휴게에서 가장 먼저 온 key를 올리고, 빈 휴게 칸은 숨김으로 메운다. */
+  function promoteFromLounge(deskId: number): void {
+    const loungeKeys = lounge.filter((key): key is string => key !== null);
+    const promotedKey = earliestArrival(loungeKeys, arrivalOrder);
+    if (promotedKey === undefined) return;
+
+    const slot = lounge.indexOf(promotedKey);
+    lounge[slot] = null;
+    desks[deskId] = promotedKey;
+    seats.set(promotedKey, { kind: "desk", deskId });
+    promotedSinceLast.push(promotedKey);
+
+    backfillLoungeFromHidden(slot);
+  }
 
   return {
     seatOf(key) {
-      const seat = seats.get(key);
-      if (seat === undefined) throw new Error(`자리가 없는 key: ${key}`);
-      return seat;
+      // 모르는 key는 아직 add되지 않았거나 이미 remove된 캐릭터일 수 있다 —
+      // 그리는 쪽이 던지지 않도록 안 보이는 hidden으로 본다.
+      return seats.get(key) ?? HIDDEN_SEAT;
     },
 
     add(key) {
       const existing = seats.get(key);
       if (existing !== undefined) return existing;
+      arrivalOrder.set(key, nextArrival);
+      nextArrival += 1;
 
       const deskId = firstFreeIndex(desks);
       if (deskId !== -1) {
@@ -64,30 +108,23 @@ export function createSeating(): Seating {
         return seat;
       }
 
-      const seat: Seat = { kind: "hidden" };
-      seats.set(key, seat);
-      return seat;
+      seats.set(key, HIDDEN_SEAT);
+      return HIDDEN_SEAT;
     },
 
     remove(key) {
       const seat = seats.get(key);
+      // 이미 지워졌거나 한 번도 add되지 않은 key의 remove는 조용히 무시한다.
       if (seat === undefined) return;
       seats.delete(key);
+      arrivalOrder.delete(key);
 
       if (seat.kind === "desk") {
         desks[seat.deskId] = null;
-        const loungeSlot = lounge.findIndex((occupant) => occupant !== null);
-        if (loungeSlot !== -1) {
-          const promotedKey = lounge[loungeSlot];
-          lounge[loungeSlot] = null;
-          if (promotedKey !== null && promotedKey !== undefined) {
-            desks[seat.deskId] = promotedKey;
-            seats.set(promotedKey, { kind: "desk", deskId: seat.deskId });
-            promotedSinceLast.push(promotedKey);
-          }
-        }
+        promoteFromLounge(seat.deskId);
       } else if (seat.kind === "lounge") {
         lounge[seat.slot] = null;
+        backfillLoungeFromHidden(seat.slot);
       }
     },
 
@@ -122,11 +159,11 @@ export function createZoneSlots(): ZoneSlots {
     return created;
   }
 
+  // index는 항상 slotsFor(zone)과 같은 길이 안에서 쓰이므로 비어 있을 수
+  // 없지만, 그리는 쪽이 던지지 않도록 첫 칸 → DOOR로 안전하게 물러난다.
   function slotPoint(zone: ZoneName, index: number): Point {
-    const point = ZONE_SLOTS[zone][index];
-    if (point === undefined)
-      throw new Error(`구역 칸이 없음: ${zone}/${index}`);
-    return point;
+    const slots = ZONE_SLOTS[zone];
+    return slots[index] ?? slots[0] ?? DOOR;
   }
 
   return {
