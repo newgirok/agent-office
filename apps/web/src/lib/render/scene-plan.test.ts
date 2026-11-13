@@ -17,6 +17,7 @@ function frame(
     pose: "stand",
     frame: 0,
     icon: null,
+    iconLift: 0,
     look: lookFor(key),
     deskId: null,
     monitor: null,
@@ -128,7 +129,7 @@ describe("좌표", () => {
     });
   });
 
-  it("아이콘은 머리 위 가운데, 프레임 1에서 1px 위로 튄다", () => {
+  it("아이콘은 머리 위 가운데, iconLift만큼 위로 뜨고 프레임 번호로는 튀지 않는다", () => {
     const icon = ICON_SPRITES.alert;
     const head = HEAD_OFFSETS["sit-raise-hand"][0] ?? { x: 0, y: 0 };
     const base = seated("a", 0, { pose: "sit-raise-hand", icon: "alert" });
@@ -137,9 +138,10 @@ describe("좌표", () => {
     const offCenter = still.x + icon.width / 2 - (origin.x + head.x + 7);
     expect(Math.abs(offCenter)).toBeLessThanOrEqual(0.5);
     expect(still.y + icon.height).toBeLessThanOrEqual(origin.y + head.y);
-    expect(iconOrigin({ ...base, frame: 1 }, icon)).toEqual({
+    expect(iconOrigin({ ...base, frame: 1 }, icon)).toEqual(still);
+    expect(iconOrigin({ ...base, iconLift: 2 }, icon)).toEqual({
       x: still.x,
-      y: still.y - 1,
+      y: still.y - 2,
     });
   });
 });

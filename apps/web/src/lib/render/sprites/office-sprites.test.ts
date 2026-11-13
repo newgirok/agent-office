@@ -51,4 +51,12 @@ describe("MONITOR_SCREENS", () => {
     );
     expect(keys.size).toBe(SCREENS.length);
   });
+
+  it("기다림 화면은 노랑 바탕에 진갈 느낌표", () => {
+    const screen = MONITOR_SCREENS.alert.rows
+      .slice(2, 7)
+      .map((row) => row.slice(2, 10))
+      .join("");
+    expect(new Set(screen)).toEqual(new Set(["J", "O"]));
+  });
 });

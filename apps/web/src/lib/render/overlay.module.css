@@ -85,8 +85,12 @@
   display: none;
 }
 
+/* 기다림 — 장면에서 가장 먼저 보이게 노랑(palette.ts J)으로 채운다.
+   바닥·크림 말풍선 사이에서 밝기로 튀고, 진갈 글자는 노랑 위에서 대비가 크다. */
 .waiting {
-  border: 2px solid #ec9a3c;
+  color: #2b1d1a;
+  background: #ffd23f;
+  border: 2px solid #2b1d1a;
   font-weight: bold;
 }
 

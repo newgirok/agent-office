@@ -37,6 +37,9 @@ export {
 
 /** 12fps — 83ms마다 다음 프레임. */
 const FRAME_MS = 83;
+/** 기다림 아이콘만 약 1Hz로 튄다 — 500ms(12fps에서 6프레임) 위, 500ms 제자리. */
+const ALERT_LIFT_PX = 2;
+const ALERT_HALF_MS = 500;
 
 export interface CharacterFrame {
   readonly key: string;
@@ -45,6 +48,8 @@ export interface CharacterFrame {
   readonly pose: Pose;
   readonly frame: number;
   readonly icon: Icon | null;
+  /** 아이콘을 제자리보다 몇 논리 px 위에 그릴지 — 기다림만 0↔2, 나머지·reducedMotion은 늘 0. */
+  readonly iconLift: number;
   readonly look: CharacterLook;
   readonly deskId: number | null;
   /** 자기 책상이 있으면(앉아 있든 아니든) `target`의 모니터 화면, 없으면 null. 빈 책상은 렌더러가 `off`로. */
@@ -92,6 +97,12 @@ function frameNumber(pose: Pose, now: number, reducedMotion: boolean): number {
   if (reducedMotion || count <= 1) return 0;
   const index = Math.floor(now / FRAME_MS) % count;
   return index < 0 ? index + count : index;
+}
+
+/** 기다림이 끝남·막힘보다 먼저 눈에 들어오게 기다림만 튄다(Task 10 위계). */
+function iconLift(icon: Icon | null, now: number, reducedMotion: boolean) {
+  if (icon !== "alert" || reducedMotion) return 0;
+  return Math.floor(now / ALERT_HALF_MS) % 2 === 0 ? ALERT_LIFT_PX : 0;
 }
 
 export function createDirector(options: {
@@ -155,6 +166,7 @@ export function createDirector(options: {
       pose,
       frame: frameNumber(pose, now, stage.reducedMotion),
       icon: spec.icon,
+      iconLift: iconLift(spec.icon, now, stage.reducedMotion),
       look: c.look,
       deskId: seat.kind === "desk" ? seat.deskId : null,
       // 자기 책상이 있으면 앉아 있든 아니든 지금 향하는 모습의 화면(§5.1·§5.3).

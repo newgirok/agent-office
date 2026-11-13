@@ -120,4 +120,21 @@ describe("ICON_SPRITES", () => {
       );
     }
   });
+
+  it("기다림은 막힘과 같은 11×11 노랑 배지 — 진갈 외곽선·느낌표", () => {
+    const { alert, cross } = ICON_SPRITES;
+    expect([alert.width, alert.height]).toEqual([11, 11]);
+    expect([alert.width, alert.height]).toEqual([cross.width, cross.height]);
+    const pixels = new Set(alert.rows.join(""));
+    expect([...pixels].sort()).toEqual([".", "J", "O"]);
+  });
+
+  it("끝남 배지는 기다림보다 작고 차분한 세이지 초록", () => {
+    const { alert, check } = ICON_SPRITES;
+    expect(check.width).toBeLessThan(alert.width);
+    expect(check.height).toBeLessThan(alert.height);
+    const body = check.rows.join("");
+    expect(body).toContain("G");
+    expect(body).not.toContain("V");
+  });
 });

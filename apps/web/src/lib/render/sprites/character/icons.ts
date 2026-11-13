@@ -1,5 +1,5 @@
 /**
- * 머리 위 아이콘 6종 — 설계 §5.1. 모두 높이 11, 외곽선 `O`.
+ * 머리 위 아이콘 6종 — 설계 §5.1. 끝남(7×7)만 빼고 높이 11, 외곽선 `O`.
  * 렌더러가 캐릭터 머리 위 가운데에 놓는다(너비는 아이콘마다 다름).
  */
 
@@ -9,34 +9,30 @@ import { rowsSprite } from "../office/pixel-grid.ts";
 export type Icon =
   "alert" | "check" | "cross" | "thought" | "hourglass" | "magnifier";
 
-/** 주황 느낌표 — 기다림. */
+/** 노랑 동그라미 + 진갈 ! — 기다림. 막힘과 같은 11×11 배지, 가장 밝은 색(§5.1). */
 const ALERT = rowsSprite([
-  ".OOO.",
-  "OCAAO",
-  "OAAAO",
-  "OAAAO",
-  "OAAAO",
-  ".OAO.",
-  ".OAO.",
-  "..O..",
-  ".OOO.",
-  "OAAAO",
-  ".OOO.",
+  "...OOOOO...",
+  ".OOJJJJJOO.",
+  ".OJJJOJJJO.",
+  "OJJJJOJJJJO",
+  "OJJJJOJJJJO",
+  "OJJJJOJJJJO",
+  "OJJJJOJJJJO",
+  "OJJJJJJJJJO",
+  ".OJJJOJJJO.",
+  ".OOJJJJJOO.",
+  "...OOOOO...",
 ]);
 
-/** 초록 동그라미 + 흰 체크 — 끝남. */
+/** 세이지 동그라미 + 크림 체크 — 끝남. 일부러 작고 차분하게(기다림·막힘보다 덜 보이게). */
 const CHECK = rowsSprite([
-  "...OOOOO...",
-  ".OOVVVVVOO.",
-  ".OVVVVVVVO.",
-  "OVVVVVVPPVO",
-  "OVVVVVPPVVO",
-  "OVPPVPPVVVO",
-  "OVVPPPVVVVO",
-  "OVVVPVVVVVO",
-  ".OVVVVVVVO.",
-  ".OOVVVVVOO.",
-  "...OOOOO...",
+  ".OOOOO.",
+  "OGGGGGO",
+  "OGGGGCO",
+  "OCGGCGO",
+  "OGCCGGO",
+  "OGGGGGO",
+  ".OOOOO.",
 ]);
 
 /** 빨간 동그라미 + 흰 × — 막힘. */

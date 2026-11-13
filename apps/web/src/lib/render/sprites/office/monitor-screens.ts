@@ -7,7 +7,7 @@
  * - text: 글자 줄 — edit
  * - progress: 진행 막대 — execute
  * - check: 초록 체크 — done
- * - alert: 주황 `!` — waiting
+ * - alert: 노랑 바탕에 진갈 `!` — waiting
  * - error: 빨강 `×` — failed
  */
 
@@ -36,7 +36,7 @@ const SCREENS: Readonly<Record<MonitorScreen, readonly string[]>> = {
   text: ["EEEEEEEE", "EMMMMEEE", "EEEMMMME", "EMMMEEEE", "EEEEEEEE"],
   progress: ["EEEEEEEE", "EMMMEEEE", "PPPPPPPP", "PMMMMXXP", "PPPPPPPP"],
   check: ["GGGGGGGG", "GGGGGGPG", "GPGGGPGG", "GGPGPGGG", "GGGPGGGG"],
-  alert: ["AAAPPAAA", "AAAPPAAA", "AAAPPAAA", "AAAAAAAA", "AAAPPAAA"],
+  alert: ["JJJOOJJJ", "JJJOOJJJ", "JJJOOJJJ", "JJJJJJJJ", "JJJOOJJJ"],
   error: ["RPRRRRPR", "RRPRRPRR", "RRRPPRRR", "RRPRRPRR", "RPRRRRPR"],
 };
 

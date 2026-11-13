@@ -38,6 +38,7 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     pose: "stand",
     frame: 0,
     icon: null,
+    iconLift: 0,
     look: lookFor("a"),
     deskId: null,
     monitor: null,

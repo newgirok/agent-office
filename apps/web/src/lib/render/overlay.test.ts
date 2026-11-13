@@ -4,6 +4,8 @@ import { lookFor } from "./character-look.ts";
 import type { CharacterFrame } from "./director.ts";
 import { createOverlay, type Overlay } from "./overlay.ts";
 import styles from "./overlay.module.css";
+import { iconOrigin } from "./scene-plan.ts";
+import { ICON_SPRITES } from "./sprites/character-sprites.ts";
 
 function cls(name: string): string {
   return styles[name] ?? "없음";
@@ -31,6 +33,7 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     pose: "sit-type",
     frame: 0,
     icon: null,
+    iconLift: 0,
     look: lookFor("a"),
     deskId: 0,
     monitor: "text",
@@ -81,6 +84,50 @@ it("빈 말풍선은 숨긴다", () => {
 
   expect(bubbleOf().hidden).toBe(true);
   expect(labelOf().hidden).toBe(false);
+});
+
+it("빈 말풍선이라도 막힘은 '막혔어요', 기다림은 '기다리는 중'을 보인다", () => {
+  overlay.update(
+    [
+      frame({ key: "f", status: "failed", bubble: "" }),
+      frame({ key: "w", status: "waiting", bubble: "" }),
+      frame({ key: "d", status: "done", bubble: "" }),
+    ],
+    2,
+  );
+
+  expect(bubbleOf("f").hidden).toBe(false);
+  expect(bubbleOf("f").textContent).toBe("막혔어요");
+  expect(bubbleOf("w").hidden).toBe(false);
+  expect(bubbleOf("w").textContent).toBe("기다리는 중");
+  expect(bubbleOf("d").hidden).toBe(true);
+});
+
+it("글이 있으면 기본 문구 대신 그 글을 보인다", () => {
+  overlay.update([frame({ status: "waiting", bubble: "권한 요청" })], 2);
+
+  expect(bubbleOf().textContent).toBe("권한 요청");
+});
+
+it("기다림은 말풍선·꼬리·이름표 모두 기다림 클래스(노랑 채움)", () => {
+  overlay.update([frame({ status: "waiting" })], 2);
+
+  const tail = container.querySelector<HTMLElement>('[data-part="tail"]');
+  expect(bubbleOf().classList.contains(cls("waiting"))).toBe(true);
+  expect(tail?.classList.contains(cls("waiting"))).toBe(true);
+  expect(labelOf().classList.contains(cls("waiting"))).toBe(true);
+});
+
+it("배율 2 이상에서 2px 튄 기다림 아이콘도 말풍선 꼬리에 닿지 않는다", () => {
+  const f = frame({ pose: "sit-raise-hand", icon: "alert", iconLift: 2 });
+  const iconTop = iconOrigin(f, ICON_SPRITES.alert).y;
+  /** 8px 네모를 45° 돌린 꼬리가 말풍선 아래끝 밑으로 내려오는 CSS px. */
+  const tailBelow = 4 * Math.SQRT2;
+  for (const scale of [2, 3, 4]) {
+    overlay.update([f], scale);
+    const y = Number(/, (-?[\d.]+)px\)/.exec(bubbleOf().style.transform)?.[1]);
+    expect(iconTop * scale - (y + tailBelow)).toBeGreaterThanOrEqual(1);
+  }
 });
 
 it("말풍선은 한 줄 말줄임 클래스를 갖는다(80자)", () => {

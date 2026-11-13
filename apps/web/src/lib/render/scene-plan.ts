@@ -119,18 +119,17 @@ const ICON_GAP = 1;
 
 /**
  * 머리 위 가운데. 자세의 첫 프레임 머리 자리에 맞춰 흔들리지 않게 하고,
- * 프레임 1에서만 1px 위로 튄다(§5.3 — reducedMotion이면 프레임이 늘 0).
+ * 감독이 정한 `iconLift`만큼만 위로 띄운다(기다림만 튐 — reducedMotion이면 0).
  */
 export function iconOrigin(f: CharacterFrame, icon: SpriteDef): Point {
   const origin = characterOrigin(f);
   const head = HEAD_OFFSETS[f.pose]?.[0] ?? { x: 0, y: 0 };
-  const bounce = f.frame === 1 ? 1 : 0;
   return {
     x:
       origin.x +
       head.x +
       Math.floor(HAIR_WIDTH / 2) -
       Math.floor(icon.width / 2),
-    y: origin.y + head.y - ICON_GAP - icon.height - bounce,
+    y: origin.y + head.y - ICON_GAP - icon.height - f.iconLift,
   };
 }

@@ -23,6 +23,11 @@ export interface Overlay {
 
 /** 머리(틀 위끝) 위로 띄우는 논리 px — 머리 위 아이콘(높이 11 + 빈칸)을 가리지 않게. */
 const BUBBLE_GAP = 13;
+/**
+ * 기다림 아이콘 위 말풍선만 더 띄우는 논리 px — 아이콘이 2px 튀고 꼬리가
+ * 말풍선 아래로 내려와도(배율 2에서 약 3px) 배지에 닿지 않게.
+ */
+const ALERT_BUBBLE_ROOM = 4;
 /** 발밑에서 이름표 위끝까지 논리 px. */
 const LABEL_GAP = 1;
 /**
@@ -62,6 +67,12 @@ const STATUS_CLASS: Partial<Record<Status, string>> = {
   waiting: cls("waiting"),
   failed: cls("failed"),
   done: cls("done"),
+};
+
+/** 글이 비어도 놓치면 안 되는 상태는 기본 문구를 보인다(그 밖의 빈 글은 숨김). */
+const EMPTY_BUBBLE: Partial<Record<Status, string>> = {
+  failed: "막혔어요",
+  waiting: "기다리는 중",
 };
 
 /** 한 요소와 마지막으로 쓴 값 — 같으면 다시 쓰지 않는다. */
@@ -172,12 +183,14 @@ export function createOverlay(container: HTMLElement): Overlay {
     const width = OFFICE_WIDTH * scale;
     const bubbleAt = anchor(x, BUBBLE_MAX_WIDTH, width);
     const labelAt = anchor(x, LABEL_MAX_WIDTH, width);
-    const bubbleHidden = !f.visible || f.bubble === "";
-    const head = (f.y - CHARACTER_FOOT.y - BUBBLE_GAP) * scale;
+    const text = f.bubble === "" ? (EMPTY_BUBBLE[f.status] ?? "") : f.bubble;
+    const bubbleHidden = !f.visible || text === "";
+    const room = f.icon === "alert" ? ALERT_BUBBLE_ROOM : 0;
+    const head = (f.y - CHARACTER_FOOT.y - BUBBLE_GAP - room) * scale;
     const foot = (f.y + LABEL_GAP) * scale;
     const zIndex = String(f.status === "waiting" ? WAITING_Z : f.y);
     write(entry.bubble, {
-      text: f.bubble,
+      text,
       // 정렬 몫(-50%·-100% 등)은 정렬 클래스의 CSS `translate`가 맡는다.
       transform: `translate(${bubbleAt.x}px, ${head}px)`,
       className: classOf(BUBBLE_CLASSES[bubbleAt.align], f.status),
