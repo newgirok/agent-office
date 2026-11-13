@@ -11,7 +11,10 @@
  * - `DEMO_CYCLE`: 메인 하나(같은 `key`)가 설계 §5.1 표의 (상태, 활동) 14가지를
  *   표 순서대로 거쳐 간다 — 같은 캐릭터가 자세를 바꾸는 모습을 보이려고.
  * - `createDemoStore`: `"all"`은 고정 스냅샷, `"cycle"`은 `periodMs`(기본
- *   3000ms)마다 다음 상태로 바뀐다. 첫 상태는 생성 즉시 스냅샷에 있다.
+ *   6000ms)마다 다음 상태로 바뀐다. 첫 상태는 생성 즉시 스냅샷에 있다. 기본값이
+ *   6초인 이유: 책상 ↔ 창가·자료실·우편함 등은 걸어가야 하고(초당 3타일 —
+ *   사무실 폭 기준 1~2초), 도착 뒤 최소 표시 600ms가 더 필요하다 — 3초면
+ *   구역 활동이 도착 전에 다음 상태로 넘어가 화면에 안 보일 수 있다.
  *
  * 표가 길어 각 줄을 `[key, sessionId, agentId, agentType, folder, status,
  * waitingReason, activity, bubble]` 자리값 배열로 두고(아래 `// prettier-ignore`),
@@ -138,7 +141,7 @@ const CYCLE_SPECS: readonly CycleSpec[] = [
 /** 설계 §5.1 표의 14가지 (상태, 활동) 조합 — 표에 적힌 순서 그대로. */
 export const DEMO_CYCLE: readonly AgentView[] = CYCLE_SPECS.map(fromCycleSpec);
 
-const DEFAULT_PERIOD_MS = 3000;
+const DEFAULT_PERIOD_MS = 6000;
 
 function defaultSchedule(fn: () => void, ms: number): () => void {
   const id = setTimeout(fn, ms);

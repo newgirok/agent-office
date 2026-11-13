@@ -111,7 +111,7 @@ describe("createDemoStore", () => {
     expect(calls).toHaveLength(2);
   });
 
-  it("periodMs 기본값은 3000이다", () => {
+  it("periodMs 기본값은 6000이다(걷기 + 최소 표시 600ms가 들어갈 만큼)", () => {
     const calls: Array<{ fn: () => void; ms: number }> = [];
     const store = createDemoStore("cycle", {
       schedule: (fn, ms) => {
@@ -120,7 +120,7 @@ describe("createDemoStore", () => {
       },
     });
     store.subscribe(() => {});
-    expect(calls[0]?.ms).toBe(3000);
+    expect(calls[0]?.ms).toBe(6000);
   });
 
   it("마지막 구독 해제 때 예약을 취소하고, 다시 구독하면 다시 건다(좀비 타이머 방지)", () => {
