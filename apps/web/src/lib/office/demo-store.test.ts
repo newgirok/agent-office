@@ -68,6 +68,7 @@ describe("createDemoStore", () => {
         return () => {};
       },
     });
+    store.subscribe(() => {});
     expect(store.getSnapshot()).toEqual({
       connection: "open",
       agents: DEMO_ALL,
@@ -75,7 +76,7 @@ describe("createDemoStore", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("cycle 모드는 첫 상태를 스냅샷으로 바로 보여 준다", () => {
+  it("cycle 모드는 구독 전에도 첫 상태를 스냅샷으로 바로 보여 준다", () => {
     const store = createDemoStore("cycle", {
       schedule: () => () => {},
     });
@@ -85,7 +86,7 @@ describe("createDemoStore", () => {
     });
   });
 
-  it("cycle 모드에서 가짜 타이머를 한 번 돌리면 유일한 행이 다음 상태로 바뀐다", () => {
+  it("cycle 모드는 구독해야 타이머를 걸고, 가짜 타이머를 한 번 돌리면 유일한 행이 다음 상태로 바뀐다", () => {
     const calls: Array<{ fn: () => void; ms: number }> = [];
     const store = createDemoStore("cycle", {
       schedule: (fn, ms) => {
@@ -94,6 +95,9 @@ describe("createDemoStore", () => {
       },
       periodMs: 1234,
     });
+    expect(calls).toHaveLength(0);
+
+    store.subscribe(() => {});
     expect(calls).toHaveLength(1);
     expect(calls[0]?.ms).toBe(1234);
 
@@ -109,12 +113,37 @@ describe("createDemoStore", () => {
 
   it("periodMs 기본값은 3000이다", () => {
     const calls: Array<{ fn: () => void; ms: number }> = [];
-    createDemoStore("cycle", {
+    const store = createDemoStore("cycle", {
       schedule: (fn, ms) => {
         calls.push({ fn, ms });
         return () => {};
       },
     });
+    store.subscribe(() => {});
     expect(calls[0]?.ms).toBe(3000);
+  });
+
+  it("마지막 구독 해제 때 예약을 취소하고, 다시 구독하면 다시 건다(좀비 타이머 방지)", () => {
+    const calls: Array<{ fn: () => void; ms: number; cancelled: boolean }> = [];
+    const schedule = (fn: () => void, ms: number): (() => void) => {
+      const entry = { fn, ms, cancelled: false };
+      calls.push(entry);
+      return () => {
+        entry.cancelled = true;
+      };
+    };
+    const store = createDemoStore("cycle", { schedule });
+
+    const unsubscribe = store.subscribe(() => {});
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.cancelled).toBe(false);
+
+    unsubscribe();
+    expect(calls[0]?.cancelled).toBe(true);
+    expect(calls).toHaveLength(1);
+
+    store.subscribe(() => {});
+    expect(calls).toHaveLength(2);
+    expect(calls[1]?.cancelled).toBe(false);
   });
 });

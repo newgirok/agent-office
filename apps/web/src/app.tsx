@@ -21,7 +21,9 @@ export function parseDemoMode(search: string): "all" | "cycle" | null {
 export function App(props: { store?: OfficeStore } = {}): React.JSX.Element {
   const [demoStore, setDemoStore] = useState<OfficeStore | null>(null);
   const demoMode =
-    props.store === undefined ? parseDemoMode(location.search) : null;
+    props.store === undefined && import.meta.env.DEV
+      ? parseDemoMode(location.search)
+      : null;
 
   useEffect(() => {
     // 개발 서버에서만: 프로덕션 빌드에서는 이 분기 전체가 죽은 코드로 사라져

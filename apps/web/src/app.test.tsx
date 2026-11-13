@@ -45,6 +45,7 @@ vi.mock("./lib/office/demo-store.ts", () => ({
 afterEach(() => {
   cleanup();
   window.history.pushState({}, "", "/");
+  vi.unstubAllEnvs();
 });
 
 const fakeAgent: AgentView = {
@@ -101,4 +102,15 @@ it("store prop이 있으면 ?demo가 있어도 그 store를 그대로 쓴다(데
   await act(async () => {});
 
   expect(screen.getByRole("status").textContent).toBe("연결됨");
+});
+
+it("DEV가 아니면(프로덕션) ?demo=all이 있어도 쿼리를 무시하고 실제 스토어로 그린다", async () => {
+  vi.stubEnv("DEV", false);
+  window.history.pushState({}, "", "/?demo=all");
+  render(<App />);
+  await act(async () => {});
+
+  // 데모 스토어는 영원히 로드되지 않으므로, 빈 화면이 아니라 실제(기본) 스토어로
+  // 그려져야 한다 — 연결 상태 줄이 보이고 "데모" 표시는 없다.
+  expect(screen.getByRole("status").textContent).toBe("연결 중");
 });

@@ -171,6 +171,13 @@ export function createDemoStore(
     connection: "open",
     agents: mode === "all" ? DEMO_ALL : [cycleEntryAt(0)],
   };
+  // 구독자가 있는 동안만 돈다 — 없으면 걸지 않고, 마지막 구독 해제 때 취소해
+  // 좀비 타이머가 쌓이지 않게 한다(아래 `subscribe`).
+  let cancelScheduled: (() => void) | null = null;
+
+  function scheduleNext(): void {
+    cancelScheduled = schedule(tick, periodMs);
+  }
 
   function tick(): void {
     index = (index + 1) % DEMO_CYCLE.length;
@@ -178,18 +185,22 @@ export function createDemoStore(
     for (const listener of listeners) {
       listener();
     }
-    schedule(tick, periodMs);
-  }
-
-  if (mode === "cycle") {
-    schedule(tick, periodMs);
+    scheduleNext();
   }
 
   return {
     subscribe: (listener) => {
+      const hadNoListeners = listeners.size === 0;
       listeners.add(listener);
+      if (mode === "cycle" && hadNoListeners) {
+        scheduleNext();
+      }
       return () => {
         listeners.delete(listener);
+        if (listeners.size === 0 && cancelScheduled !== null) {
+          cancelScheduled();
+          cancelScheduled = null;
+        }
       };
     },
     getSnapshot: () => snapshot,
