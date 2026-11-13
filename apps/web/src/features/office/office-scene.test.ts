@@ -1,0 +1,196 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createOfficeStore } from "../../lib/office/office-store.ts";
+import type { OfficeStore } from "../../lib/office/office-store.ts";
+import { DESKS, DOOR } from "../../lib/render/office-layout.ts";
+import type { OfficeRenderer } from "../../lib/render/pixi-renderer.ts";
+import { startOfficeScene } from "./office-scene.ts";
+import { agent, fakeRenderer, manualStore } from "./office-scene-test-kit.ts";
+
+let viewport: HTMLDivElement;
+let host: HTMLDivElement;
+let overlayHost: HTMLDivElement;
+let hidden = false;
+
+beforeEach(() => {
+  viewport = document.createElement("div");
+  host = document.createElement("div");
+  overlayHost = document.createElement("div");
+  host.appendChild(overlayHost);
+  viewport.appendChild(host);
+  document.body.appendChild(viewport);
+  hidden = false;
+  Object.defineProperty(document, "hidden", {
+    configurable: true,
+    get: () => hidden,
+  });
+});
+
+afterEach(() => {
+  viewport.remove();
+  Reflect.deleteProperty(document, "hidden");
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+function options(
+  store: OfficeStore,
+  mountRenderer: (h: HTMLElement) => Promise<OfficeRenderer>,
+  signal?: AbortSignal,
+) {
+  return {
+    host,
+    overlayHost,
+    store,
+    mountRenderer,
+    reducedMotion: true,
+    now: () => 0,
+    document,
+    ...(signal === undefined ? {} : { signal }),
+  };
+}
+
+it("스토어가 바뀐 뒤 ticker가 돌면 draw가 그 key 프레임을, 오버레이가 말풍선을 받는다", async () => {
+  const fake = fakeRenderer();
+  const store = manualStore({ connection: "open", agents: [] });
+  await startOfficeScene(options(store, () => Promise.resolve(fake.renderer)));
+
+  store.set({
+    connection: "open",
+    agents: [agent("a", { bubble: "auth.ts 읽는 중" })],
+  });
+  fake.fire();
+
+  const frames = fake.draw.mock.lastCall?.[0] ?? [];
+  expect(frames.map((f) => f.key)).toEqual(["a"]);
+  expect(overlayHost.textContent).toContain("auth.ts 읽는 중");
+});
+
+it("연결 알림(같은 빈 배열) 다음 첫 snapshot의 캐릭터는 문이 아니라 좌석에 바로 놓인다", async () => {
+  class FakeSocket {
+    static last: FakeSocket | null = null;
+    onopen: (() => void) | null = null;
+    onmessage: ((event: { data: string }) => void) | null = null;
+    onclose: (() => void) | null = null;
+    constructor() {
+      FakeSocket.last = this;
+    }
+    close(): void {}
+  }
+  const store = createOfficeStore({
+    url: "ws://127.0.0.1:4280/ws",
+    WebSocketImpl: FakeSocket as unknown as typeof WebSocket,
+    schedule: () => () => {},
+  });
+  const fake = fakeRenderer();
+  const scene = await startOfficeScene(
+    options(store, () => Promise.resolve(fake.renderer)),
+  );
+
+  FakeSocket.last?.onopen?.();
+  fake.fire();
+  FakeSocket.last?.onmessage?.({
+    data: JSON.stringify({
+      type: "snapshot",
+      agents: [agent("a"), agent("b")],
+    }),
+  });
+  fake.fire();
+
+  const frames = fake.draw.mock.lastCall?.[0] ?? [];
+  const spots = frames.map((f) => ({ x: f.x, y: f.y }));
+  expect(spots).toEqual([DESKS[0]?.seat, DESKS[1]?.seat]);
+  expect(spots).not.toContainEqual(DOOR);
+  scene.destroy();
+});
+
+it("탭이 숨으면 ticker.stop, 다시 보이면 start", async () => {
+  const fake = fakeRenderer();
+  const store = manualStore({ connection: "open", agents: [] });
+  await startOfficeScene(options(store, () => Promise.resolve(fake.renderer)));
+
+  hidden = true;
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(fake.stop).toHaveBeenCalledTimes(1);
+
+  hidden = false;
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(fake.start).toHaveBeenCalled();
+  expect(fake.renderer.ticker.started).toBe(true);
+});
+
+it("destroy — 렌더러 destroy 한 번, 구독·오버레이 해제, 두 번 불러도 안전", async () => {
+  const fake = fakeRenderer();
+  const store = manualStore({
+    connection: "open",
+    agents: [agent("a", { bubble: "고치는 중" })],
+  });
+  const scene = await startOfficeScene(
+    options(store, () => Promise.resolve(fake.renderer)),
+  );
+  fake.fire();
+  expect(overlayHost.textContent).toContain("고치는 중");
+
+  scene.destroy();
+  scene.destroy();
+
+  expect(fake.destroy).toHaveBeenCalledTimes(1);
+  expect(store.listenerCount()).toBe(0);
+  expect(overlayHost.children).toHaveLength(0);
+  hidden = true;
+  document.dispatchEvent(new Event("visibilitychange"));
+  expect(fake.stop).not.toHaveBeenCalled();
+});
+
+it("마운트가 끝나기 전에 취소되면 끝난 렌더러를 바로 destroy하고 아무것도 붙이지 않는다", async () => {
+  const fake = fakeRenderer();
+  const store = manualStore({ connection: "open", agents: [agent("a")] });
+  let resolveMount: (r: OfficeRenderer) => void = () => {};
+  const mounting = new Promise<OfficeRenderer>((resolve) => {
+    resolveMount = resolve;
+  });
+  const controller = new AbortController();
+  const started = startOfficeScene(
+    options(store, () => mounting, controller.signal),
+  );
+
+  controller.abort();
+  resolveMount(fake.renderer);
+  const scene = await started;
+  scene.destroy();
+
+  expect(fake.destroy).toHaveBeenCalledTimes(1);
+  expect(fake.callbacks).toHaveLength(0);
+  expect(store.listenerCount()).toBe(0);
+  expect(fake.setScale).not.toHaveBeenCalled();
+});
+
+it("ticker 콜백 안의 오류는 잡고 그 프레임만 건너뛴다(글은 로그에 넣지 않음)", async () => {
+  const fake = fakeRenderer();
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+  const store = manualStore({
+    connection: "open",
+    agents: [agent("a", { bubble: "비밀 글" })],
+  });
+  await startOfficeScene(options(store, () => Promise.resolve(fake.renderer)));
+  fake.draw.mockImplementationOnce(() => {
+    throw new Error("비밀 글");
+  });
+
+  expect(() => fake.fire()).not.toThrow();
+  fake.fire();
+
+  expect(fake.draw).toHaveBeenCalledTimes(2);
+  expect(errors).toHaveBeenCalledTimes(1);
+  expect(JSON.stringify(errors.mock.calls)).not.toContain("비밀 글");
+});
+
+it("mountRenderer가 실패하면 그 오류로 거절한다(에러 경계가 받도록)", async () => {
+  const store = manualStore({ connection: "open", agents: [] });
+  const failure = new Error("WebGL 없음");
+
+  await expect(
+    startOfficeScene(options(store, () => Promise.reject(failure))),
+  ).rejects.toBe(failure);
+  expect(store.listenerCount()).toBe(0);
+});

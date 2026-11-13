@@ -1,0 +1,97 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { DESKS } from "../../lib/render/office-layout.ts";
+import { startOfficeScene } from "./office-scene.ts";
+import type { FakeRenderer, ManualStore } from "./office-scene-test-kit.ts";
+import { agent, fakeRenderer, manualStore } from "./office-scene-test-kit.ts";
+
+let viewport: HTMLDivElement;
+let host: HTMLDivElement;
+let overlayHost: HTMLDivElement;
+let width = 0;
+let height = 0;
+
+beforeEach(() => {
+  viewport = document.createElement("div");
+  host = document.createElement("div");
+  overlayHost = document.createElement("div");
+  host.appendChild(overlayHost);
+  viewport.appendChild(host);
+  document.body.appendChild(viewport);
+  Object.defineProperty(viewport, "clientWidth", { get: () => width });
+  Object.defineProperty(viewport, "clientHeight", { get: () => height });
+});
+
+afterEach(() => {
+  viewport.remove();
+  vi.unstubAllGlobals();
+});
+
+function start(fake: FakeRenderer, store: ManualStore) {
+  return startOfficeScene({
+    host,
+    overlayHost,
+    store,
+    mountRenderer: () => Promise.resolve(fake.renderer),
+    reducedMotion: true,
+    now: () => 0,
+    document,
+  });
+}
+
+it("ResizeObserver로 host 부모(스크롤 영역) 크기에 맞춰 배율을 정하고, 오버레이도 다시 놓는다", async () => {
+  let notify: () => void = () => {};
+  const disconnect = vi.fn();
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback: () => void) {
+        notify = callback;
+      }
+      observe(): void {}
+      disconnect(): void {
+        disconnect();
+      }
+    },
+  );
+  width = 400;
+  height = 600;
+  const fake = fakeRenderer();
+  const store = manualStore({
+    connection: "open",
+    agents: [agent("a", { bubble: "글" })],
+  });
+  const scene = await start(fake, store);
+  expect(fake.setScale).toHaveBeenLastCalledWith(1);
+  fake.fire();
+
+  width = 1000;
+  notify();
+
+  expect(fake.setScale).toHaveBeenLastCalledWith(3);
+  const bubble = overlayHost.querySelector<HTMLElement>('[data-part="bubble"]');
+  const seatX = DESKS[0]?.seat.x ?? 0;
+  expect(bubble?.style.transform).toContain(`${seatX * 3}px`);
+  scene.destroy();
+  expect(disconnect).toHaveBeenCalledTimes(1);
+});
+
+it("ResizeObserver가 없으면 window resize로 배율을 다시 정하고, destroy 뒤엔 듣지 않는다", async () => {
+  vi.stubGlobal("ResizeObserver", undefined);
+  width = 320;
+  height = 800;
+  const fake = fakeRenderer();
+  const scene = await start(
+    fake,
+    manualStore({ connection: "open", agents: [] }),
+  );
+
+  width = 640;
+  window.dispatchEvent(new Event("resize"));
+  expect(fake.setScale).toHaveBeenLastCalledWith(2);
+
+  scene.destroy();
+  width = 960;
+  window.dispatchEvent(new Event("resize"));
+  expect(fake.setScale).toHaveBeenLastCalledWith(2);
+});

@@ -1,0 +1,110 @@
+// @vitest-environment jsdom
+import { StrictMode } from "react";
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, expect, it, vi } from "vitest";
+import type { OfficeRenderer } from "../../lib/render/pixi-renderer.ts";
+import { OfficeView } from "./office-view.tsx";
+import type { FakeRenderer } from "./office-scene-test-kit.ts";
+import { agent, fakeRenderer, manualStore } from "./office-scene-test-kit.ts";
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+const FAILURE_TEXT = "사무실을 그리지 못했습니다. 아래 글 목록을 보세요.";
+
+it("연결 상태 한 줄, 접힌 <details> 안의 글 목록", async () => {
+  const fake = fakeRenderer();
+  const store = manualStore({
+    connection: "open",
+    agents: [agent("a", { bubble: "쉬는 중", status: "idle" })],
+  });
+  render(
+    <OfficeView
+      store={store}
+      mountRenderer={() => Promise.resolve(fake.renderer)}
+    />,
+  );
+  await act(async () => {});
+
+  expect(screen.getByRole("status").textContent).toBe("연결됨");
+  const details = screen.getByText("쉬는 중").closest("details");
+  expect(details).not.toBeNull();
+  expect(details?.open).toBe(false);
+  expect(details?.querySelector("summary")?.textContent).toBe("글 목록");
+});
+
+it("waiting 행이 있으면 document.title이 (기다림 1)로 시작한다", async () => {
+  const fake = fakeRenderer();
+  const store = manualStore({
+    connection: "open",
+    agents: [agent("a", { status: "waiting", waitingReason: "permission" })],
+  });
+  render(
+    <OfficeView
+      store={store}
+      mountRenderer={() => Promise.resolve(fake.renderer)}
+    />,
+  );
+  await act(async () => {});
+
+  expect(document.title).toBe("(기다림 1) agent-office");
+
+  act(() => {
+    store.set({ connection: "open", agents: [agent("a")] });
+  });
+  expect(document.title).toBe("agent-office");
+});
+
+it("mountRenderer가 던지면 에러 경계 문구와 글 목록이 보인다", async () => {
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  const store = manualStore({
+    connection: "open",
+    agents: [agent("a", { bubble: "쉬는 중", status: "idle" })],
+  });
+  render(
+    <OfficeView
+      store={store}
+      mountRenderer={() => {
+        throw new Error("WebGL 없음");
+      }}
+    />,
+  );
+
+  expect(await screen.findByText(FAILURE_TEXT)).toBeDefined();
+  expect(screen.getByText("쉬는 중")).toBeDefined();
+  expect(document.querySelector("details")).toBeNull();
+});
+
+it("StrictMode 이중 마운트 — 먼저 끝난 렌더러는 한 번 destroy, 남은 하나만 살아 있다", async () => {
+  const fakes: FakeRenderer[] = [];
+  const resolvers: (() => void)[] = [];
+  const mountRenderer = () => {
+    const fake = fakeRenderer();
+    fakes.push(fake);
+    return new Promise<OfficeRenderer>((resolve) => {
+      resolvers.push(() => {
+        resolve(fake.renderer);
+      });
+    });
+  };
+  const store = manualStore({ connection: "open", agents: [agent("a")] });
+  const { unmount } = render(
+    <StrictMode>
+      <OfficeView store={store} mountRenderer={mountRenderer} />
+    </StrictMode>,
+  );
+
+  for (const resolve of resolvers) resolve();
+  await act(async () => {});
+
+  expect(fakes).toHaveLength(2);
+  expect(fakes[0]?.destroy).toHaveBeenCalledTimes(1);
+  expect(fakes[0]?.callbacks).toHaveLength(0);
+  expect(fakes[1]?.destroy).not.toHaveBeenCalled();
+  expect(fakes[1]?.callbacks).toHaveLength(1);
+
+  unmount();
+  expect(fakes[1]?.destroy).toHaveBeenCalledTimes(1);
+});

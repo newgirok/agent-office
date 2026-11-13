@@ -1,0 +1,38 @@
+/* 사무실 화면 — 설계 §5.7·§6. 스크롤 영역(.viewport) 크기로 정수 배율을 정하고,
+   캔버스(.stage)는 가운데. 1×보다 작으면 margin: auto가 0이 되어 스크롤된다. */
+
+.connection {
+  margin: 0 0 0.5em;
+  font-family: monospace;
+  font-weight: bold;
+}
+
+.viewport {
+  display: flex;
+  height: calc(100vh - 9rem);
+  min-height: 192px;
+  overflow: auto;
+}
+
+.stage {
+  position: relative;
+  flex: none;
+  margin: auto;
+}
+
+/* 캔버스 왼쪽 위가 말풍선 좌표의 기준점 — 캔버스와 같은 상자. */
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+
+.list {
+  margin-top: 0.5em;
+}
+
+.list > summary {
+  cursor: pointer;
+  font-family: monospace;
+}

@@ -1,0 +1,55 @@
+/* 말풍선·이름표 — 설계 §5.6. 색은 사무실 팔레트(palette.ts)에서 골랐다.
+   글자 크기는 배율과 무관하게 고정(§5.7). */
+
+.tag {
+  position: absolute;
+  left: 0;
+  top: 0;
+  box-sizing: border-box;
+  color: #2b1d1a;
+  background: #fbf6ea;
+  border: 1px solid #2b1d1a;
+  font-family: system-ui, sans-serif;
+  pointer-events: none;
+}
+
+.tag[hidden] {
+  display: none;
+}
+
+.oneLine {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.bubble {
+  max-width: 16em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  box-shadow: 0 2px 0 rgb(43 29 26 / 25%);
+}
+
+.label {
+  max-width: 10em;
+  padding: 0 4px;
+  border-radius: 2px;
+  font-size: 10px;
+  line-height: 13px;
+  background: #f1e4c8;
+}
+
+.waiting {
+  border: 2px solid #ec9a3c;
+  font-weight: bold;
+}
+
+.failed {
+  border: 2px solid #c2413a;
+}
+
+.done {
+  border: 2px solid #4e7447;
+}

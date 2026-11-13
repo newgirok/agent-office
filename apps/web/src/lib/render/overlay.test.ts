@@ -1,0 +1,183 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it } from "vitest";
+import { lookFor } from "./character-look.ts";
+import type { CharacterFrame } from "./director.ts";
+import { createOverlay, type Overlay } from "./overlay.ts";
+import styles from "./overlay.module.css";
+
+function cls(name: string): string {
+  return styles[name] ?? "없음";
+}
+
+let container: HTMLDivElement;
+let overlay: Overlay;
+
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  overlay = createOverlay(container);
+});
+
+afterEach(() => {
+  overlay.destroy();
+  container.remove();
+});
+
+function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
+  return {
+    key: "a",
+    x: 100,
+    y: 90,
+    pose: "sit-type",
+    frame: 0,
+    icon: null,
+    look: lookFor("a"),
+    deskId: 0,
+    monitor: "text",
+    bubble: "auth.ts 읽는 중",
+    status: "working",
+    label: "app",
+    visible: true,
+    ...over,
+  };
+}
+
+function bubbleOf(key = "a"): HTMLElement {
+  const el = container.querySelector<HTMLElement>(
+    `[data-key="${key}"][data-part="bubble"]`,
+  );
+  if (el === null) throw new Error(`${key} 말풍선이 없다`);
+  return el;
+}
+
+function labelOf(key = "a"): HTMLElement {
+  const el = container.querySelector<HTMLElement>(
+    `[data-key="${key}"][data-part="label"]`,
+  );
+  if (el === null) throw new Error(`${key} 이름표가 없다`);
+  return el;
+}
+
+it("말풍선 글을 textContent로 적고, 위치는 논리 좌표 × 배율", () => {
+  overlay.update([frame()], 3);
+
+  const bubble = bubbleOf();
+  expect(bubble.textContent).toBe("auth.ts 읽는 중");
+  expect(bubble.style.transform).toContain(`${100 * 3}px`);
+  expect(bubble.hidden).toBe(false);
+});
+
+it("말풍선의 <b>x</b>는 글자 그대로 — 자식 요소가 생기지 않는다(S5)", () => {
+  overlay.update([frame({ bubble: "<b>x</b>" })], 2);
+
+  const bubble = bubbleOf();
+  expect(bubble.textContent).toBe("<b>x</b>");
+  expect(bubble.children).toHaveLength(0);
+  expect(container.querySelector("b")).toBeNull();
+});
+
+it("빈 말풍선은 숨긴다", () => {
+  overlay.update([frame({ bubble: "" })], 2);
+
+  expect(bubbleOf().hidden).toBe(true);
+  expect(labelOf().hidden).toBe(false);
+});
+
+it("말풍선은 한 줄 말줄임 클래스를 갖는다(80자)", () => {
+  overlay.update([frame({ bubble: "가".repeat(80) })], 2);
+
+  expect(bubbleOf().classList.contains(cls("oneLine"))).toBe(true);
+});
+
+it("상태별 클래스 — waiting·failed·done, waiting은 맨 위", () => {
+  overlay.update(
+    [
+      frame({ key: "w", status: "waiting", y: 50 }),
+      frame({ key: "f", status: "failed", y: 150 }),
+      frame({ key: "d", status: "done" }),
+    ],
+    2,
+  );
+
+  expect(bubbleOf("w").classList.contains(cls("waiting"))).toBe(true);
+  expect(labelOf("w").classList.contains(cls("waiting"))).toBe(true);
+  expect(bubbleOf("f").classList.contains(cls("failed"))).toBe(true);
+  expect(bubbleOf("d").classList.contains(cls("done"))).toBe(true);
+  expect(Number(bubbleOf("w").style.zIndex)).toBeGreaterThan(
+    Number(bubbleOf("f").style.zIndex),
+  );
+});
+
+it("아래쪽 캐릭터의 말풍선이 위에 온다", () => {
+  overlay.update(
+    [frame({ key: "up", y: 50 }), frame({ key: "low", y: 150 })],
+    1,
+  );
+
+  expect(Number(bubbleOf("low").style.zIndex)).toBeGreaterThan(
+    Number(bubbleOf("up").style.zIndex),
+  );
+});
+
+it("다음 update에 없는 key의 요소는 지운다", () => {
+  overlay.update([frame({ key: "a" }), frame({ key: "b" })], 2);
+  overlay.update([frame({ key: "b" })], 2);
+
+  expect(container.querySelector('[data-key="a"]')).toBeNull();
+  expect(bubbleOf("b")).toBeDefined();
+});
+
+it("visible: false면 말풍선·이름표 둘 다 숨긴다", () => {
+  overlay.update([frame({ visible: false })], 2);
+
+  expect(bubbleOf().hidden).toBe(true);
+  expect(labelOf().hidden).toBe(true);
+});
+
+it("이름표는 textContent === label, 발밑 가운데", () => {
+  overlay.update([frame({ label: "<i>reviewer</i>" })], 2);
+
+  const label = labelOf();
+  expect(label.textContent).toBe("<i>reviewer</i>");
+  expect(label.children).toHaveLength(0);
+  expect(label.style.transform).toContain(`${100 * 2}px`);
+});
+
+it("같은 글·같은 위치면 DOM에 다시 쓰지 않는다", () => {
+  overlay.update([frame()], 2);
+  const bubble = bubbleOf();
+  const textNode = bubble.firstChild;
+  const writes: string[] = [];
+  const observer = new MutationObserver((records) => {
+    for (const record of records) writes.push(record.type);
+  });
+  observer.observe(container, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+    characterData: true,
+  });
+
+  overlay.update([frame()], 2);
+
+  expect(observer.takeRecords()).toHaveLength(0);
+  observer.disconnect();
+  expect(writes).toHaveLength(0);
+  expect(bubble.firstChild).toBe(textNode);
+});
+
+it("배율이 바뀌면 위치만 다시 쓴다", () => {
+  overlay.update([frame()], 2);
+  const before = bubbleOf().style.transform;
+  overlay.update([frame()], 4);
+
+  expect(bubbleOf().style.transform).not.toBe(before);
+  expect(bubbleOf().style.transform).toContain(`${100 * 4}px`);
+});
+
+it("destroy는 모든 요소를 지운다", () => {
+  overlay.update([frame({ key: "a" }), frame({ key: "b" })], 2);
+  overlay.destroy();
+
+  expect(container.children).toHaveLength(0);
+});

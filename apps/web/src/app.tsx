@@ -1,6 +1,5 @@
 import type React from "react";
-import { EventListErrorBoundary } from "./features/event-list/event-list-error-boundary.tsx";
-import { EventList } from "./features/event-list/event-list.tsx";
+import { OfficeView } from "./features/office/office-view.tsx";
 import {
   createOfficeStore,
   type OfficeStore,
@@ -15,9 +14,7 @@ export function App(props: { store?: OfficeStore } = {}): React.JSX.Element {
   return (
     <>
       <h1>agent-office</h1>
-      <EventListErrorBoundary>
-        <EventList store={store} />
-      </EventListErrorBoundary>
+      <OfficeView store={store} />
     </>
   );
 }
