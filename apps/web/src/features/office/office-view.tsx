@@ -59,6 +59,7 @@ function OfficeStage(props: {
   store: OfficeStore;
   connection: OfficeSnapshot["connection"];
   mountRenderer: MountRenderer;
+  badge: string | undefined;
 }): JSX.Element {
   const hostRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -104,6 +105,7 @@ function OfficeStage(props: {
     <>
       <p className={styles.connection} role="status">
         {CONNECTION_LABEL[props.connection]}
+        {props.badge !== undefined ? ` · ${props.badge}` : ""}
       </p>
       <div className={styles.viewport}>
         <div ref={hostRef} className={styles.stage}>
@@ -123,6 +125,7 @@ function OfficeStage(props: {
 export function OfficeView(props: {
   store: OfficeStore;
   mountRenderer?: MountRenderer;
+  badge?: string;
 }): JSX.Element {
   const snapshot = useSyncExternalStore(
     props.store.subscribe,
@@ -139,6 +142,7 @@ export function OfficeView(props: {
         store={props.store}
         connection={snapshot.connection}
         mountRenderer={props.mountRenderer ?? mountPixi}
+        badge={props.badge}
       />
     </OfficeErrorBoundary>
   );

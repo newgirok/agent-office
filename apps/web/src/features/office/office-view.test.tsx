@@ -35,6 +35,24 @@ it("연결 상태 한 줄, 접힌 <details> 안의 글 목록", async () => {
   expect(details?.querySelector("summary")?.textContent).toBe("글 목록");
 });
 
+it("badge를 주면 연결 상태 한 줄에 같이 보인다(데모 표시)", async () => {
+  const fake = fakeRenderer();
+  const store = manualStore({
+    connection: "open",
+    agents: [],
+  });
+  render(
+    <OfficeView
+      store={store}
+      mountRenderer={() => Promise.resolve(fake.renderer)}
+      badge="데모"
+    />,
+  );
+  await act(async () => {});
+
+  expect(screen.getByRole("status").textContent).toBe("연결됨 · 데모");
+});
+
 it("waiting 행이 있으면 document.title이 (기다림 1)로 시작한다", async () => {
   const fake = fakeRenderer();
   const store = manualStore({
