@@ -132,7 +132,7 @@ function sameLook(a: AgentView, b: AgentView): boolean {
 }
 
 /** 있는(나가는 중이 아닌) 캐릭터에 새 상태가 왔다. */
-export function receive(c: Character, next: AgentView): void {
+export function receive(c: Character, next: AgentView, stage: Stage): void {
   if (c.phase === "showing" && !c.guide) {
     // 같은 모습이면 말풍선 등만 바로 바꾸고 표시 시간은 이어 간다.
     if (sameLook(next, c.target)) {
@@ -149,7 +149,12 @@ export function receive(c: Character, next: AgentView): void {
   c.pending = null;
   if (next.status === "waiting") {
     c.guide = false;
-    if (c.phase === "showing") walkAgain(c);
+    if (c.phase !== "showing") return;
+    // 이미 책상에 있으면 걷기로 바꾸지 않고 손 들기 표시를 새로 시작한다 —
+    // 그래야 이어 온 상태가 "걷는 중 온 상태"로 손 들기를 덮어쓰지 않는다.
+    const goal = destination(c, stage);
+    if (goal !== null && samePoint(goal, c.at)) c.since = null;
+    else walkAgain(c);
   }
 }
 

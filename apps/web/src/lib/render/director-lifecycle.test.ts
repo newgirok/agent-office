@@ -139,7 +139,10 @@ describe("createDirector — 긴 틱", () => {
 });
 
 describe("createDirector — 안내 장면", () => {
-  function withDelegatingMain(activity: "delegate" | "think") {
+  function withDelegatingMain(
+    activity: "delegate" | "think",
+    status: "working" | "waiting" = "working",
+  ) {
     const director = createDirector({ now: 0, reducedMotion: false });
     const main = agent("s", { activity });
     director.setAgents([main]);
@@ -151,6 +154,7 @@ describe("createDirector — 안내 장면", () => {
         agentId: "x",
         agentType: "reviewer",
         activity: "read",
+        status,
       }),
     ]);
     return director;
@@ -192,5 +196,15 @@ describe("createDirector — 안내 장면", () => {
       return sub.pose === "sit-read";
     });
     expect(at(frameOf(sat.frames, "s:x"))).toEqual(SEAT_1);
+  });
+
+  it("새 서브의 첫 상태가 waiting이면 회의실에 들르지 않고 책상으로 간다", () => {
+    const director = withDelegatingMain("delegate", "waiting");
+    const raised = tickUntil(director, 0, (frames) => {
+      const sub = frameOf(frames, "s:x");
+      expect(sub.x).toBeLessThan(MEETING[0]?.x ?? 0);
+      return sub.pose === "sit-raise-hand";
+    });
+    expect(at(frameOf(raised.frames, "s:x"))).toEqual(SEAT_1);
   });
 });

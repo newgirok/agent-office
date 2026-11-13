@@ -54,7 +54,8 @@ describe("createDirector — 자리·등장", () => {
     const first = frameOf(director.tick(50), "b");
     expect(at(first)).toEqual(DOOR);
     expect(isWalking(first)).toBe(true);
-    expect(first.monitor).toBeNull();
+    expect(first.deskId).toBe(0);
+    expect(first.monitor).toBe("text");
 
     const arrived = tickUntil(
       director,
@@ -98,6 +99,18 @@ describe("createDirector — 최소 표시 시간·기다림", () => {
   });
 });
 
+describe("createDirector — 같은 틱의 waiting → done", () => {
+  it("책상에서 waiting 다음 done이 오면 손 들기를 600ms 보인 뒤 기대앉는다", () => {
+    const director = seated();
+    director.tick(1000);
+    director.setAgents([agent("a", { status: "waiting" })]);
+    director.setAgents([agent("a", { status: "done" })]);
+    expect(frameOf(director.tick(1050), "a").pose).toBe("sit-raise-hand");
+    expect(frameOf(director.tick(1649), "a").pose).toBe("sit-raise-hand");
+    expect(frameOf(director.tick(1650), "a").pose).toBe("sit-lean-mug");
+  });
+});
+
 describe("createDirector — 걷기", () => {
   it("자료실로 걷는 중 edit이 오면 자료실을 거치지 않고 책상으로 방향을 바꾼다", () => {
     const director = seated();
@@ -134,6 +147,8 @@ describe("createDirector — 걷기", () => {
     let frame = frameOf(director.tick(arrivedAt + 50), "a");
     expect(frame.pose).toBe("stand-shelf");
     expect(at(frame)).toEqual(LIBRARY_0);
+    expect(frame.deskId).toBe(0);
+    expect(frame.monitor).toBe("on");
     expect(frameOf(director.tick(arrivedAt + 599), "a").pose).toBe(
       "stand-shelf",
     );
@@ -158,6 +173,7 @@ describe("createDirector — 걷기", () => {
     expect(frame.icon).toBe("alert");
     expect(frame.bubble).toBe("질문");
     expect(isWalking(frame)).toBe(true);
+    expect(frame.monitor).toBe("alert");
 
     const raised = tickUntil(
       director,

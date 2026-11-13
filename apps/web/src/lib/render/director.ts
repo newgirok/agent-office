@@ -47,6 +47,7 @@ export interface CharacterFrame {
   readonly icon: Icon | null;
   readonly look: CharacterLook;
   readonly deskId: number | null;
+  /** 자기 책상이 있으면(앉아 있든 아니든) `target`의 모니터 화면, 없으면 null. 빈 책상은 렌더러가 `off`로. */
   readonly monitor: MonitorScreen | null;
   readonly bubble: string;
   readonly status: Status;
@@ -109,7 +110,8 @@ export function createDirector(options: {
 
   /** 같은 세션의 메인이 회의실에서 손짓 중이면 새 서브는 그 옆 칸에 들른다. */
   function shouldGuide(view: AgentView): boolean {
-    if (view.agentId === null) return false;
+    // 첫 상태가 waiting이면 들르지 않고 곧장 책상으로(기다림을 늦추지 않음).
+    if (view.agentId === null || view.status === "waiting") return false;
     return [...cast.values()].some(
       (c) =>
         c.phase !== "leaving" &&
@@ -146,11 +148,6 @@ export function createDirector(options: {
     const seat: Seat = leaving ? { kind: "hidden" } : seating.seatOf(c.key);
     const spec = poseFor(c.target);
     const pose = poseOf(c, seat);
-    const atDesk =
-      c.phase === "showing" &&
-      !c.guide &&
-      spec.place.kind === "seat" &&
-      atOwnDesk(c, seat);
     return {
       key: c.key,
       x: Math.round(c.at.x),
@@ -160,7 +157,8 @@ export function createDirector(options: {
       icon: spec.icon,
       look: c.look,
       deskId: seat.kind === "desk" ? seat.deskId : null,
-      monitor: atDesk ? spec.monitor : null,
+      // 자기 책상이 있으면 앉아 있든 아니든 지금 향하는 모습의 화면(§5.1·§5.3).
+      monitor: seat.kind === "desk" ? spec.monitor : null,
       bubble: c.target.bubble,
       status: c.target.status,
       label: labelOf(c.target),
@@ -189,7 +187,7 @@ export function createDirector(options: {
           seating.add(view.key);
           rejoin(c, view);
         } else {
-          receive(c, view);
+          receive(c, view, stage);
         }
       }
       // 승격은 tick마다 seatOf로 다시 읽으므로 쌓인 목록은 비우기만 한다.

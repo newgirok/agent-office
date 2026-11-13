@@ -22,7 +22,11 @@ const main = agent("s", { folder: "office", activity: "think" });
 
 describe("재생 — 1단계 재현 순서", () => {
   it("질문 → Esc → 끝남: 손 들기가 600ms 보인 뒤 기대앉기", () => {
-    const waiting = { status: "waiting", activity: null } as const;
+    const waiting = {
+      status: "waiting",
+      waitingReason: "question",
+      activity: null,
+    } as const;
     const samples = replay(
       [
         snapshot(main),
