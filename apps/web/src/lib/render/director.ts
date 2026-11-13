@@ -1,0 +1,211 @@
+/**
+ * 캐릭터 감독 — 설계 §5.2·§5.4·§5.5·§5.6.
+ *
+ * 스토어의 `AgentView[]`를 `setAgents`로 받아 key별 캐릭터(상태 기계:
+ * `character-machine.ts`)를 만들고·바꾸고·내보내며, `tick(now)`마다 그릴
+ * `CharacterFrame[]`을 낸다. 시간은 인자로만 받는다(같은 입력 → 같은 출력).
+ * 그리는 루프가 멈추지 않게 `setAgents`·`tick`은 어떤 입력에도 던지지 않는다.
+ */
+
+import type { AgentView, Status } from "@agent-office/shared/screen";
+import type { Character, Stage } from "./character-machine.ts";
+import {
+  MAX_TICK_MS,
+  createCharacter,
+  placeAtDestination,
+  receive,
+  rejoin,
+  startLeaving,
+  step,
+} from "./character-machine.ts";
+import type { CharacterLook } from "./character-look.ts";
+import { lookFor } from "./character-look.ts";
+import { samePoint, walkPose } from "./movement.ts";
+import { DESKS } from "./office-layout.ts";
+import { poseFor } from "./pose-for.ts";
+import type { Seat } from "./seating.ts";
+import { createSeating, createZoneSlots } from "./seating.ts";
+import type { Icon, Pose } from "./sprites/character-sprites.ts";
+import { POSE_FRAMES } from "./sprites/character-sprites.ts";
+import type { MonitorScreen } from "./sprites/office-sprites.ts";
+
+export {
+  MAX_TICK_MS,
+  MIN_POSE_MS,
+  WALK_TILES_PER_SEC,
+} from "./character-machine.ts";
+
+/** 12fps — 83ms마다 다음 프레임. */
+const FRAME_MS = 83;
+
+export interface CharacterFrame {
+  readonly key: string;
+  readonly x: number;
+  readonly y: number;
+  readonly pose: Pose;
+  readonly frame: number;
+  readonly icon: Icon | null;
+  readonly look: CharacterLook;
+  readonly deskId: number | null;
+  readonly monitor: MonitorScreen | null;
+  readonly bubble: string;
+  readonly status: Status;
+  readonly label: string;
+  readonly visible: boolean;
+}
+
+export interface Director {
+  setAgents(agents: readonly AgentView[]): void;
+  tick(now: number): readonly CharacterFrame[];
+  readonly reducedMotion: boolean;
+}
+
+function labelOf(view: AgentView): string {
+  return view.agentId === null
+    ? view.folder
+    : (view.agentType ?? "서브에이전트");
+}
+
+function isDelegating(view: AgentView): boolean {
+  return view.status === "working" && view.activity === "delegate";
+}
+
+/** 배정만 책상이 아니라 실제로 자기 좌석에 와 있는가(승격 직후엔 아직 휴게 칸). */
+function atOwnDesk(c: Character, seat: Seat): boolean {
+  if (seat.kind !== "desk") return false;
+  const point = DESKS[seat.deskId]?.seat;
+  return point !== undefined && samePoint(c.at, point);
+}
+
+function poseOf(c: Character, seat: Seat): Pose {
+  if (c.phase !== "showing") return walkPose(c.at, c.path[0]);
+  const spec = poseFor(c.target);
+  if (c.guide) return "stand";
+  if (spec.place.kind === "zone" || atOwnDesk(c, seat)) return spec.pose;
+  // 휴게 칸 — 앉는 자세 대신 서 있는다(아이콘·말풍선은 그대로).
+  return "stand";
+}
+
+function frameNumber(pose: Pose, now: number, reducedMotion: boolean): number {
+  const count = POSE_FRAMES[pose].length;
+  if (reducedMotion || count <= 1) return 0;
+  const index = Math.floor(now / FRAME_MS) % count;
+  return index < 0 ? index + count : index;
+}
+
+export function createDirector(options: {
+  now: number;
+  reducedMotion: boolean;
+}): Director {
+  const seating = createSeating();
+  const stage: Stage = {
+    seating,
+    zones: createZoneSlots(),
+    reducedMotion: options.reducedMotion,
+  };
+  const cast = new Map<string, Character>();
+  let started = false;
+  let lastNow = Number.isFinite(options.now) ? options.now : 0;
+
+  /** 같은 세션의 메인이 회의실에서 손짓 중이면 새 서브는 그 옆 칸에 들른다. */
+  function shouldGuide(view: AgentView): boolean {
+    if (view.agentId === null) return false;
+    return [...cast.values()].some(
+      (c) =>
+        c.phase !== "leaving" &&
+        c.target.agentId === null &&
+        c.target.sessionId === view.sessionId &&
+        isDelegating(c.target),
+    );
+  }
+
+  function admit(view: AgentView, first: boolean): void {
+    seating.add(view.key);
+    const c = createCharacter(
+      view,
+      lookFor(view.key),
+      !first && shouldGuide(view),
+    );
+    if (first) placeAtDestination(c, stage);
+    cast.set(view.key, c);
+  }
+
+  function dismiss(c: Character): void {
+    const wasHidden = seating.seatOf(c.key).kind === "hidden";
+    seating.remove(c.key);
+    if (wasHidden) {
+      stage.zones.release(c.key);
+      cast.delete(c.key);
+    } else {
+      startLeaving(c, stage);
+    }
+  }
+
+  function frameFor(c: Character, now: number): CharacterFrame {
+    const leaving = c.phase === "leaving";
+    const seat: Seat = leaving ? { kind: "hidden" } : seating.seatOf(c.key);
+    const spec = poseFor(c.target);
+    const pose = poseOf(c, seat);
+    const atDesk =
+      c.phase === "showing" &&
+      !c.guide &&
+      spec.place.kind === "seat" &&
+      atOwnDesk(c, seat);
+    return {
+      key: c.key,
+      x: Math.round(c.at.x),
+      y: Math.round(c.at.y),
+      pose,
+      frame: frameNumber(pose, now, stage.reducedMotion),
+      icon: spec.icon,
+      look: c.look,
+      deskId: seat.kind === "desk" ? seat.deskId : null,
+      monitor: atDesk ? spec.monitor : null,
+      bubble: c.target.bubble,
+      status: c.target.status,
+      label: labelOf(c.target),
+      visible: leaving || seat.kind !== "hidden",
+    };
+  }
+
+  return {
+    reducedMotion: options.reducedMotion,
+
+    setAgents(agents) {
+      const first = !started;
+      started = true;
+      const byKey = new Map<string, AgentView>();
+      for (const view of agents) byKey.set(view.key, view);
+
+      // 먼저 내보내야 빈 책상에 새 key가 바로 앉는다.
+      for (const c of [...cast.values()]) {
+        if (!byKey.has(c.key) && c.phase !== "leaving") dismiss(c);
+      }
+      for (const view of byKey.values()) {
+        const c = cast.get(view.key);
+        if (c === undefined) {
+          admit(view, first);
+        } else if (c.phase === "leaving") {
+          seating.add(view.key);
+          rejoin(c, view);
+        } else {
+          receive(c, view);
+        }
+      }
+      // 승격은 tick마다 seatOf로 다시 읽으므로 쌓인 목록은 비우기만 한다.
+      seating.promoted();
+    },
+
+    tick(now) {
+      const at = Number.isFinite(now) ? now : lastNow;
+      const dt = Math.min(MAX_TICK_MS, Math.max(0, at - lastNow));
+      lastNow = at;
+      const frames: CharacterFrame[] = [];
+      for (const c of [...cast.values()]) {
+        if (step(c, at, dt, stage)) frames.push(frameFor(c, at));
+        else cast.delete(c.key);
+      }
+      return frames;
+    },
+  };
+}
