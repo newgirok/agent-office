@@ -26,7 +26,7 @@ import {
   isRemoteDebuggingRequested,
 } from "./app-security.ts";
 import { readJsonFile, writeJsonFileAtomic } from "./json-file.ts";
-import { parseSettings, type Settings } from "./settings.ts";
+import { loadInitialSettings, saveSettingsFile } from "./settings-file.ts";
 import { startEmbeddedServer } from "./server-host.ts";
 import { createAgentOfficeTray } from "./tray.ts";
 import { startNotifier } from "./notifier.ts";
@@ -60,10 +60,6 @@ function windowStatePath(): string {
   return join(app.getPath("userData"), "window-state.json");
 }
 
-function settingsPath(): string {
-  return join(app.getPath("userData"), "settings.json");
-}
-
 function saveWindowStateFile(state: WindowState): void {
   try {
     writeJsonFileAtomic(windowStatePath(), state);
@@ -72,12 +68,15 @@ function saveWindowStateFile(state: WindowState): void {
   }
 }
 
-function saveSettingsFile(settings: Settings): void {
-  try {
-    writeJsonFileAtomic(settingsPath(), settings);
-  } catch {
-    console.error("설정을 저장하지 못했어요");
-  }
+/**
+ * 다시 시도(트레이 메뉴) — 지금 프로세스가 끝난 뒤 새로 띄운다(Electron의 relauncher가 이
+ * 프로세스가 끝나기를 기다렸다가 띄우므로 단일 인스턴스 잠금과 부딪히지 않는다).
+ * `app.exit`은 `before-quit`을 건너뛰어 트레이 아이콘이 남지 않게 먼저 치운다.
+ */
+function relaunchApp(): void {
+  officeTray?.destroy();
+  app.relaunch();
+  app.exit(0);
 }
 
 function showOfficeWindow(): void {
@@ -138,10 +137,10 @@ async function start(): Promise<void> {
     readToken,
     tokenHome: agentOfficeHome(process.env, homedir()),
   });
-  const initialSettings = parseSettings(readJsonFile(settingsPath()));
+  const initialSettings = loadInitialSettings(APP_ID);
 
   if (running === null) {
-    // 조용히 죽지 않는다 — 트레이를 오류 상태로 띄워 두고 "끝내기"로만 끝낸다.
+    // 조용히 죽지 않는다 — 트레이를 오류 상태로 띄워 두고 "다시 시도"·"끝내기"를 준다.
     console.error(
       state.kind === "failed"
         ? state.message
@@ -155,9 +154,10 @@ async function start(): Promise<void> {
       toggleWindow: toggleOfficeWindow,
       openWindow: showOfficeWindow,
       quit: () => app.quit(),
+      retry: relaunchApp,
       saveSettings: saveSettingsFile,
       saveWindowState: saveWindowStateFile,
-    });
+    }).tray;
     return;
   }
 
@@ -174,7 +174,7 @@ async function start(): Promise<void> {
     isQuitting: () => quitting,
     saveState: saveWindowStateFile,
   });
-  officeTray = createAgentOfficeTray({
+  const agentOfficeTray = createAgentOfficeTray({
     server: state,
     running,
     window: officeWindow,
@@ -182,12 +182,14 @@ async function start(): Promise<void> {
     toggleWindow: toggleOfficeWindow,
     openWindow: showOfficeWindow,
     quit: () => app.quit(),
+    retry: relaunchApp,
     saveSettings: saveSettingsFile,
     saveWindowState: saveWindowStateFile,
   });
+  officeTray = agentOfficeTray.tray;
   startNotifier({
     running,
-    readSettings: () => parseSettings(readJsonFile(settingsPath())),
+    readSettings: agentOfficeTray.currentSettings,
     showWindow: showOfficeWindow,
   });
   officeWindow.once("ready-to-show", showOfficeWindow);
@@ -205,6 +207,9 @@ if (
 } else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  // 두 번째 실행은 창만 보인다 — 여기서 relaunch하면 안 된다: 확인 응답 전에 끝나면 두 번째
+  // 프로세스가 잠금을 가져가 시작하고, 우리 relaunch가 다시 두 번째 실행이 되어 끝없이 돈다
+  // (실제로 확인). 서버 실패 뒤 다시 시도는 트레이 메뉴로만.
   app.on("second-instance", showOfficeWindow);
   start().catch(() => {
     console.error("앱을 시작하지 못했어요");

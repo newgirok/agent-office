@@ -2,8 +2,9 @@
  * 알림 접착 — 3단계 설계 §3.5, 컨트롤러 결정(Ruling 17). 단위 테스트 없음(판단은 순수 모듈
  * `notify-decider.ts`에, 여기는 서버 `subscribe`·`Notification`에 잇기만 한다).
  *
- * main이 서버 상태를 직접 받는다(WS를 다시 열지 않음). 설정은 알릴 때마다 다시 읽어
- * 메뉴에서 바꾸면 바로 반영한다(`readSettings`).
+ * main이 서버 상태를 직접 받는다(WS를 다시 열지 않음). 설정은 알릴 때마다 트레이가 들고
+ * 있는 지금 값을 읽어(`readSettings`, 파일을 다시 읽지 않음) 메뉴에서 바꾸면 바로 반영하고,
+ * 저장이 실패해도 메뉴와 같은 값을 쓴다.
  */
 
 import { Notification } from "electron";

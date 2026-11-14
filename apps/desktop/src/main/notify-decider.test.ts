@@ -142,6 +142,20 @@ describe("createNotifyDecider", () => {
     expect(decider.next([agent("a", "waiting")], 5000, ON)).toEqual([]); // 4초 뒤, 쿨다운 안
   });
 
+  it("쿨다운은 종류별 — waiting 알림 직후(5초 안) done이 되면 done 알림 1개", () => {
+    const decider = createNotifyDecider({ cooldownMs: 15000 });
+    decider.next([agent("a", "working")], 0, ON);
+    decider.next([agent("a", "waiting")], 1000, ON); // waiting 알림, t=1000
+    expect(decider.next([agent("a", "done")], 5000, ON)).toEqual([
+      {
+        keys: ["a"],
+        kind: "done",
+        title: "에이전트 사무실",
+        body: "에이전트가 일을 마쳤어요",
+      },
+    ]);
+  });
+
   it("쿨다운에 걸린 key는 빼고, 나머지만 묶어 하나만 알린다(개수는 전체 waiting 수)", () => {
     const decider = createNotifyDecider({ cooldownMs: 15000 });
     decider.next([agent("a", "working"), agent("b", "working")], 0, ON);

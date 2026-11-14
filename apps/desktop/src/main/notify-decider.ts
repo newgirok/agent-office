@@ -10,10 +10,12 @@
 import type { AgentView, Status } from "@agent-office/shared";
 import type { Settings } from "./settings.ts";
 
+type NotifyKind = "waiting" | "done";
+
 export interface NotifyDecision {
   /** 묶인 알림에 들어간 key들(쿨다운을 지나 실제로 이 알림에 포함된 것만). */
   readonly keys: readonly string[];
-  readonly kind: "waiting" | "done";
+  readonly kind: NotifyKind;
   readonly title: string;
   readonly body: string;
 }
@@ -36,10 +38,14 @@ export function createNotifyDecider(options: { cooldownMs: number }): {
 } {
   let hasBaseline = false;
   const lastStatus = new Map<string, Status>();
-  const lastNotifiedAt = new Map<string, number>();
+  // 종류별로 따로 잰다 — 기다림 알림 직후 끝나도 끝남 알림이 묻히지 않게.
+  const lastNotifiedAt: Record<NotifyKind, Map<string, number>> = {
+    waiting: new Map(),
+    done: new Map(),
+  };
 
-  function onCooldown(key: string, now: number): boolean {
-    const last = lastNotifiedAt.get(key);
+  function onCooldown(kind: NotifyKind, key: string, now: number): boolean {
+    const last = lastNotifiedAt[kind].get(key);
     return last !== undefined && now - last < options.cooldownMs;
   }
 
@@ -52,7 +58,8 @@ export function createNotifyDecider(options: { cooldownMs: number }): {
     for (const key of lastStatus.keys()) {
       if (!currentKeys.has(key)) {
         lastStatus.delete(key);
-        lastNotifiedAt.delete(key);
+        lastNotifiedAt.waiting.delete(key);
+        lastNotifiedAt.done.delete(key);
       }
     }
 
@@ -81,7 +88,7 @@ export function createNotifyDecider(options: { cooldownMs: number }): {
 
     if (settings.notifyWaiting && waitingTransitions.length > 0) {
       const eligible = waitingTransitions.filter(
-        (key) => !onCooldown(key, now),
+        (key) => !onCooldown("waiting", key, now),
       );
       if (eligible.length > 0) {
         const waitingCount = agents.filter(
@@ -94,13 +101,15 @@ export function createNotifyDecider(options: { cooldownMs: number }): {
           body: waitingBody(waitingCount),
         });
         for (const key of eligible) {
-          lastNotifiedAt.set(key, now);
+          lastNotifiedAt.waiting.set(key, now);
         }
       }
     }
 
     if (settings.notifyDone && doneTransitions.length > 0) {
-      const eligible = doneTransitions.filter((key) => !onCooldown(key, now));
+      const eligible = doneTransitions.filter(
+        (key) => !onCooldown("done", key, now),
+      );
       if (eligible.length > 0) {
         decisions.push({
           keys: eligible,
@@ -109,7 +118,7 @@ export function createNotifyDecider(options: { cooldownMs: number }): {
           body: DONE_BODY,
         });
         for (const key of eligible) {
-          lastNotifiedAt.set(key, now);
+          lastNotifiedAt.done.set(key, now);
         }
       }
     }

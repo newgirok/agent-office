@@ -4,7 +4,10 @@
  *
  * 서버가 떠 있으면 `running.subscribe`로 상태가 바뀔 때만(= `nextTrayDisplay`가 null이
  * 아닐 때만) 아이콘·툴팁을 다시 그린다. 서버가 못 떴으면(`window`도 없음) 아이콘은 한 번
- * error로 고정되고, 메뉴에서 "끝내기"만 뜻이 있다.
+ * error로 고정되고, 메뉴에서 "다시 시도"·"끝내기"만 뜻이 있다.
+ *
+ * 설정은 여기 하나만 들고 있다 — 알림도 `currentSettings()`로 같은 값을 읽는다(저장이 실패해도
+ * 메뉴와 알림이 어긋나지 않게).
  */
 
 import {
@@ -36,6 +39,8 @@ export interface TrayOptions {
   toggleWindow: () => void;
   openWindow: () => void;
   quit: () => void;
+  /** 서버가 못 떴을 때 "다시 시도" — 앱을 다시 띄운다. */
+  retry: () => void;
   saveSettings: (settings: Settings) => void;
   saveWindowState: (state: WindowState) => void;
 }
@@ -72,7 +77,13 @@ function buildTrayImage(state: TrayState): NativeImage {
   return image;
 }
 
-export function createAgentOfficeTray(options: TrayOptions): Tray {
+export interface AgentOfficeTray {
+  tray: Tray;
+  /** 메뉴가 들고 있는 지금 설정(파일을 다시 읽지 않음). */
+  currentSettings: () => Settings;
+}
+
+export function createAgentOfficeTray(options: TrayOptions): AgentOfficeTray {
   const tray = new Tray(buildTrayImage("none"));
   let settings = options.initialSettings;
   let display: TrayDisplay | null = null;
@@ -148,8 +159,15 @@ export function createAgentOfficeTray(options: TrayOptions): Tray {
         },
       },
       { type: "separator" },
+      ...retryItems(),
       { label: "끝내기", click: () => options.quit() },
     ];
+  }
+
+  function retryItems(): MenuItemConstructorOptions[] {
+    return options.server.kind === "running"
+      ? []
+      : [{ label: "다시 시도", click: () => options.retry() }];
   }
 
   tray.on("click", () => options.toggleWindow());
@@ -161,5 +179,5 @@ export function createAgentOfficeTray(options: TrayOptions): Tray {
     applyAgents([]);
   }
 
-  return tray;
+  return { tray, currentSettings: () => settings };
 }

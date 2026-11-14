@@ -90,6 +90,9 @@ export function createOfficeWindow(options: {
     minWidth: MIN_SIZE.width,
     minHeight: MIN_SIZE.height,
     frame: false,
+    // 창 전체가 끌기 영역이라 두 번 클릭이 최대화로 이어진다 — 최대화·전체 화면을 끈다.
+    maximizable: false,
+    fullscreenable: false,
     show: false,
     title: "에이전트 사무실",
     webPreferences: { ...WEB_PREFERENCES, preload: options.preloadPath },
