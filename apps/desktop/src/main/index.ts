@@ -29,6 +29,7 @@ import { readJsonFile, writeJsonFileAtomic } from "./json-file.ts";
 import { parseSettings, type Settings } from "./settings.ts";
 import { startEmbeddedServer } from "./server-host.ts";
 import { createAgentOfficeTray } from "./tray.ts";
+import { startNotifier } from "./notifier.ts";
 import { createOfficeWindow, installAppGuards } from "./window.ts";
 import {
   parseWindowState,
@@ -183,6 +184,11 @@ async function start(): Promise<void> {
     quit: () => app.quit(),
     saveSettings: saveSettingsFile,
     saveWindowState: saveWindowStateFile,
+  });
+  startNotifier({
+    running,
+    readSettings: () => parseSettings(readJsonFile(settingsPath())),
+    showWindow: showOfficeWindow,
   });
   officeWindow.once("ready-to-show", showOfficeWindow);
   await officeWindow.loadURL(APP_URL);
