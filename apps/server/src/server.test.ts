@@ -1,6 +1,7 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { request as httpRequest } from "node:http";
 import { WebSocket } from "ws";
+import type { AgentView } from "@agent-office/shared";
 import { startServer, type RunningServer } from "./server.ts";
 
 const running: RunningServer[] = [];
@@ -114,5 +115,105 @@ describe("startServer", () => {
     expect(Date.now() - start).toBeLessThan(1000);
 
     ws.terminate();
+  });
+});
+
+describe("RunningServer.subscribe", () => {
+  const TOKEN = "t";
+
+  async function startForSubscribe(): Promise<RunningServer> {
+    const s = await startServer(0, { getToken: () => TOKEN });
+    running.push(s);
+    return s;
+  }
+
+  async function postSessionStart(port: number, sessionId: string) {
+    const res = await fetch(`http://127.0.0.1:${port}/events`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${TOKEN}`,
+      },
+      body: JSON.stringify({
+        hook_event_name: "SessionStart",
+        session_id: sessionId,
+        cwd: "/tmp",
+        source: "startup",
+      }),
+    });
+    expect(res.status).toBe(204);
+  }
+
+  it("등록 즉시 지금 목록([])으로 한 번 부른다", async () => {
+    const s = await startForSubscribe();
+    const calls: (readonly AgentView[])[] = [];
+    s.subscribe((agents) => calls.push(agents));
+    expect(calls).toEqual([[]]);
+  });
+
+  it("/events로 이벤트 하나 → 바뀐 뒤 전체 목록(행 하나)으로 부른다", async () => {
+    const s = await startForSubscribe();
+    const calls: (readonly AgentView[])[] = [];
+    s.subscribe((agents) => calls.push(agents));
+    await postSessionStart(s.port, "s1");
+    expect(calls).toHaveLength(2);
+    expect(calls[1]).toHaveLength(1);
+    expect(calls[1]?.[0]?.key).toBe("s1");
+  });
+
+  it("해제한 뒤에는 부르지 않는다", async () => {
+    const s = await startForSubscribe();
+    const listener = vi.fn();
+    const unsubscribe = s.subscribe(listener);
+    unsubscribe();
+    await postSessionStart(s.port, "s1");
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("리스너가 던져도 서버는 계속 — 다음 이벤트도 처리하고 다른 리스너도 부른다", async () => {
+    const s = await startForSubscribe();
+    let thrown = 0;
+    s.subscribe(() => {
+      thrown += 1;
+      throw new Error("listener boom");
+    });
+    const calls: (readonly AgentView[])[] = [];
+    s.subscribe((agents) => calls.push(agents));
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await postSessionStart(s.port, "s1");
+      await postSessionStart(s.port, "s2");
+    } finally {
+      errorSpy.mockRestore();
+    }
+    expect(thrown).toBe(3); // 등록 즉시 1 + 이벤트 2
+    expect(
+      calls
+        .at(-1)
+        ?.map((a) => a.key)
+        .sort(),
+    ).toEqual(["s1", "s2"]);
+  });
+
+  it("리스너가 받은 목록·행을 고치려 해도 서버 상태는 그대로", async () => {
+    const s = await startForSubscribe();
+    s.subscribe((agents) => {
+      const rows = agents as AgentView[];
+      const first = rows[0];
+      if (first !== undefined) {
+        first.bubble = "변조";
+      }
+      rows.length = 0;
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await postSessionStart(s.port, "s1");
+    } finally {
+      errorSpy.mockRestore();
+    }
+    const seen: (readonly AgentView[])[] = [];
+    s.subscribe((agents) => seen.push(agents));
+    expect(seen[0]).toHaveLength(1);
+    expect(seen[0]?.[0]?.bubble).not.toBe("변조");
   });
 });

@@ -2,13 +2,18 @@
  * 경로 — 설계 §4.4 "경로"·"처리 순서".
  *
  * `POST /events`는 경비를 모두 통과해야 상태를 바꾸고 중계하며, 그 밖의 어떤 경우에도
- * 본문 없는 `204`만 돌려준다(S3·S8). `GET /ws`는 Origin·Host를 통과해야 업그레이드한다(S2).
- * 막힌 이유는 화면이 아니라 메모리 카운터로만 센다 — 요청 본문·헤더 값은 세지 않는다.
+ * 본문 없는 `204`만 돌려준다(S3·S8). `GET /ws`는 Origin·Host를 통과하고, 읽기 토큰이
+ * 주어졌으면 쿼리 `token`까지 맞아야 업그레이드한다(S2, 3단계 §3.4).
+ * 막힌 이유는 화면이 아니라 메모리 카운터로만 센다 — 요청 본문·헤더 값·토큰은 세지 않는다.
+ *
+ * `staticDir`가 있으면 빌드된 화면을 `GET`·`HEAD`로 내보낸다(3단계 §3.3) — `/events`·`/ws`
+ * 뒤에 등록해 두 경로와 겹치지 않는다.
  */
 
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { upgradeWebSocket } from "@hono/node-server";
+import { serveStatic } from "@hono/node-server/serve-static";
 import { WebSocket } from "ws";
 import {
   parseHookInput,
@@ -18,6 +23,7 @@ import type { OfficeState } from "./state.ts";
 import type { Hub } from "./ws-hub.ts";
 import { isAllowedHost, isAllowedOrigin } from "./guards.ts";
 import { tokenMatches } from "./token.ts";
+import { readTokenMatches } from "./read-token.ts";
 import type { DropCounter, DropReason } from "./drop-counter.ts";
 
 const MAX_EVENT_BODY_BYTES = 1024 * 1024;
@@ -28,12 +34,17 @@ export function createApp(deps: {
   state: OfficeState;
   getToken: () => string | null;
   serverPort: number;
-  webPort: number;
+  webPorts: readonly number[];
+  /** 주어지면 `/ws`가 쿼리 `token`을 이 값과 비교한다. 없으면 Origin·Host만. */
+  readToken?: string | undefined;
+  /** 주어지면 이 폴더의 파일을 `/`에 내보낸다. 없으면 정적 서빙 없음. */
+  staticDir?: string | undefined;
   hub: Hub;
   now(): number;
   drops: DropCounter;
 }): Hono {
-  const { state, getToken, serverPort, webPort, hub, drops } = deps;
+  const { state, getToken, serverPort, webPorts, readToken, staticDir } = deps;
+  const { hub, drops } = deps;
 
   function countDrop(reason: DropReason): Response {
     drops.count(reason);
@@ -127,9 +138,21 @@ export function createApp(deps: {
     "/ws",
     async (c, next) => {
       if (
-        !isAllowedOrigin(c.req.header("origin"), webPort) ||
+        !isAllowedOrigin(c.req.header("origin"), webPorts) ||
         !isAllowedHost(c.req.header("host"), serverPort)
       ) {
+        return c.body(null, 403);
+      }
+      return next();
+    },
+    async (c, next) => {
+      // Origin·Host를 통과한 뒤에만 토큰을 본다 — 남의 웹사이트가 보낸 요청은 토큰
+      // 이유로 세지 않는다. 토큰 값은 어디에도 남기지 않는다(S4).
+      if (
+        readToken !== undefined &&
+        !readTokenMatches(readToken, c.req.query("token") ?? null)
+      ) {
+        drops.count("ws-token");
         return c.body(null, 403);
       }
       return next();
@@ -150,6 +173,22 @@ export function createApp(deps: {
       },
     })),
   );
+
+  if (staticDir !== undefined) {
+    // DNS 리바인딩(S2): 화면 파일도 서버 자신의 주소로 온 요청에만 준다.
+    app.get(
+      "/*",
+      async (c, next) => {
+        if (!isAllowedHost(c.req.header("host"), serverPort)) {
+          return c.body(null, 403);
+        }
+        return next();
+      },
+      // `..`·`\`·`//` 조각과 `%`가 든 경로는 라이브러리가 거절한다(`allowPercentInPath`
+      // 기본 false) — 폴더 밖 파일은 주지 않는다(app-static·server-static 테스트).
+      serveStatic({ root: staticDir }),
+    );
+  }
 
   return app;
 }

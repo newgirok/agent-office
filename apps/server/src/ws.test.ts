@@ -13,7 +13,7 @@ afterEach(async () => {
 async function startTestServer(): Promise<RunningServer> {
   const s = await startServer(0, {
     getToken: () => TOKEN,
-    webPort: WEB_PORT,
+    webPorts: [WEB_PORT],
   });
   running.push(s);
   return s;
@@ -108,7 +108,7 @@ describe("startServer — 빈 토큰", () => {
   it('startServer(0, { getToken: () => "" })는 토큰 없음처럼 모든 이벤트를 버린다(상태도 안 바뀜)', async () => {
     const s = await startServer(0, {
       getToken: () => "",
-      webPort: WEB_PORT,
+      webPorts: [WEB_PORT],
     });
     running.push(s);
 
@@ -132,6 +132,70 @@ describe("startServer — 빈 토큰", () => {
     });
     const snapshot = await waitForMessage(ws);
     expect(snapshot).toEqual({ type: "snapshot", agents: [] });
+    ws.close();
+  });
+});
+
+describe("GET /ws — 읽기 토큰(실제 서버)", () => {
+  const READ_TOKEN = "r".repeat(64);
+
+  async function startWithReadToken(): Promise<RunningServer> {
+    const s = await startServer(0, {
+      getToken: () => TOKEN,
+      webPorts: [WEB_PORT],
+      readToken: READ_TOKEN,
+    });
+    running.push(s);
+    return s;
+  }
+
+  function rejectedStatus(ws: WebSocket): Promise<number | undefined> {
+    return new Promise((resolve) => {
+      ws.once("unexpected-response", (_req, res) => {
+        resolve(res.statusCode);
+      });
+    });
+  }
+
+  it("맞는 토큰 쿼리 → 업그레이드되고 첫 메시지가 snapshot", async () => {
+    const s = await startWithReadToken();
+    const ws = new WebSocket(
+      `ws://127.0.0.1:${s.port}/ws?token=${READ_TOKEN}`,
+      { origin: `http://127.0.0.1:${WEB_PORT}` },
+    );
+    const msg = await waitForMessage(ws);
+    expect(msg).toEqual({ type: "snapshot", agents: [] });
+    ws.close();
+  });
+
+  it("토큰 없음 → 403으로 거절", async () => {
+    const s = await startWithReadToken();
+    const ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws`, {
+      origin: `http://127.0.0.1:${WEB_PORT}`,
+    });
+    expect(await rejectedStatus(ws)).toBe(403);
+  });
+
+  it("틀린 토큰 → 403으로 거절", async () => {
+    const s = await startWithReadToken();
+    const ws = new WebSocket(`ws://127.0.0.1:${s.port}/ws?token=wrong`, {
+      origin: `http://127.0.0.1:${WEB_PORT}`,
+    });
+    expect(await rejectedStatus(ws)).toBe(403);
+  });
+
+  it("허용 Origin 목록의 다른 포트(앱 모드: 서버 자신)로도 붙는다", async () => {
+    const s = await startServer(0, {
+      webPorts: [WEB_PORT, 4280],
+      readToken: READ_TOKEN,
+    });
+    running.push(s);
+    const ws = new WebSocket(
+      `ws://127.0.0.1:${s.port}/ws?token=${READ_TOKEN}`,
+      { origin: "http://127.0.0.1:4280" },
+    );
+    const msg = await waitForMessage(ws);
+    expect((msg as { type: string }).type).toBe("snapshot");
     ws.close();
   });
 });

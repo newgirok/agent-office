@@ -3,25 +3,94 @@ import type { WebSocketServerLike } from "@hono/node-server";
 import { Server as NodeHttpServer } from "node:http";
 import type { Hono } from "hono";
 import { WebSocketServer } from "ws";
-import { DEFAULT_PORTS, HOST } from "@agent-office/shared";
+import {
+  DEFAULT_PORTS,
+  HOST,
+  type AgentView,
+} from "@agent-office/shared";
 import { createApp } from "./app.ts";
 import { createOfficeState } from "./state.ts";
 import { createBranchReader } from "./git-branch.ts";
-import { createHub } from "./ws-hub.ts";
+import { createHub, type Hub } from "./ws-hub.ts";
 import { createDropCounter, formatDropLine } from "./drop-counter.ts";
 
 const SWEEP_INTERVAL_MS = 60_000;
 const WS_MAX_PAYLOAD_BYTES = 1024;
 
+export type AgentsListener = (agents: readonly AgentView[]) => void;
+
 export interface RunningServer {
   readonly host: string;
   readonly port: number;
+  /**
+   * 상태 구독(3단계 §3.5) — 등록 즉시 지금 목록으로 한 번, 그 뒤 화면에 보내는 것과 같은
+   * 시점(`/events`·sweep)에 바뀐 뒤 전체 목록으로 부른다. 목록은 화면에 보내는 것과 같은
+   * 가린 `AgentView`의 얼린 복사본이라 리스너가 서버 상태를 바꿀 수 없다. 해제 함수를 돌려준다.
+   */
+  subscribe(listener: AgentsListener): () => void;
   close(): Promise<void>;
 }
 
 export interface StartOptions {
   getToken?: () => string | null;
-  webPort?: number;
+  /** `/ws`가 받는 화면 Origin의 포트들. 기본 `[DEFAULT_PORTS.web]`. */
+  webPorts?: readonly number[];
+  /** 주어지면 `/ws`가 쿼리 `token`으로 이 값을 요구한다(3단계 §3.4). */
+  readToken?: string;
+  /** 주어지면 이 폴더(빌드된 화면)를 `/`에 내보낸다(3단계 §3.3). */
+  staticDir?: string;
+}
+
+/**
+ * 화면 중계(`hub`)를 감싸, 메시지가 하나라도 나갈 때마다 구독자에게 바뀐 뒤 전체 목록을
+ * 알린다. 리스너 예외는 잡아서 다른 리스너·서버는 계속 돈다. 예외 내용은 남기지 않는다
+ * (가린 글이 섞일 수 있어 — 고정 문구만).
+ */
+function withSubscribers(
+  hub: Hub,
+  snapshot: () => AgentView[],
+): { hub: Hub; subscribe: (listener: AgentsListener) => () => void } {
+  const listeners = new Set<AgentsListener>();
+
+  function frozenSnapshot(): readonly AgentView[] {
+    return Object.freeze(
+      snapshot().map((agent) => Object.freeze({ ...agent })),
+    );
+  }
+
+  function call(listener: AgentsListener, agents: readonly AgentView[]): void {
+    try {
+      listener(agents);
+    } catch {
+      console.error(
+        "agent-office 상태 구독 리스너 오류(무시하고 계속)",
+      );
+    }
+  }
+
+  return {
+    hub: {
+      add: (ws) => hub.add(ws),
+      closeAll: () => hub.closeAll(),
+      broadcast: (msgs) => {
+        hub.broadcast(msgs);
+        if (msgs.length === 0 || listeners.size === 0) {
+          return;
+        }
+        const agents = frozenSnapshot();
+        for (const listener of [...listeners]) {
+          call(listener, agents);
+        }
+      },
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      call(listener, frozenSnapshot());
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
 }
 
 export function startServer(
@@ -32,10 +101,12 @@ export function startServer(
     // 빈 문자열 토큰은 "토큰 없음"과 같게 둔다 — 모든 이벤트를 버린다.
     const rawGetToken = options?.getToken ?? (() => null);
     const getToken = (): string | null => rawGetToken() || null;
-    const webPort = options?.webPort ?? DEFAULT_PORTS.web;
+    const webPorts = options?.webPorts ?? [DEFAULT_PORTS.web];
 
     const state = createOfficeState({ branchOf: createBranchReader() });
-    const hub = createHub();
+    const { hub, subscribe } = withSubscribers(createHub(), () =>
+      state.snapshot(),
+    );
     const drops = createDropCounter();
     const wss = new WebSocketServer({
       noServer: true,
@@ -114,7 +185,9 @@ export function startServer(
         state,
         getToken,
         serverPort: actualPort,
-        webPort,
+        webPorts,
+        readToken: options?.readToken,
+        staticDir: options?.staticDir,
         hub,
         now: Date.now,
         drops,
@@ -132,6 +205,7 @@ export function startServer(
       resolve({
         host: info.address,
         port: actualPort,
+        subscribe,
         close: () =>
           new Promise((closeResolve) => {
             clearInterval(sweepTimer);

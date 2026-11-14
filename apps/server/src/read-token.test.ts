@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { createReadToken, readTokenMatches } from "./read-token.ts";
+
+describe("createReadToken", () => {
+  it("32바이트 난수 — 소문자 hex 64자", () => {
+    expect(createReadToken()).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("부를 때마다 다르다", () => {
+    expect(createReadToken()).not.toBe(createReadToken());
+  });
+});
+
+describe("readTokenMatches", () => {
+  it("같으면 true", () => {
+    expect(readTokenMatches("abc", "abc")).toBe(true);
+  });
+
+  it("없으면(null) false", () => {
+    expect(readTokenMatches("abc", null)).toBe(false);
+  });
+
+  it("한 글자만 달라도 false", () => {
+    expect(readTokenMatches("abc", "abd")).toBe(false);
+  });
+
+  it("길이가 달라도 던지지 않고 false", () => {
+    expect(readTokenMatches("abc", "abcd")).toBe(false);
+    expect(readTokenMatches("abc", "")).toBe(false);
+  });
+
+  it("빈 기대값은 빈 값과도 맞지 않는다", () => {
+    expect(readTokenMatches("", "")).toBe(false);
+  });
+});

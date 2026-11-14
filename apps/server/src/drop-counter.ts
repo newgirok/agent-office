@@ -15,6 +15,8 @@ const DROP_REASONS = [
   "body-limit",
   "json",
   "schema",
+  // `/ws` 읽기 토큰이 없거나 틀림(3단계 §3.4) — 이벤트는 아니지만 같은 줄에 이유별 수만 센다.
+  "ws-token",
 ] as const;
 
 export type DropReason = (typeof DROP_REASONS)[number];
