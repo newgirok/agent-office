@@ -1257,126 +1257,133 @@ describe("redactAndTruncate", () => {
     expect(result.endsWith("…")).toBe(true);
   });
 
-  it("stays well under 100ms for adversarial 200,000-char-ish inputs", () => {
-    const inputs: Record<string, string> = {
-      "a*200000": "a".repeat(200000),
-      "=*200000": "=".repeat(200000),
-      "a=*50000": "a=".repeat(50000),
-      "BEGIN PRIVATE KEY+A*100000":
-        "-----BEGIN PRIVATE KEY-----" + "A".repeat(100000),
-      "a://:*396 *500": ("a://" + ":".repeat(396)).repeat(500),
-      "DB_PASSWORD*20000": "DB_PASSWORD".repeat(20000),
-      // N-2(2회차): 넓힌 url-credentials 허용 글자 때문에 느려졌던 적대적 입력.
-      "abcdefghijklmnop://:*10000": "abcdefghijklmnop://:".repeat(10000),
-      "a://u:p*60 *3000": ("a://u:" + "p".repeat(60)).repeat(3000),
-      "a://:*40000": "a://:".repeat(40000),
-      // 확인 요청: password=" 반복 20만 자 안팎(닫히지 않은 따옴표가 계속 나옴).
-      'password="*20000': 'password="'.repeat(20000),
-      // 3회차: 스킴 목록을 없앤 뒤 흔한 스킴이 반복되는 적대적 입력.
-      "ws://*40000": "ws://".repeat(40000),
-      "wss://*33333": "wss://".repeat(33333),
-      "git://*33333": "git://".repeat(33333),
-      "https://:*22222": "https://:".repeat(22222),
-      // Task4: 새 규칙마다 적대적 입력(약 20만 자).
-      "curl -u *25000": "curl -u ".repeat(25000),
-      "Authorization: *13334": "Authorization: ".repeat(13334),
-      "Cookie: *25000": "Cookie: ".repeat(25000),
-      "glpat-a*28572": "glpat-a".repeat(28572),
-      "npm_a*40000": "npm_a".repeat(40000),
-      "--password *18182": "--password ".repeat(18182),
-      "mysql -p*25000": "mysql -p".repeat(25000),
-      "sshpass -p *16667": "sshpass -p ".repeat(16667),
-      // Fix round 1 F1(ReDoS 재현): 앞 따옴표 + 긴 공백(20만 자) + 꼬리. auth-header·cookie는
-      // `\s*`와 값 클래스가 둘 다 공백을 받아서 재앙적이었던 자리(고친 뒤 재확인), 나머지는
-      // "같은 꼴"로 한 번씩 더 눌러 본다(구조적으로 공백·값 클래스가 안 겹쳐 애초에 안전).
-      'F1 auth-header "+공백20만+꼬리':
-        '"Authorization:' + " ".repeat(200000) + " 실행 중",
-      'F1 cookie "+공백20만+꼬리': '"Cookie:' + " ".repeat(200000) + " 실행 중",
-      "F1 재확인 curl-auth-user 공백20만":
-        "curl -u" + " ".repeat(200000) + " 실행 중",
-      "F1 재확인 secret-flag 공백20만":
-        "--password" + " ".repeat(200000) + "실행중",
-      "F1 재확인 attached-password(mysql) 공백20만":
-        "mysql" + " ".repeat(200000) + "-px",
-      "F1 재확인 attached-password(sshpass) 공백20만":
-        "sshpass" + " ".repeat(200000) + "-p x",
-      // Fix round 2 N1(ReDoS 재현, 닫는 `)`를 요구하던 자리): 플래그마다 "$(" 뒤에 닫는 글자가
-      // 한 번도 안 나오는 적대적 입력. 고친 뒤에는 첫 매치가 줄 끝까지 통째로 먹어 선형이다.
-      "N1 --token=$( *18181": "--token=$( ".repeat(18181),
-      "N1 --password $(*15384": "--password $(".repeat(15384),
-      // N1 재확인: 같은 꼴(괄호 대신 중괄호)도 눌러 본다.
-      "N1 --password ${*22222": "--password ${".repeat(22222),
-      // N1 재확인: curl-auth-user·attached-password에도 같은 "$(" 꼬리를 추가했으니 재확인.
-      "N1 -u a:$(*28571": "-u a:$(".repeat(28571),
-      "N1 mysql -p$(*22222": "mysql -p$(".repeat(22222),
-      "N1 sshpass -p$(*20000": "sshpass -p$(".repeat(20000),
-      // Fix round 2 N4(혼합 인용 갈래) 성능: 여는 글자(`'`·`"`)만 반복되는 적대적 입력.
-      "N4 secret-flag --password '*16666": "--password '".repeat(16666),
-      'N4 secret-flag --password "*16666': '--password "'.repeat(16666),
-      // Fix round 3: curl-auth-user·attached-password에도 같은 혼합 인용 갈래를 추가했으니
-      // 같은 꼴로 재확인.
-      "Fix3 curl-auth-user -u a:'*33333": "-u a:'".repeat(33333),
-      'Fix3 curl-auth-user -u a:"*33333': '-u a:"'.repeat(33333),
-      "Fix3 attached-password mysql -p'*22222": "mysql -p'".repeat(22222),
-      'Fix3 attached-password mysql -p"*22222': 'mysql -p"'.repeat(22222),
-      "Fix3 attached-password sshpass -p'*18181": "sshpass -p'".repeat(18181),
-      'Fix3 attached-password sshpass -p"*18181': 'sshpass -p"'.repeat(18181),
-      // Fix round 4: 인용·`$(…)` 뒤 꼬리(`MIXED_VALUE_SOURCE` 덧붙임)·백슬래시 이스케이프·
-      // 통째 인용 갈래(닫는 따옴표 선택)를 같은 꼴로 누른다.
-      'Fix4 curl-auth-user -u "a:"*16667': 'curl -u "a:"'.repeat(16667),
-      "Fix4 curl-auth-user -u 'a:$(*15385": "curl -u 'a:$(".repeat(15385),
-      'Fix4 secret-flag --password "x"*14286': '--password "x"'.repeat(14286),
-      'Fix4 secret-flag --password \\"*15385': '--password \\"'.repeat(15385),
-      "Fix4 secret-flag $(x)+a'*100000":
-        "--password $(x)" + "a'".repeat(100000),
-      "Fix4 attached-password mysql -p'\"*20000": "mysql -p'\"".repeat(20000),
-      "Fix4 attached-password sshpass -p a'*15385": "sshpass -p a'".repeat(
-        15385,
-      ),
-      // 최종 리뷰: `-p`는 소문자만 — 포트 `-P` 반복 뒤 진짜 `-p`, 한 줄 안 여러 `-p<값>`.
-      "Final mysql -P3306 *28571+-phunter2":
-        "mysql " + "-P3306 ".repeat(28571) + "-phunter2",
-      "Final mysql+ -px*50000": "mysql" + " -px".repeat(50000),
-      "Final sshpass -P x *40000+-p hunter2":
-        "sshpass " + "-P x ".repeat(40000) + "-p hunter2",
-      "Final mysql -P3306 *15385": "mysql -P3306 ".repeat(15385),
-      // Task2: 지우는 정규식도 단일 문자 클래스라 선형이어야 한다 — 글 방향·서식 제어 문자
-      // 20만 개짜리 적대적 입력.
-      "Task2 U+202E*200000": "\u202e".repeat(200000),
-      "Task2 U+200B*200000": "\u200b".repeat(200000),
-      // Fix round 2 성능 재확인용 1Mi 입력.
-      "Fix2 ZWSP*1Mi": String.fromCodePoint(0x200b).repeat(1048576),
-      "Fix2 a+FE00*1Mi":
-        "a".repeat(1048576 / 2) +
-        String.fromCodePoint(0xfe00).repeat(1048576 / 2),
-    };
-    let worst = { label: "", ms: 0 };
-    for (const [label, input] of Object.entries(inputs)) {
-      redactAndTruncate(input); // JIT 예열(첫 실행 비용이 측정에 섞이지 않게)
-      // F3: 환경 잡음(GC·스케줄링 등)으로 가끔 한 번 튀는 측정이 실패를 만들던 것을 막기 위해
-      // 3회 재서 최소값으로 판정한다 — 재앙적 백트래킹이면 수 초 단위라 어떤 값을 재도 100ms를
-      // 넘으므로 검출력은 그대로다. 상한(100ms) 자체는 바꾸지 않는다.
-      let best = Infinity;
-      for (let i = 0; i < 3; i++) {
-        const start = performance.now();
-        redactAndTruncate(input);
-        const ms = performance.now() - start;
-        if (ms < best) {
-          best = ms;
+  // 입력 하나하나의 판정(100ms)과 별개로, 1Mi 입력까지 4번씩 도는 테스트 전체는
+  // turbo 동시 부하에서 기본 5초를 넘길 수 있어 전체 시간 제한만 늘린다.
+  it(
+    "stays well under 100ms for adversarial 200,000-char-ish inputs",
+    { timeout: 60_000 },
+    () => {
+      const inputs: Record<string, string> = {
+        "a*200000": "a".repeat(200000),
+        "=*200000": "=".repeat(200000),
+        "a=*50000": "a=".repeat(50000),
+        "BEGIN PRIVATE KEY+A*100000":
+          "-----BEGIN PRIVATE KEY-----" + "A".repeat(100000),
+        "a://:*396 *500": ("a://" + ":".repeat(396)).repeat(500),
+        "DB_PASSWORD*20000": "DB_PASSWORD".repeat(20000),
+        // N-2(2회차): 넓힌 url-credentials 허용 글자 때문에 느려졌던 적대적 입력.
+        "abcdefghijklmnop://:*10000": "abcdefghijklmnop://:".repeat(10000),
+        "a://u:p*60 *3000": ("a://u:" + "p".repeat(60)).repeat(3000),
+        "a://:*40000": "a://:".repeat(40000),
+        // 확인 요청: password=" 반복 20만 자 안팎(닫히지 않은 따옴표가 계속 나옴).
+        'password="*20000': 'password="'.repeat(20000),
+        // 3회차: 스킴 목록을 없앤 뒤 흔한 스킴이 반복되는 적대적 입력.
+        "ws://*40000": "ws://".repeat(40000),
+        "wss://*33333": "wss://".repeat(33333),
+        "git://*33333": "git://".repeat(33333),
+        "https://:*22222": "https://:".repeat(22222),
+        // Task4: 새 규칙마다 적대적 입력(약 20만 자).
+        "curl -u *25000": "curl -u ".repeat(25000),
+        "Authorization: *13334": "Authorization: ".repeat(13334),
+        "Cookie: *25000": "Cookie: ".repeat(25000),
+        "glpat-a*28572": "glpat-a".repeat(28572),
+        "npm_a*40000": "npm_a".repeat(40000),
+        "--password *18182": "--password ".repeat(18182),
+        "mysql -p*25000": "mysql -p".repeat(25000),
+        "sshpass -p *16667": "sshpass -p ".repeat(16667),
+        // Fix round 1 F1(ReDoS 재현): 앞 따옴표 + 긴 공백(20만 자) + 꼬리. auth-header·cookie는
+        // `\s*`와 값 클래스가 둘 다 공백을 받아서 재앙적이었던 자리(고친 뒤 재확인), 나머지는
+        // "같은 꼴"로 한 번씩 더 눌러 본다(구조적으로 공백·값 클래스가 안 겹쳐 애초에 안전).
+        'F1 auth-header "+공백20만+꼬리':
+          '"Authorization:' + " ".repeat(200000) + " 실행 중",
+        'F1 cookie "+공백20만+꼬리':
+          '"Cookie:' + " ".repeat(200000) + " 실행 중",
+        "F1 재확인 curl-auth-user 공백20만":
+          "curl -u" + " ".repeat(200000) + " 실행 중",
+        "F1 재확인 secret-flag 공백20만":
+          "--password" + " ".repeat(200000) + "실행중",
+        "F1 재확인 attached-password(mysql) 공백20만":
+          "mysql" + " ".repeat(200000) + "-px",
+        "F1 재확인 attached-password(sshpass) 공백20만":
+          "sshpass" + " ".repeat(200000) + "-p x",
+        // Fix round 2 N1(ReDoS 재현, 닫는 `)`를 요구하던 자리): 플래그마다 "$(" 뒤에 닫는 글자가
+        // 한 번도 안 나오는 적대적 입력. 고친 뒤에는 첫 매치가 줄 끝까지 통째로 먹어 선형이다.
+        "N1 --token=$( *18181": "--token=$( ".repeat(18181),
+        "N1 --password $(*15384": "--password $(".repeat(15384),
+        // N1 재확인: 같은 꼴(괄호 대신 중괄호)도 눌러 본다.
+        "N1 --password ${*22222": "--password ${".repeat(22222),
+        // N1 재확인: curl-auth-user·attached-password에도 같은 "$(" 꼬리를 추가했으니 재확인.
+        "N1 -u a:$(*28571": "-u a:$(".repeat(28571),
+        "N1 mysql -p$(*22222": "mysql -p$(".repeat(22222),
+        "N1 sshpass -p$(*20000": "sshpass -p$(".repeat(20000),
+        // Fix round 2 N4(혼합 인용 갈래) 성능: 여는 글자(`'`·`"`)만 반복되는 적대적 입력.
+        "N4 secret-flag --password '*16666": "--password '".repeat(16666),
+        'N4 secret-flag --password "*16666': '--password "'.repeat(16666),
+        // Fix round 3: curl-auth-user·attached-password에도 같은 혼합 인용 갈래를 추가했으니
+        // 같은 꼴로 재확인.
+        "Fix3 curl-auth-user -u a:'*33333": "-u a:'".repeat(33333),
+        'Fix3 curl-auth-user -u a:"*33333': '-u a:"'.repeat(33333),
+        "Fix3 attached-password mysql -p'*22222": "mysql -p'".repeat(22222),
+        'Fix3 attached-password mysql -p"*22222': 'mysql -p"'.repeat(22222),
+        "Fix3 attached-password sshpass -p'*18181": "sshpass -p'".repeat(18181),
+        'Fix3 attached-password sshpass -p"*18181': 'sshpass -p"'.repeat(18181),
+        // Fix round 4: 인용·`$(…)` 뒤 꼬리(`MIXED_VALUE_SOURCE` 덧붙임)·백슬래시 이스케이프·
+        // 통째 인용 갈래(닫는 따옴표 선택)를 같은 꼴로 누른다.
+        'Fix4 curl-auth-user -u "a:"*16667': 'curl -u "a:"'.repeat(16667),
+        "Fix4 curl-auth-user -u 'a:$(*15385": "curl -u 'a:$(".repeat(15385),
+        'Fix4 secret-flag --password "x"*14286': '--password "x"'.repeat(14286),
+        'Fix4 secret-flag --password \\"*15385': '--password \\"'.repeat(15385),
+        "Fix4 secret-flag $(x)+a'*100000":
+          "--password $(x)" + "a'".repeat(100000),
+        "Fix4 attached-password mysql -p'\"*20000": "mysql -p'\"".repeat(20000),
+        "Fix4 attached-password sshpass -p a'*15385": "sshpass -p a'".repeat(
+          15385,
+        ),
+        // 최종 리뷰: `-p`는 소문자만 — 포트 `-P` 반복 뒤 진짜 `-p`, 한 줄 안 여러 `-p<값>`.
+        "Final mysql -P3306 *28571+-phunter2":
+          "mysql " + "-P3306 ".repeat(28571) + "-phunter2",
+        "Final mysql+ -px*50000": "mysql" + " -px".repeat(50000),
+        "Final sshpass -P x *40000+-p hunter2":
+          "sshpass " + "-P x ".repeat(40000) + "-p hunter2",
+        "Final mysql -P3306 *15385": "mysql -P3306 ".repeat(15385),
+        // Task2: 지우는 정규식도 단일 문자 클래스라 선형이어야 한다 — 글 방향·서식 제어 문자
+        // 20만 개짜리 적대적 입력.
+        "Task2 U+202E*200000": "\u202e".repeat(200000),
+        "Task2 U+200B*200000": "\u200b".repeat(200000),
+        // Fix round 2 성능 재확인용 1Mi 입력.
+        "Fix2 ZWSP*1Mi": String.fromCodePoint(0x200b).repeat(1048576),
+        "Fix2 a+FE00*1Mi":
+          "a".repeat(1048576 / 2) +
+          String.fromCodePoint(0xfe00).repeat(1048576 / 2),
+      };
+      let worst = { label: "", ms: 0 };
+      for (const [label, input] of Object.entries(inputs)) {
+        redactAndTruncate(input); // JIT 예열(첫 실행 비용이 측정에 섞이지 않게)
+        // F3: 환경 잡음(GC·스케줄링 등)으로 가끔 한 번 튀는 측정이 실패를 만들던 것을 막기 위해
+        // 3회 재서 최소값으로 판정한다 — 재앙적 백트래킹이면 수 초 단위라 어떤 값을 재도 100ms를
+        // 넘으므로 검출력은 그대로다. 상한(100ms) 자체는 바꾸지 않는다.
+        let best = Infinity;
+        for (let i = 0; i < 3; i++) {
+          const start = performance.now();
+          redactAndTruncate(input);
+          const ms = performance.now() - start;
+          if (ms < best) {
+            best = ms;
+          }
         }
+        if (best > worst.ms) {
+          worst = { label, ms: best };
+        }
+        expect(best, `${label}: ${best.toFixed(2)}ms`).toBeLessThan(100);
       }
-      if (best > worst.ms) {
-        worst = { label, ms: best };
-      }
-      expect(best, `${label}: ${best.toFixed(2)}ms`).toBeLessThan(100);
-    }
-    // 가장 느린 입력을 리포트에 적기 위해 테스트 출력에 남긴다.
-    console.log(
-      "가장 느린 적대적 입력:",
-      worst.label,
-      worst.ms.toFixed(2) + "ms",
-    );
-  });
+      // 가장 느린 입력을 리포트에 적기 위해 테스트 출력에 남긴다.
+      console.log(
+        "가장 느린 적대적 입력:",
+        worst.label,
+        worst.ms.toFixed(2) + "ms",
+      );
+    },
+  );
 
   it("never throws regardless of input shape", () => {
     const inputs = ["", " ", "\u0000", "🙂".repeat(1000), "-----BEGIN"];
