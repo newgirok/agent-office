@@ -25,11 +25,13 @@ Claude Code 에이전트(메인·서브에이전트·병렬 세션)가 일하는
 ```
 pnpm install          # 의존성 (pnpm 12, Node 24) — git push 전 검사(.githooks/pre-push)도 이때 켜진다
 pnpm exec turbo telemetry disable   # 처음 한 번 — 바깥으로 보내지 않기(S7)
-pnpm dev              # 서버 127.0.0.1:4280 + 화면 http://127.0.0.1:4281
+pnpm dev              # scripts/dev.mjs — 실행마다 읽기 토큰을 만들어 서버 127.0.0.1:4280 + 화면 http://127.0.0.1:4281
                       # 개발 서버에서 ?demo=all·?demo=cycle로 사무실 모든 상태를 바로 봄(프로덕션 번들 제외)
+pnpm --filter @agent-office/desktop app:dev   # 데스크톱 앱 개발 실행(electron-vite dev) — 앱이 자체로 4280을 쓰므로 pnpm dev와 동시에 못 씀
+pnpm --filter @agent-office/desktop dist      # Windows 설치 파일(NSIS) — web build → electron-vite build → electron-builder. 처음 돌리기 전 devDependency Electron 바이너리를 받아야 한다(설치 때 자동으로는 안 받음)
 pnpm hooks:install    # ~/.claude/settings.json에 hook 등록 (🔴 승인 필수 영역)
 pnpm hooks:uninstall [--purge]  # hook 제거, --purge는 설치기가 만든 홈 폴더까지 지움
-pnpm build            # 화면 빌드(Vite)
+pnpm build            # 화면·데스크톱 빌드(turbo run build — Vite·electron-vite)
 pnpm test             # Vitest (모든 패키지)
 pnpm typecheck        # tsc --noEmit
 pnpm lint             # ESLint
@@ -42,7 +44,7 @@ pnpm format           # Prettier (확인만: pnpm format:check)
 
 superpowers 플러그인의 흐름을 따르고, 아래 ★ 지점에서는 반드시 사용자에게 멈춰 묻는다.
 
-1. **기획** — superpowers `brainstorming` → `writing-plans`. 계획에 작업마다 영향받는 곳(web·server·shared·hooks)과 아래 [승인 필수 영역](#승인-필수-영역) 해당 여부를 적는다.
+1. **기획** — superpowers `brainstorming` → `writing-plans`. 계획에 작업마다 영향받는 곳(web·server·shared·hooks·desktop)과 아래 [승인 필수 영역](#승인-필수-영역) 해당 여부를 적는다.
    - ★ 승인 ① 사용자가 범위·계획을 확인한다.
 2. **구현** — superpowers `using-git-worktrees` + `subagent-driven-development`. 작업마다 브랜치 하나, typecheck·test 통과까지.
 3. **검수** — 아래를 모두 통과해야 다음으로 간다. 실패하면 구현으로 되돌리고, 두 번 되돌려도 안 되면 사용자를 부른다.
@@ -87,6 +89,6 @@ superpowers 플러그인의 흐름을 따르고, 아래 ★ 지점에서는 반�
 ## 커밋
 
 - `type(scope): 한국어 요약 — 세부` 형식. 예: `feat(server): hook 이벤트 받기 — POST /events, 계약 검사`
-- type: `feat`·`fix`·`refactor`·`test`·`docs`·`chore` / scope: `web`·`server`·`shared`·`hooks`·`docs`
+- type: `feat`·`fix`·`refactor`·`test`·`docs`·`chore` / scope: `web`·`server`·`shared`·`hooks`·`desktop`·`docs`
 - 커밋 메시지에 `Co-Authored-By` 줄을 넣지 않는다.
 - main 폴더에서 직접 고치지 않는다 — main 폴더는 hook이 실제로 쓰는 앱이다. worktree 작업 브랜치에서 커밋하고, 검수·★승인 ② 뒤 main에 fast-forward로 넣어 push한다(작업 흐름 4). 강제 push(`--force`) 금지.

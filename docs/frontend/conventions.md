@@ -13,6 +13,13 @@
 - 파일·폴더 이름은 kebab-case(`office-scene.ts`), 컴포넌트·타입 이름은 PascalCase(`OfficeScene`).
 - 이벤트 타입은 `packages/shared`에서만 가져온다. 화면에서 이벤트 모양을 따로 정의하지 않는다.
 
+## 앱 모드(데스크톱) — 3단계
+
+- 데스크톱 앱(Electron) 안에서 열리면 전역에 `window.agentOffice`(`AgentOfficeBridge` — `readToken(): string`·`onVisibility(listener: (visible: boolean) => void): () => void`, `env.d.ts`에 선언)가 있다. `office-view.tsx`는 그 존재 여부로 **앱 모드**(`"app"`)와 **브라우저 모드**(`"browser"`)를 가른다.
+- 앱 모드는 창 전체가 사무실이다 — 제목·연결 상태 줄·글 목록을 빼고, 연결이 끊기면 사무실 구석에 작은 "다시 연결 중"(`role="status"`)만 보인다. `body`의 기본 여백도 뺀다(`useNoBodyMargin`).
+- `lib/office/ws-url.ts`가 브리지 유무로 `/ws` 주소를 만든다 — 브리지가 있으면 `readToken()` 값을 쿼리 `?token=`으로 붙이고, 그 함수가 던지면(예: preload 통신 실패) 토큰 없는 주소로 조용히 돌아간다(모듈 로드에서 화면이 죽지 않게 — 서버가 403으로 닫아 "연결 끊김"만 보인다). 개발 모드(브라우저, 브리지 없음)는 Vite 프록시가 대신 토큰을 안다.
+- 창이 숨겨지면(main이 보내는 `onVisibility(false)`) 탭이 `document.hidden`일 때와 같게 렌더 루프(ticker)를 멈춘다.
+
 ## 상태
 
 | 유형 | 위치 |
@@ -49,7 +56,9 @@ Zod 없이 손으로 쓴 타입 가드(화면 번들에 Zod를 넣지 않는다)
 ## 픽셀아트 렌더링
 
 - 그림을 키울 때 흐려지지 않게 한다 — 텍스처를 불러오기 전에 `TextureStyle.defaultOptions.scaleMode = 'nearest'`, `roundPixels: true`, CSS `image-rendering: pixelated`.
-- 확대는 정수 배율로만 한다(1×·2×·3×…). **창에 맞는 가장 큰 정수 배율**(`fitScale`, 1배 이상)을 고르고, 창이 1배보다 작으면 1배로 두고 넘치는 부분은 스크롤한다.
+- 확대는 **기기 픽셀** 기준 정수 배율로만 한다(1×·2×·3×…, `fitDeviceScale` — `lib/render/scale.ts`) — Windows 125%·150%처럼 CSS 배율이 분수여도 기기 픽셀(backing store) 기준으로는 정수가 되어 픽셀아트가 번지지 않는다(3단계). `devicePixelRatio`는 변화 이벤트가 없어 `matchMedia('(resolution: …dppx)')`로 바뀜을 감지하고, 캔버스를 올려 둔 host는 기기 픽셀 경계에 맞춰 보정한다(`alignToDevicePixel`). 창이 1배보다 작으면 1배로 두고 넘치는 부분은 스크롤한다.
+- `pixi-renderer.ts`는 맨 위에서 `import "pixi.js/unsafe-eval"`를 한다 — 데스크톱 앱의 CSP(`script-src`에 `unsafe-eval` 없음)에서도 WebGL 셰이더를 만들 수 있게 하는 Pixi 공식 방법(CSP를 풀지 않는다). pixi 전용 빌드 청크에만 들어가 번들 크기에 영향 없음(3단계).
+- 캐릭터 텍스처는 `createTextureCache`(LRU, 상한 **512**)로 관리한다 — 안 쓰는 모습은 상한을 넘기면 오래 안 쓴 것부터 놓고(`Texture.destroy(true)`), 트레이 앱이 하루 종일 켜져 있어도 캐시가 무한정 쌓이지 않는다(3단계).
 - 캐릭터·물건의 좌표는 정수 픽셀로 반올림해 그린다(번짐 방지).
 - 렌더 루프는 하나만 둔다 — PixiJS의 ticker, `maxFPS = 12`. 탭이 안 보이면(`document.hidden`) 멈추고, 다시 보이면 이어 그린다.
 - 타일 크기는 **16×16**. 캐릭터 틀은 20×26, 발 기준점(`CHARACTER_FOOT`)은 틀 안 `{10, 25}`.
@@ -67,6 +76,7 @@ Zod 없이 손으로 쓴 타입 가드(화면 번들에 Zod를 넣지 않는다)
 - 글이 빈 문자열이면 숨긴다. 단, 놓치면 안 되는 상태는 기본 문구를 보인다(`waiting` → "기다리는 중", `failed` → "막혔어요") — 고정 문자열이라 S5를 어기지 않는다.
 - 가장자리(사무실 왼쪽·오른쪽 끝)의 캐릭터는 폭을 재지 않고 정렬 기준만 캐릭터 쪽 끝으로 바꾼다(`overlay-anchor.ts`) — 매 틱 레이아웃을 읽지 않으면서 사무실 밖으로 넘치지 않고 주인 근처에 머문다. 꼬리도 같은 쪽.
 - `waiting`은 늘 맨 위(`z-index`)로 그린다. 그 밖은 발 y가 `z-index`라 아래쪽 캐릭터가 위.
+- **작은 창(CSS 배율 2 미만) 말풍선**(3단계): 말풍선 최대 폭을 배율에 비례해 줄인다(`min(192, 사무실 CSS 폭 × 0.3)`), `waiting`·`failed` 말풍선만 보이고 그 밖(`working` 등)의 말풍선은 숨긴다 — 작은 사무실 창에서도 놓치면 안 되는 말풍선은 가려지지 않게.
 - 기다림 말풍선은 **노랑**(진갈 테두리·굵은 글자), 막힘은 빨간 테두리, 끝남은 초록 테두리(`overlay.module.css`). 머리 위 아이콘·모니터 색도 같은 규칙.
 
 ## 데모 모드
