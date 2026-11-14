@@ -42,8 +42,8 @@ import { spriteToRgba } from "./sprites/sprite.ts";
 
 export interface OfficeRenderer {
   draw(frames: readonly CharacterFrame[]): void;
-  /** backing store = 320·fit.scale × 192·fit.scale 기기 픽셀, CSS 크기 = fit.cssWidth/Height. */
-  setScale(fit: ScaleFit, dpr: number): void;
+  /** backing store = 320·192·fit.scale 기기 픽셀(resolution 1), CSS 크기는 fit.cssWidth/Height. */
+  setScale(fit: ScaleFit): void;
   readonly ticker: {
     add(fn: () => void): void;
     start(): void;
@@ -118,10 +118,6 @@ function createPool(): { take(texture: Texture): Sprite; reset(): void } {
   };
 }
 
-function safeDpr(dpr: number): number {
-  return Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
-}
-
 export async function mountPixiRenderer(
   host: HTMLElement,
 ): Promise<OfficeRenderer> {
@@ -133,7 +129,6 @@ export async function mountPixiRenderer(
     width: OFFICE_WIDTH,
     height: OFFICE_HEIGHT,
     resolution: 1,
-    autoDensity: true,
     roundPixels: true,
     antialias: false,
     hello: false,
@@ -212,8 +207,13 @@ export async function mountPixiRenderer(
     }
   }
 
-  function setScale(fit: ScaleFit, dpr: number): void {
-    app.renderer.resize(fit.cssWidth, fit.cssHeight, safeDpr(dpr));
+  function setScale(fit: ScaleFit): void {
+    // resolution 고정 1 — 분수 resolution(dpr 1.25 등)은 roundPixels가 가끔
+    // 1기기픽셀 어긋나게 반올림한다(Ruling 16 확인). CSS 크기는 캔버스 style에
+    // 직접 준다(autoDensity는 resolution 1 기준 크기를 쓰므로 안 씀).
+    app.renderer.resize(OFFICE_WIDTH * fit.scale, OFFICE_HEIGHT * fit.scale, 1);
+    app.canvas.style.width = `${fit.cssWidth}px`;
+    app.canvas.style.height = `${fit.cssHeight}px`;
     scene.scale.set(fit.scale);
   }
 

@@ -62,19 +62,21 @@ it("ResizeObserver로 host 부모(스크롤 영역) 크기에 맞춰 배율을 �
     agents: [agent("a", { bubble: "글" })],
   });
   const scene = await start(fake, store);
-  expect(fake.setScale).toHaveBeenLastCalledWith(
-    { scale: 1, cssWidth: 320, cssHeight: 192 },
-    1,
-  );
+  expect(fake.setScale).toHaveBeenLastCalledWith({
+    scale: 1,
+    cssWidth: 320,
+    cssHeight: 192,
+  });
   fake.fire();
 
   width = 1000;
   notify();
 
-  expect(fake.setScale).toHaveBeenLastCalledWith(
-    { scale: 3, cssWidth: 960, cssHeight: 576 },
-    1,
-  );
+  expect(fake.setScale).toHaveBeenLastCalledWith({
+    scale: 3,
+    cssWidth: 960,
+    cssHeight: 576,
+  });
   const bubble = overlayHost.querySelector<HTMLElement>('[data-part="bubble"]');
   const seatX = DESKS[0]?.seat.x ?? 0;
   expect(bubble?.style.transform).toContain(`${seatX * 3}px`);
@@ -94,18 +96,20 @@ it("ResizeObserver가 없으면 window resize로 배율을 다시 정하고, des
 
   width = 640;
   window.dispatchEvent(new Event("resize"));
-  expect(fake.setScale).toHaveBeenLastCalledWith(
-    { scale: 2, cssWidth: 640, cssHeight: 384 },
-    1,
-  );
+  expect(fake.setScale).toHaveBeenLastCalledWith({
+    scale: 2,
+    cssWidth: 640,
+    cssHeight: 384,
+  });
 
   scene.destroy();
   width = 960;
   window.dispatchEvent(new Event("resize"));
-  expect(fake.setScale).toHaveBeenLastCalledWith(
-    { scale: 2, cssWidth: 640, cssHeight: 384 },
-    1,
-  );
+  expect(fake.setScale).toHaveBeenLastCalledWith({
+    scale: 2,
+    cssWidth: 640,
+    cssHeight: 384,
+  });
 });
 
 it("dpr(화면 배율)이 바뀌면 matchMedia change 신호로 배율을 다시 맞춘다", async () => {
@@ -135,10 +139,11 @@ it("dpr(화면 배율)이 바뀌면 matchMedia change 신호로 배율을 다시
     fake,
     manualStore({ connection: "open", agents: [] }),
   );
-  expect(fake.setScale).toHaveBeenLastCalledWith(
-    { scale: 2, cssWidth: 640, cssHeight: 384 },
-    1,
-  );
+  expect(fake.setScale).toHaveBeenLastCalledWith({
+    scale: 2,
+    cssWidth: 640,
+    cssHeight: 384,
+  });
 
   dpr = 1.25;
   Object.defineProperty(window, "devicePixelRatio", {
@@ -147,11 +152,37 @@ it("dpr(화면 배율)이 바뀌면 matchMedia change 신호로 배율을 다시
   });
   state.changeListener?.();
 
-  expect(fake.setScale).toHaveBeenLastCalledWith(
-    { scale: 2, cssWidth: 512, cssHeight: 307.2 },
-    1.25,
-  );
+  expect(fake.setScale).toHaveBeenLastCalledWith({
+    scale: 2,
+    cssWidth: 512,
+    cssHeight: 307.2,
+  });
 
   scene.destroy();
+  Reflect.deleteProperty(window, "devicePixelRatio");
+});
+
+it("host가 분수 CSS 위치에 있으면(가운데 정렬 등) 기기 픽셀 경계로 평행이동해 보정한다", async () => {
+  width = 640;
+  height = 384;
+  host.getBoundingClientRect = () => ({ left: 152.5, top: 10.1 }) as DOMRect;
+  const fake = fakeRenderer();
+  const dpr = 1.25;
+  Object.defineProperty(window, "devicePixelRatio", {
+    configurable: true,
+    value: dpr,
+  });
+
+  await start(fake, manualStore({ connection: "open", agents: [] }));
+
+  const match = /translate\(([-\d.]+)px, ([-\d.]+)px\)/.exec(
+    host.style.transform,
+  );
+  const dx = Number(match?.[1]);
+  const dy = Number(match?.[2]);
+  // 보정 뒤 (위치 × dpr)이 정수 기기 픽셀에 떨어져야 한다.
+  expect(Math.abs((152.5 + dx) * dpr - Math.round((152.5 + dx) * dpr))).toBe(0);
+  expect(Math.abs((10.1 + dy) * dpr - Math.round((10.1 + dy) * dpr))).toBe(0);
+
   Reflect.deleteProperty(window, "devicePixelRatio");
 });

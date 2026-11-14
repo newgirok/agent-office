@@ -70,6 +70,22 @@ function watchSize(viewport: HTMLElement, onResize: () => void): () => void {
 }
 
 /**
+ * 캔버스(host)를 기기 픽셀 경계에 맞춘다 — host의 페이지 위치가 분수 CSS px면
+ * (예: `margin: auto` 가운데 정렬) 합성기가 다시 샘플링해 1기기픽셀이 흔들린다
+ * (Ruling 16). host를 살짝 평행이동해 보정하면 overlayHost(host의 자식)도
+ * 같은 기준점을 그대로 쓴다.
+ */
+function alignToDevicePixel(host: HTMLElement, dpr: number): void {
+  host.style.transform = "";
+  const rect = host.getBoundingClientRect();
+  const dx = Math.round(rect.left * dpr) / dpr - rect.left;
+  const dy = Math.round(rect.top * dpr) / dpr - rect.top;
+  if (dx !== 0 || dy !== 0) {
+    host.style.transform = `translate(${dx}px, ${dy}px)`;
+  }
+}
+
+/**
  * dpr(화면 배율) 변화 감지 — `devicePixelRatio`엔 변화 이벤트가 없어
  * `matchMedia`로 지금 dpr에 걸어 두고, 어긋나면(=dpr이 바뀜) 다시 맞추고
  * 새 dpr로 다시 건다.
@@ -154,7 +170,8 @@ function attach(
       dpr,
     );
     scale = fit.cssWidth / OFFICE_WIDTH;
-    renderer.setScale(fit, dpr);
+    renderer.setScale(fit);
+    alignToDevicePixel(host, dpr);
     overlay.update(frames, scale);
   }
   cleanups.push(watchSize(viewport, resize));
