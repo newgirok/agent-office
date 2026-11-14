@@ -23,5 +23,6 @@
 | 에셋 (경로) | 만든 방법 · 출처 | 라이선스 | 표기 의무 | 증빙 | 넣은 날 |
 |---|---|---|---|---|---|
 | `apps/web/src/lib/render/sprites/**/*.ts`(하위 `office/`·`character/` 포함 — 사무실·캐릭터 픽셀 배열) | 직접 제작(코드 속 픽셀 배열, Claude Code가 그림) | 저장소 라이선스와 같음 | 없음 | 커밋 해시(`git log -- apps/web/src/lib/render/sprites`) | 2026-11-13 |
+| `apps/desktop/src/main/tray-icons.ts`(트레이 아이콘 4상태 — 없음·일함·기다림·오류, 16·32px) | 직접 제작(코드 속 글자 배열, Claude Code가 그림. web sprite 형식을 참고해 트레이용으로 작게 다시 씀 — 2단계 에셋과 무관한 새 그림) | 저장소 라이선스와 같음 | 없음 | 커밋 해시(`git log -- apps/desktop/src/main/tray-icons.ts`) | 2026-11-14 |
 
 같이 쓰는 팔레트(`sprites/palette.ts`)는 28색(32색 이하 — 노랑 `J` 기다림 전용으로 추가).
