@@ -13,6 +13,14 @@ import { dirname, isAbsolute, join, resolve } from "node:path";
 const MAX_WALK_LEVELS = 64;
 const MAX_READ_BYTES = 4096;
 const CACHE_TTL_MS = 30_000;
+const MAX_CACHE_ENTRIES = 256;
+
+/**
+ * UNC 경로(`\\host\share\...`·`//host/share/...`)나 Windows 장치 경로(`\\?\...`·`\\.\...`)는
+ * 전부 구분자 두 개로 시작한다. 이 꼴이면 `statSync`가 SMB로 네트워크 접속을 시도해 수십 초
+ * 멈출 수 있으므로(S7) `locateGit`이 fs를 아예 건드리지 않고 `null`을 돌려준다.
+ */
+const UNC_OR_DEVICE_PATH_PATTERN = /^[\\/]{2}/;
 
 /** 파일을 최대 `MAX_READ_BYTES`까지만 읽는다. 없거나 읽을 수 없으면 `null`. */
 function readCapped(path: string): string | null {
@@ -44,6 +52,9 @@ export interface GitLocation {
 
 /** `cwd`에서 위로 올라가며 `.git`을 찾는다. */
 export function locateGit(cwd: string): GitLocation | null {
+  if (UNC_OR_DEVICE_PATH_PATTERN.test(cwd)) {
+    return null;
+  }
   let dir = resolve(cwd);
   for (let level = 0; level < MAX_WALK_LEVELS; level++) {
     const gitPath = join(dir, ".git");
@@ -117,7 +128,11 @@ export function readGitBranch(cwd: string): string | null {
   }
 }
 
-/** `readGitBranch`를 경로별로 30초 동안 기억하는 판을 만든다. */
+/**
+ * `readGitBranch`를 경로별로 30초 동안 기억하는 판을 만든다. cwd가 계속 바뀌며 끝없이 늘어나지
+ * 않도록 `MAX_CACHE_ENTRIES`개로 상한을 두고, 넘으면 가장 먼저 넣은 cwd(Map 삽입 순서 첫
+ * 키)를 지운다.
+ */
 export function createBranchReader(
   read: (cwd: string) => string | null = readGitBranch,
   now: () => number = Date.now,
@@ -131,6 +146,12 @@ export function createBranchReader(
       return cached.branch;
     }
     const branch = read(cwd);
+    if (!cache.has(cwd) && cache.size >= MAX_CACHE_ENTRIES) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey !== undefined) {
+        cache.delete(oldestKey);
+      }
+    }
     cache.set(cwd, { branch, expiresAt: nowMs + CACHE_TTL_MS });
     return branch;
   };

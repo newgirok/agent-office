@@ -1,8 +1,39 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createBranchReader, locateGit, readGitBranch } from "./git-branch.ts";
+
+/**
+ * UNC·장치 경로(`\\host\share\x` 꼴)는 `locateGit`이 fs를 아예 건드리지 않아야 한다(S7 —
+ * 실제 SMB 접속을 막기 위해). 이를 검증하려면 `statSync` 호출 자체를 가로채야 하는데, 실제
+ * 네트워크 호스트에 접근하면 테스트가 느려지거나 걸릴 수 있으므로 UNC 꼴 경로는 절대 실제
+ * `fs`로 넘기지 않고 ENOENT로만 흉내 낸다(그 밖의 경로는 실제 `fs`로 그대로 넘겨 기존
+ * 테스트 동작은 바꾸지 않는다).
+ */
+const statSyncCalls: string[] = [];
+const UNC_LIKE_PATTERN = /^[\\/]{2}/;
+
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  return {
+    ...actual,
+    statSync: (...args: Parameters<typeof actual.statSync>) => {
+      const target = String(args[0]);
+      statSyncCalls.push(target);
+      if (UNC_LIKE_PATTERN.test(target)) {
+        const error = new Error("ENOENT (test stub)") as NodeJS.ErrnoException;
+        error.code = "ENOENT";
+        throw error;
+      }
+      return actual.statSync(...args);
+    },
+  };
+});
+
+beforeEach(() => {
+  statSyncCalls.length = 0;
+});
 
 const dirs: string[] = [];
 
@@ -106,6 +137,28 @@ describe("locateGit", () => {
   });
 });
 
+describe("locateGit - UNC·장치 경로", () => {
+  it("UNC 경로(\\\\host\\share\\x)는 fs를 건드리지 않고 null", () => {
+    expect(locateGit("\\\\host\\share\\x")).toBeNull();
+    expect(statSyncCalls).toEqual([]);
+  });
+
+  it("UNC 경로(//host/share/x, 슬래시)도 fs를 건드리지 않고 null", () => {
+    expect(locateGit("//host/share/x")).toBeNull();
+    expect(statSyncCalls).toEqual([]);
+  });
+
+  it("Windows 장치 경로(\\\\?\\C:\\x)도 fs를 건드리지 않고 null", () => {
+    expect(locateGit("\\\\?\\C:\\x")).toBeNull();
+    expect(statSyncCalls).toEqual([]);
+  });
+
+  it("Windows 장치 경로(\\\\.\\C:\\x)도 fs를 건드리지 않고 null", () => {
+    expect(locateGit("\\\\.\\C:\\x")).toBeNull();
+    expect(statSyncCalls).toEqual([]);
+  });
+});
+
 describe("createBranchReader", () => {
   it("30초 안에는 다시 읽지 않고 경로별로 기억한다", () => {
     let calls = 0;
@@ -140,5 +193,46 @@ describe("createBranchReader", () => {
     expect(branchOf("/a")).toBe("/a");
     expect(branchOf("/b")).toBe("/b");
     expect(calls).toBe(2);
+  });
+
+  it("상한(256개) 안에서는 전부 기억한다", () => {
+    let calls = 0;
+    const read = (cwd: string): string | null => {
+      calls++;
+      return cwd;
+    };
+    const branchOf = createBranchReader(read, () => 0);
+
+    for (let i = 0; i < 256; i++) {
+      branchOf(`/q${i}`);
+    }
+    calls = 0;
+    for (let i = 0; i < 256; i++) {
+      branchOf(`/q${i}`);
+    }
+    expect(calls).toBe(0);
+  });
+
+  it("257번째 cwd를 넣으면 가장 먼저 넣은 cwd가 밀려나 다시 읽힌다", () => {
+    let calls = 0;
+    const read = (cwd: string): string | null => {
+      calls++;
+      return cwd;
+    };
+    const branchOf = createBranchReader(read, () => 0);
+
+    for (let i = 0; i < 256; i++) {
+      branchOf(`/p${i}`);
+    }
+    expect(calls).toBe(256);
+
+    branchOf("/p0");
+    expect(calls).toBe(256);
+
+    branchOf("/p256");
+    expect(calls).toBe(257);
+
+    branchOf("/p0");
+    expect(calls).toBe(258);
   });
 });

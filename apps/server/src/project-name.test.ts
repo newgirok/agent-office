@@ -1,8 +1,30 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { projectNameOf, repoNameAt, worktreeRepoName } from "./project-name.ts";
+
+/**
+ * 고치기 전 코드로 이 테스트 파일을 돌릴 때도 UNC 꼴 경로가 실제 네트워크로 나가지 않도록
+ * ENOENT로만 흉내 낸다(git-branch.test.ts와 같은 안전장치 — 자세한 설명은 그곳에 있다).
+ */
+const UNC_LIKE_PATTERN = /^[\\/]{2}/;
+
+vi.mock("node:fs", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs")>();
+  return {
+    ...actual,
+    statSync: (...args: Parameters<typeof actual.statSync>) => {
+      const target = String(args[0]);
+      if (UNC_LIKE_PATTERN.test(target)) {
+        const error = new Error("ENOENT (test stub)") as NodeJS.ErrnoException;
+        error.code = "ENOENT";
+        throw error;
+      }
+      return actual.statSync(...args);
+    },
+  };
+});
 
 const dirs: string[] = [];
 
@@ -139,5 +161,11 @@ describe("projectNameOf", () => {
     const secretToken = "ghp_" + "a".repeat(40);
     const result = projectNameOf("/r/apps/web", () => secretToken);
     expect(result).not.toContain(secretToken);
+  });
+
+  it("UNC cwd면 repoNameAt(②)도 fs 없이 null이라 ③ 마지막 폴더 이름을 쓴다", () => {
+    expect(projectNameOf("\\\\host\\share\\project\\sub", repoNameAt)).toBe(
+      "sub",
+    );
   });
 });
