@@ -26,6 +26,7 @@ Claude Code 에이전트(메인·서브에이전트·병렬 세션)가 일하는
 pnpm install          # 의존성 (pnpm 12, Node 24) — git push 전 검사(.githooks/pre-push)도 이때 켜진다
 pnpm exec turbo telemetry disable   # 처음 한 번 — 바깥으로 보내지 않기(S7)
 pnpm dev              # 서버 127.0.0.1:4280 + 화면 http://127.0.0.1:4281
+                      # 개발 서버에서 ?demo=all·?demo=cycle로 사무실 모든 상태를 바로 봄(프로덕션 번들 제외)
 pnpm hooks:install    # ~/.claude/settings.json에 hook 등록 (🔴 승인 필수 영역)
 pnpm hooks:uninstall [--purge]  # hook 제거, --purge는 설치기가 만든 홈 폴더까지 지움
 pnpm build            # 화면 빌드(Vite)
