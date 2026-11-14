@@ -13,23 +13,20 @@ import type { CharacterFrame } from "./director.ts";
 import { OFFICE_WIDTH } from "./office-layout.ts";
 import type { Align } from "./overlay-anchor.ts";
 import { anchor } from "./overlay-anchor.ts";
-import { bubbleHeadY, labelFootY, type Rect } from "./overlay-titlebar.ts";
+import { createTitlebarAvoider, type Rect } from "./overlay-titlebar.ts";
 import { CHARACTER_FOOT } from "./sprites/character-sprites.ts";
 import styles from "./overlay.module.css";
 
 export interface Overlay {
   update(frames: readonly CharacterFrame[], scale: number): void;
-  /** 창 버튼 띠(host 기준 — Ruling 24) — 바뀔 때만 부르면 된다. */
-  setForbidden(rect: Rect | null): void;
+  setForbidden(rect: Rect | null): void; // 창 버튼 띠(Ruling 24) — 바뀔 때만.
   destroy(): void;
 }
 
 /** 머리(틀 위끝) 위로 띄우는 논리 px — 머리 위 아이콘(높이 11 + 빈칸)을 가리지 않게. */
 const BUBBLE_GAP = 13;
-/**
- * 기다림 아이콘 위 말풍선만 더 띄우는 논리 px — 아이콘이 2px 튀고 꼬리가
- * 말풍선 아래로 내려와도(배율 2에서 약 3px) 배지에 닿지 않게.
- */
+/** 기다림 아이콘 위 말풍선만 더 띄우는 논리 px — 아이콘이 2px 튀고 꼬리가 말풍선
+ * 아래로 내려와도(배율 2에서 약 3px) 배지에 닿지 않게. */
 const ALERT_BUBBLE_ROOM = 4;
 /** 발밑에서 이름표 위끝까지 논리 px. */
 const LABEL_GAP = 1;
@@ -168,7 +165,7 @@ function removeEntry(entry: Entry): void {
 
 export function createOverlay(container: HTMLElement): Overlay {
   const entries = new Map<string, Entry>();
-  let forbidden: Rect | null = null;
+  const titlebar = createTitlebarAvoider();
 
   function entryFor(key: string): Entry {
     let entry = entries.get(key);
@@ -198,9 +195,9 @@ export function createOverlay(container: HTMLElement): Overlay {
     const bubbleHidden = !f.visible || text === "" || hide;
     const room = f.icon === "alert" ? ALERT_BUBBLE_ROOM : 0;
     const rawHead = (f.y - CHARACTER_FOOT.y - BUBBLE_GAP - room) * scale;
-    const head = bubbleHeadY(bubbleAt, maxWidth, rawHead, forbidden);
+    const head = titlebar.headY(bubbleAt, maxWidth, rawHead);
     const rawFoot = (f.y + LABEL_GAP) * scale;
-    const foot = labelFootY(labelAt, LABEL_MAX_WIDTH, rawFoot, forbidden);
+    const foot = titlebar.footY(labelAt, LABEL_MAX_WIDTH, rawFoot);
     const zIndex = String(f.status === "waiting" ? WAITING_Z : f.y);
     write(entry.bubble, {
       text,
@@ -244,9 +241,7 @@ export function createOverlay(container: HTMLElement): Overlay {
         entries.delete(key);
       }
     },
-    setForbidden(rect) {
-      forbidden = rect;
-    },
+    setForbidden: titlebar.setForbidden,
     destroy() {
       for (const entry of entries.values()) removeEntry(entry);
       entries.clear();

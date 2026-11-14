@@ -66,34 +66,50 @@ export function avoidTitlebarOverlay(
 }
 
 /** 말풍선 아래끝(y는 위로 떠 있음 — overlay.module.css `-100%`)이 띠와 겹치면
- * 그 아래로. `overlay.ts`의 `head`. */
-export function bubbleHeadY(
+ * 그 아래로. */
+function bubbleHeadY(
   at: Anchor,
   width: number,
   rawHead: number,
   forbidden: Rect | null,
 ): number {
-  const box = boxFromAnchor(
-    at,
-    width,
-    rawHead - BUBBLE_BOX_HEIGHT,
-    BUBBLE_BOX_HEIGHT,
-  );
+  const top = rawHead - BUBBLE_BOX_HEIGHT;
+  const box = boxFromAnchor(at, width, top, BUBBLE_BOX_HEIGHT);
   return avoidTitlebarOverlay(box, forbidden) + BUBBLE_BOX_HEIGHT;
 }
 
-/** 이름표 위끝(y가 그대로 위끝 — 아래로 자람)이 띠와 겹치면 그 아래로.
- * `overlay.ts`의 `foot`. */
-export function labelFootY(
+/** 이름표 위끝(y가 그대로 위끝 — 아래로 자람)이 띠와 겹치면 그 아래로. */
+function labelFootY(
   at: Anchor,
   width: number,
   rawFoot: number,
   forbidden: Rect | null,
 ): number {
-  return avoidTitlebarOverlay(
-    boxFromAnchor(at, width, rawFoot, LABEL_BOX_HEIGHT),
-    forbidden,
-  );
+  const box = boxFromAnchor(at, width, rawFoot, LABEL_BOX_HEIGHT);
+  return avoidTitlebarOverlay(box, forbidden);
+}
+
+/**
+ * `overlay.ts`가 쓰는 상태 보관 — `setForbidden`으로 띠 자리를 받아 두고,
+ * `headY`·`footY`가 그걸로 말풍선·이름표를 민다(Ruling 24).
+ */
+export interface TitlebarAvoider {
+  // 함수 타입(프로퍼티)으로 둔다 — 메서드 문법이면 unbound-method 린트가
+  // `overlay.ts`의 `setForbidden: titlebar.setForbidden` 참조를 문제 삼는다.
+  readonly setForbidden: (rect: Rect | null) => void;
+  readonly headY: (at: Anchor, width: number, rawHead: number) => number;
+  readonly footY: (at: Anchor, width: number, rawFoot: number) => number;
+}
+
+export function createTitlebarAvoider(): TitlebarAvoider {
+  let forbidden: Rect | null = null;
+  return {
+    setForbidden: (rect) => {
+      forbidden = rect;
+    },
+    headY: (at, width, rawHead) => bubbleHeadY(at, width, rawHead, forbidden),
+    footY: (at, width, rawFoot) => labelFootY(at, width, rawFoot, forbidden),
+  };
 }
 
 /** `navigator.windowControlsOverlay`가 구현하는 모양만 — 실제 타입은 `env.d.ts`. */
