@@ -34,3 +34,23 @@ export function readTokenMatches(
   }
   return timingSafeEqual(sha256(expected), sha256(provided));
 }
+
+const READ_TOKEN_SHAPE = /^[0-9a-f]{64}$/;
+
+/**
+ * 환경 변수(`AGENT_OFFICE_READ_TOKEN`) 값이 `createReadToken()`이 만드는 모양(소문자 hex
+ * 64자)이면 그대로 쓰고, 아니면 새로 만든다 — `1` 같은 약한 값으로 토큰이 맞춰지지 않게.
+ * `rejected`는 값이 있었는데 모양이 달라 버렸을 때만 true(없거나 빈 값은 "안 줌"으로 본다).
+ */
+export function pickReadToken(envValue: string | undefined): {
+  token: string;
+  rejected: boolean;
+} {
+  if (envValue !== undefined && READ_TOKEN_SHAPE.test(envValue)) {
+    return { token: envValue, rejected: false };
+  }
+  return {
+    token: createReadToken(),
+    rejected: envValue !== undefined && envValue !== "",
+  };
+}

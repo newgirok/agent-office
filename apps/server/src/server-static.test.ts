@@ -64,6 +64,10 @@ describe("정적 화면 — 실제 서버, 고치지 않은 경로", () => {
     "/%2e%2e/secret",
     "/..%2fsecret",
     "/..%5csecret",
+    "/..%20/secret",
+    "/.%20./secret",
+    "/..%2e/secret",
+    "/index.html::$DATA",
   ])("%s → 폴더 밖 파일을 주지 않는다", async (path) => {
     const s = await startServer(0, { staticDir: webDir });
     running.push(s);

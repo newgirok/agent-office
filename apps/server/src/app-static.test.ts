@@ -76,6 +76,28 @@ describe("정적 화면 — staticDir 있음", () => {
     expect(await res.text()).toBe("<!doctype html><p>office</p>");
   });
 
+  it("GET / 응답에 보안 헤더 셋(nosniff·no-cache·frame-ancestors 'none')", async () => {
+    const { app } = makeApp(webDir);
+    const res = await get(app, "/");
+    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(res.headers.get("cache-control")).toBe("no-cache");
+    expect(res.headers.get("content-security-policy")).toBe(
+      "frame-ancestors 'none'",
+    );
+  });
+
+  it("콜론이 든 경로(NTFS 대체 스트림 등) → 404", async () => {
+    const { app } = makeApp(webDir);
+    for (const path of [
+      "/index.html::$DATA",
+      "/index.html:x",
+      "/assets/a.js:",
+    ]) {
+      const res = await get(app, path);
+      expect(res.status, path).toBe(404);
+    }
+  });
+
   it("GET /assets/a.js → 200", async () => {
     const { app } = makeApp(webDir);
     const res = await get(app, "/assets/a.js");

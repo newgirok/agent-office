@@ -182,10 +182,23 @@ export function createApp(deps: {
         if (!isAllowedHost(c.req.header("host"), serverPort)) {
           return c.body(null, 403);
         }
+        c.header("X-Content-Type-Options", "nosniff");
+        c.header("Cache-Control", "no-cache");
+        c.header("Content-Security-Policy", "frame-ancestors 'none'");
+        // `:`가 든 경로는 주지 않는다 — Windows NTFS 대체 스트림(`index.html::$DATA`)·
+        // 드라이브 문자 같은 이름이 폴더 안 파일을 다른 이름으로 열지 못하게.
+        if (c.req.path.includes(":")) {
+          return c.notFound();
+        }
         return next();
       },
-      // `..`·`\`·`//` 조각과 `%`가 든 경로는 라이브러리가 거절한다(`allowPercentInPath`
-      // 기본 false) — 폴더 밖 파일은 주지 않는다(app-static·server-static 테스트).
+      // 폴더 밖 파일을 막는 것은 세 단계다(app-static·server-static 테스트):
+      // ① `@hono/node-server`가 요청 URL을 만들 때 `.`·`..` 조각을 `new URL`로 접고,
+      //    역슬래시가 든 경로는 400으로 끊는다.
+      // ② `c.req.path`는 Hono `getPath`가 이미 `decodeURI`한 값이라 `%2e`·`%5c`·`%20`은
+      //    풀려 있고 `%2f` 같은 예약 문자만 `%`로 남는다 — `serveStatic`은 `%`가 남은
+      //    경로(`allowPercentInPath` 기본 false)와 `.`·`..` 조각·`\`·`//`를 정규식으로 거절.
+      // ③ 남은 경로는 `path.join(root, …)`으로 root 아래에만 붙는다(`resolve`가 아님).
       serveStatic({ root: staticDir }),
     );
   }
