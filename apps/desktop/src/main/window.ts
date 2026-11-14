@@ -36,7 +36,7 @@ export function installAppGuards(session: Session): void {
     // 주소 밖에 닿으면 앱 주소로 되돌린다.
     contents.on("did-navigate", (_event, url) => {
       if (!isAppUrl(url, APP_PORT)) {
-        void contents.loadURL(APP_URL);
+        contents.loadURL(APP_URL).catch(() => {});
       }
     });
     contents.on("will-attach-webview", (event) => {
@@ -124,6 +124,12 @@ export function createOfficeWindow(options: {
   };
   win.on("moved", scheduleSave);
   win.on("resized", scheduleSave);
+  // Windows 종료·로그오프 — `before-quit`이 오지 않을 수 있어(Electron 문서) 디바운스 중이던
+  // 값을 바로 저장해 둔다(win32 전용 이벤트, 다른 OS에서는 오지 않는다).
+  win.on("session-end", () => {
+    clearTimeout(saveTimer);
+    options.saveState(currentState());
+  });
   win.on("close", (event) => {
     if (options.isQuitting()) {
       // 끝낼 때는 기다리지 않고 바로 저장한다(디바운스 중이던 값 포함).

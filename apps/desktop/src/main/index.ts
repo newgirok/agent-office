@@ -5,7 +5,15 @@
  * 앱 주소를 연다(먼저 열면 연결 실패가 보인다).
  */
 
-import { BrowserWindow, Menu, app, ipcMain, screen, session } from "electron";
+import {
+  BrowserWindow,
+  Menu,
+  app,
+  ipcMain,
+  screen,
+  session,
+  type Tray,
+} from "electron";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { agentOfficeHome } from "@agent-office/server/token";
@@ -18,7 +26,9 @@ import {
   isRemoteDebuggingRequested,
 } from "./app-security.ts";
 import { readJsonFile, writeJsonFileAtomic } from "./json-file.ts";
+import { parseSettings, type Settings } from "./settings.ts";
 import { startEmbeddedServer } from "./server-host.ts";
+import { createAgentOfficeTray } from "./tray.ts";
 import { createOfficeWindow, installAppGuards } from "./window.ts";
 import {
   parseWindowState,
@@ -39,9 +49,34 @@ app.enableSandbox();
 
 let quitting = false;
 let officeWindow: BrowserWindow | null = null;
+// Electron Tray는 참조가 없어지면(가비지 컬렉션) 트레이 아이콘이 사라진다 — 계속 들고 있는다.
+let officeTray: Tray | null = null;
+app.on("before-quit", () => {
+  officeTray?.destroy();
+});
 
 function windowStatePath(): string {
   return join(app.getPath("userData"), "window-state.json");
+}
+
+function settingsPath(): string {
+  return join(app.getPath("userData"), "settings.json");
+}
+
+function saveWindowStateFile(state: WindowState): void {
+  try {
+    writeJsonFileAtomic(windowStatePath(), state);
+  } catch {
+    console.error("창 위치를 저장하지 못했어요");
+  }
+}
+
+function saveSettingsFile(settings: Settings): void {
+  try {
+    writeJsonFileAtomic(settingsPath(), settings);
+  } catch {
+    console.error("설정을 저장하지 못했어요");
+  }
 }
 
 function showOfficeWindow(): void {
@@ -53,6 +88,18 @@ function showOfficeWindow(): void {
   }
   officeWindow.show();
   officeWindow.focus();
+}
+
+/** 트레이 왼쪽 클릭 — 보이면 숨기고, 숨겨졌거나 최소화됐으면 보인다(토글). */
+function toggleOfficeWindow(): void {
+  if (officeWindow === null) {
+    return;
+  }
+  if (officeWindow.isVisible() && !officeWindow.isMinimized()) {
+    officeWindow.hide();
+  } else {
+    showOfficeWindow();
+  }
 }
 
 /** 화면 파일 위치 — 설치판은 `resources/web`, 개발은 `apps/web/dist`(먼저 web build). */
@@ -90,14 +137,26 @@ async function start(): Promise<void> {
     readToken,
     tokenHome: agentOfficeHome(process.env, homedir()),
   });
+  const initialSettings = parseSettings(readJsonFile(settingsPath()));
+
   if (running === null) {
-    // 트레이 오류 상태는 트레이 작업에서 붙인다. 지금은 고정 문구만 남기고 끝낸다.
+    // 조용히 죽지 않는다 — 트레이를 오류 상태로 띄워 두고 "끝내기"로만 끝낸다.
     console.error(
       state.kind === "failed"
         ? state.message
         : `${state.port} 포트를 다른 프로그램이 쓰고 있어요`,
     );
-    app.quit();
+    officeTray = createAgentOfficeTray({
+      server: state,
+      running: null,
+      window: null,
+      initialSettings,
+      toggleWindow: toggleOfficeWindow,
+      openWindow: showOfficeWindow,
+      quit: () => app.quit(),
+      saveSettings: saveSettingsFile,
+      saveWindowState: saveWindowStateFile,
+    });
     return;
   }
 
@@ -112,13 +171,18 @@ async function start(): Promise<void> {
     bounds: initialBounds(),
     preloadPath: join(__dirname, "../preload/index.js"),
     isQuitting: () => quitting,
-    saveState: (windowState) => {
-      try {
-        writeJsonFileAtomic(windowStatePath(), windowState);
-      } catch {
-        console.error("창 위치를 저장하지 못했어요");
-      }
-    },
+    saveState: saveWindowStateFile,
+  });
+  officeTray = createAgentOfficeTray({
+    server: state,
+    running,
+    window: officeWindow,
+    initialSettings,
+    toggleWindow: toggleOfficeWindow,
+    openWindow: showOfficeWindow,
+    quit: () => app.quit(),
+    saveSettings: saveSettingsFile,
+    saveWindowState: saveWindowStateFile,
   });
   officeWindow.once("ready-to-show", showOfficeWindow);
   await officeWindow.loadURL(APP_URL);
