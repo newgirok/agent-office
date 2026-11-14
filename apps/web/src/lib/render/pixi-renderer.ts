@@ -7,6 +7,10 @@
  * WebGL이 없는 jsdom에서는 단위 테스트하지 않는다(실제 브라우저 스크린숏으로 확인).
  */
 
+// 데스크톱 앱의 CSP(script에 unsafe-eval 없음)에서도 WebGL 셰이더를 만들 수
+// 있게 — pixi.js 공식 방법(컨트롤러 결정, Ruling 12). 메인 번들이 아니라
+// 이 파일이 만드는 pixi 청크에만 들어간다(동적 import — office-view.tsx).
+import "pixi.js/unsafe-eval";
 import {
   Application,
   BufferImageSource,
@@ -23,6 +27,7 @@ import {
   OFFICE_WIDTH,
   PLACEMENTS,
 } from "./office-layout.ts";
+import type { ScaleFit } from "./scale.ts";
 import { characterOrigin, iconOrigin, planScene } from "./scene-plan.ts";
 import {
   CHARACTER_HEIGHT,
@@ -37,7 +42,8 @@ import { spriteToRgba } from "./sprites/sprite.ts";
 
 export interface OfficeRenderer {
   draw(frames: readonly CharacterFrame[]): void;
-  setScale(scale: number): void;
+  /** backing store = 320·fit.scale × 192·fit.scale 기기 픽셀, CSS 크기 = fit.cssWidth/Height. */
+  setScale(fit: ScaleFit, dpr: number): void;
   readonly ticker: {
     add(fn: () => void): void;
     start(): void;
@@ -112,8 +118,8 @@ function createPool(): { take(texture: Texture): Sprite; reset(): void } {
   };
 }
 
-function wholeScale(scale: number): number {
-  return Number.isFinite(scale) ? Math.max(1, Math.floor(scale)) : 1;
+function safeDpr(dpr: number): number {
+  return Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
 }
 
 export async function mountPixiRenderer(
@@ -127,6 +133,7 @@ export async function mountPixiRenderer(
     width: OFFICE_WIDTH,
     height: OFFICE_HEIGHT,
     resolution: 1,
+    autoDensity: true,
     roundPixels: true,
     antialias: false,
     hello: false,
@@ -205,10 +212,9 @@ export async function mountPixiRenderer(
     }
   }
 
-  function setScale(scale: number): void {
-    const whole = wholeScale(scale);
-    app.renderer.resize(OFFICE_WIDTH * whole, OFFICE_HEIGHT * whole);
-    scene.scale.set(whole);
+  function setScale(fit: ScaleFit, dpr: number): void {
+    app.renderer.resize(fit.cssWidth, fit.cssHeight, safeDpr(dpr));
+    scene.scale.set(fit.scale);
   }
 
   return {

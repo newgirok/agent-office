@@ -151,8 +151,9 @@ function classOf(base: readonly string[], status: Status): string {
   return (extra === undefined ? base : [...base, extra]).join(" ");
 }
 
-function wholeScale(scale: number): number {
-  return Number.isFinite(scale) ? Math.max(1, Math.floor(scale)) : 1;
+/** CSS px 변환용 배율 — 기기 픽셀 정수 배율과 dpr의 비율이라 분수일 수 있다. */
+function safeScale(scale: number): number {
+  return Number.isFinite(scale) && scale > 0 ? scale : 1;
 }
 
 function removeEntry(entry: Entry): void {
@@ -215,12 +216,12 @@ export function createOverlay(container: HTMLElement): Overlay {
 
   return {
     update(frames, scale) {
-      const whole = wholeScale(scale);
+      const safe = safeScale(scale);
       const seen = new Set<string>();
       for (const f of frames) {
         if (!Number.isFinite(f.x) || !Number.isFinite(f.y)) continue;
         seen.add(f.key);
-        place(f, whole);
+        place(f, safe);
       }
       for (const [key, entry] of entries) {
         if (seen.has(key)) continue;

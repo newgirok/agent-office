@@ -62,13 +62,19 @@ it("ResizeObserver로 host 부모(스크롤 영역) 크기에 맞춰 배율을 �
     agents: [agent("a", { bubble: "글" })],
   });
   const scene = await start(fake, store);
-  expect(fake.setScale).toHaveBeenLastCalledWith(1);
+  expect(fake.setScale).toHaveBeenLastCalledWith(
+    { scale: 1, cssWidth: 320, cssHeight: 192 },
+    1,
+  );
   fake.fire();
 
   width = 1000;
   notify();
 
-  expect(fake.setScale).toHaveBeenLastCalledWith(3);
+  expect(fake.setScale).toHaveBeenLastCalledWith(
+    { scale: 3, cssWidth: 960, cssHeight: 576 },
+    1,
+  );
   const bubble = overlayHost.querySelector<HTMLElement>('[data-part="bubble"]');
   const seatX = DESKS[0]?.seat.x ?? 0;
   expect(bubble?.style.transform).toContain(`${seatX * 3}px`);
@@ -88,10 +94,64 @@ it("ResizeObserver가 없으면 window resize로 배율을 다시 정하고, des
 
   width = 640;
   window.dispatchEvent(new Event("resize"));
-  expect(fake.setScale).toHaveBeenLastCalledWith(2);
+  expect(fake.setScale).toHaveBeenLastCalledWith(
+    { scale: 2, cssWidth: 640, cssHeight: 384 },
+    1,
+  );
 
   scene.destroy();
   width = 960;
   window.dispatchEvent(new Event("resize"));
-  expect(fake.setScale).toHaveBeenLastCalledWith(2);
+  expect(fake.setScale).toHaveBeenLastCalledWith(
+    { scale: 2, cssWidth: 640, cssHeight: 384 },
+    1,
+  );
+});
+
+it("dpr(화면 배율)이 바뀌면 matchMedia change 신호로 배율을 다시 맞춘다", async () => {
+  let dpr = 1;
+  const state: { changeListener: (() => void) | null } = {
+    changeListener: null,
+  };
+  const removeListener = vi.fn();
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn((query: string) => {
+      expect(query).toBe(`(resolution: ${dpr}dppx)`);
+      return {
+        matches: false,
+        media: query,
+        addEventListener: (_: string, listener: () => void) => {
+          state.changeListener = listener;
+        },
+        removeEventListener: removeListener,
+      };
+    }),
+  );
+  width = 640;
+  height = 384;
+  const fake = fakeRenderer();
+  const scene = await start(
+    fake,
+    manualStore({ connection: "open", agents: [] }),
+  );
+  expect(fake.setScale).toHaveBeenLastCalledWith(
+    { scale: 2, cssWidth: 640, cssHeight: 384 },
+    1,
+  );
+
+  dpr = 1.25;
+  Object.defineProperty(window, "devicePixelRatio", {
+    configurable: true,
+    value: dpr,
+  });
+  state.changeListener?.();
+
+  expect(fake.setScale).toHaveBeenLastCalledWith(
+    { scale: 2, cssWidth: 512, cssHeight: 307.2 },
+    1.25,
+  );
+
+  scene.destroy();
+  Reflect.deleteProperty(window, "devicePixelRatio");
 });

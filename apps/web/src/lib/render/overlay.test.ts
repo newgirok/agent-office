@@ -213,6 +213,12 @@ it("같은 글·같은 위치면 DOM에 다시 쓰지 않는다", () => {
   expect(bubble.firstChild).toBe(textNode);
 });
 
+it("기기 픽셀 배율과 dpr 비율이 분수여도 내림하지 않는다(기기 픽셀 기준 정수 배율 — 설계 §3.7)", () => {
+  overlay.update([frame({ x: 100 })], 1.6);
+
+  expect(bubbleOf().style.transform).toContain(`${100 * 1.6}px`);
+});
+
 it("배율이 바뀌면 위치만 다시 쓴다", () => {
   overlay.update([frame()], 2);
   const before = bubbleOf().style.transform;

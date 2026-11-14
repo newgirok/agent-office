@@ -11,11 +11,12 @@ import type {
 } from "../../lib/office/office-store.ts";
 import type { CharacterFrame } from "../../lib/render/director.ts";
 import type { OfficeRenderer } from "../../lib/render/pixi-renderer.ts";
+import type { ScaleFit } from "../../lib/render/scale.ts";
 
 export interface FakeRenderer {
   readonly renderer: OfficeRenderer;
   readonly draw: Mock<(frames: readonly CharacterFrame[]) => void>;
-  readonly setScale: Mock<(scale: number) => void>;
+  readonly setScale: Mock<(fit: ScaleFit, dpr: number) => void>;
   readonly start: Mock<() => void>;
   readonly stop: Mock<() => void>;
   readonly destroy: Mock<() => void>;
@@ -28,7 +29,7 @@ export function fakeRenderer(): FakeRenderer {
   const callbacks: (() => void)[] = [];
   let started = true;
   const draw = vi.fn<(frames: readonly CharacterFrame[]) => void>();
-  const setScale = vi.fn<(scale: number) => void>();
+  const setScale = vi.fn<(fit: ScaleFit, dpr: number) => void>();
   const start = vi.fn<() => void>(() => {
     started = true;
   });

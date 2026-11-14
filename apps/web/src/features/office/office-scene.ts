@@ -3,17 +3,19 @@
  *
  * 스토어 → 감독(`director.setAgents`) → ticker마다 `director.tick(now())` →
  * 렌더러 `draw` + 말풍선 오버레이 `update`. 탭이 숨으면 ticker를 멈추고,
- * host 부모(스크롤 영역) 크기가 바뀌면 정수 배율을 다시 정한다.
- * React 밖의 명령형 모듈이라 jsdom에서 가짜 렌더러로 테스트한다.
+ * host 부모(스크롤 영역) 크기나 dpr(화면 배율)이 바뀌면 기기 픽셀 기준
+ * 정수 배율을 다시 정한다. React 밖의 명령형 모듈이라 jsdom에서 가짜
+ * 렌더러로 테스트한다.
  */
 
 import type { AgentView } from "@agent-office/shared/screen";
 import type { OfficeStore } from "../../lib/office/office-store.ts";
 import type { CharacterFrame } from "../../lib/render/director.ts";
 import { createDirector } from "../../lib/render/director.ts";
+import { OFFICE_WIDTH } from "../../lib/render/office-layout.ts";
 import { createOverlay } from "../../lib/render/overlay.ts";
 import type { OfficeRenderer } from "../../lib/render/pixi-renderer.ts";
-import { fitScale } from "../../lib/render/scale.ts";
+import { fitDeviceScale } from "../../lib/render/scale.ts";
 
 export interface OfficeScene {
   destroy(): void;
@@ -67,6 +69,31 @@ function watchSize(viewport: HTMLElement, onResize: () => void): () => void {
   return () => view?.removeEventListener("resize", onResize);
 }
 
+/**
+ * dpr(화면 배율) 변화 감지 — `devicePixelRatio`엔 변화 이벤트가 없어
+ * `matchMedia`로 지금 dpr에 걸어 두고, 어긋나면(=dpr이 바뀜) 다시 맞추고
+ * 새 dpr로 다시 건다.
+ */
+function watchDpr(view: Window | null, onChange: () => void): () => void {
+  if (view === null || typeof view.matchMedia !== "function") {
+    return () => {};
+  }
+  const win = view;
+  let mql: MediaQueryList | null = null;
+  function handleChange(): void {
+    mql?.removeEventListener("change", handleChange);
+    onChange();
+    subscribe();
+  }
+  function subscribe(): void {
+    const dpr = win.devicePixelRatio || 1;
+    mql = win.matchMedia(`(resolution: ${dpr}dppx)`);
+    mql.addEventListener("change", handleChange);
+  }
+  subscribe();
+  return () => mql?.removeEventListener("change", handleChange);
+}
+
 export async function startOfficeScene(
   options: OfficeSceneOptions,
 ): Promise<OfficeScene> {
@@ -109,6 +136,8 @@ function attach(
   const overlay = createOverlay(overlayHost);
   cleanups.push(() => overlay.destroy());
   const viewport = host.parentElement ?? host;
+  const view = viewport.ownerDocument.defaultView;
+  /** 오버레이용 CSS 배율(= fit.scale/dpr) — 기기 픽셀 정수 배율과 다를 수 있다. */
   let scale = 1;
   let frames: readonly CharacterFrame[] = [];
   let reported = false;
@@ -118,11 +147,18 @@ function attach(
   feed(store.getSnapshot().agents);
 
   function resize(): void {
-    scale = fitScale(viewport.clientWidth, viewport.clientHeight);
-    renderer.setScale(scale);
+    const dpr = view?.devicePixelRatio ?? 1;
+    const fit = fitDeviceScale(
+      viewport.clientWidth,
+      viewport.clientHeight,
+      dpr,
+    );
+    scale = fit.cssWidth / OFFICE_WIDTH;
+    renderer.setScale(fit, dpr);
     overlay.update(frames, scale);
   }
   cleanups.push(watchSize(viewport, resize));
+  cleanups.push(watchDpr(view, resize));
   resize();
 
   renderer.ticker.add(() => {
