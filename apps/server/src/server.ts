@@ -11,6 +11,7 @@ import {
 import { createApp } from "./app.ts";
 import { createOfficeState } from "./state.ts";
 import { createBranchReader } from "./git-branch.ts";
+import { projectNameOf, repoNameAt } from "./project-name.ts";
 import { createHub, type Hub } from "./ws-hub.ts";
 import { createDropCounter, formatDropLine } from "./drop-counter.ts";
 
@@ -103,7 +104,13 @@ export function startServer(
     const getToken = (): string | null => rawGetToken() || null;
     const webPorts = options?.webPorts ?? [DEFAULT_PORTS.web];
 
-    const state = createOfficeState({ branchOf: createBranchReader() });
+    // §3.1: 브랜치와 같은 30초 캐시 판(`createBranchReader`)을 저장소 이름 찾기(`repoNameAt`)
+    // 에도 그대로 쓴다 — 화면 행마다 `.git`을 다시 읽지 않는다.
+    const repoName = createBranchReader(repoNameAt);
+    const state = createOfficeState({
+      branchOf: createBranchReader(),
+      projectOf: (cwd) => projectNameOf(cwd, repoName),
+    });
     const { hub, subscribe } = withSubscribers(createHub(), () =>
       state.snapshot(),
     );

@@ -254,7 +254,7 @@ describe("createOfficeState — 상태 규칙 표", () => {
     });
   });
 
-  it("Stop 뒤 Notification(idle_prompt) → done 그대로(메시지 없음), 말풍선 끝났어요", () => {
+  it("Stop 뒤 Notification(idle_prompt) → done 그대로(메시지 없음), 말풍선 다 했어요, 다음은?", () => {
     const state = createOfficeState({ branchOf: noBranch });
     state.apply(
       { hook_event_name: "Stop", session_id: "s1", cwd: "/w" },
@@ -271,7 +271,7 @@ describe("createOfficeState — 상태 규칙 표", () => {
     expect(result).toEqual([]);
     expect(state.snapshot()[0]).toMatchObject({
       status: "done",
-      bubble: "끝났어요",
+      bubble: "다 했어요, 다음은?",
     });
   });
 
@@ -377,7 +377,7 @@ describe("createOfficeState — 상태 규칙 표", () => {
     const [message] = state.apply(input, meta(200));
     expect(message).toMatchObject({
       type: "upsert",
-      agent: { status: "done", bubble: "끝났어요" },
+      agent: { status: "done", bubble: "다 했어요, 다음은?" },
     });
   });
 
@@ -394,7 +394,7 @@ describe("createOfficeState — 상태 규칙 표", () => {
     expect(state.snapshot()).toEqual([]);
   });
 
-  it("Stop → done, 말풍선 끝났어요", () => {
+  it("Stop → done, 말풍선 다 했어요, 다음은?", () => {
     const state = createOfficeState({ branchOf: noBranch });
     const input: HookInput = {
       hook_event_name: "Stop",
@@ -405,7 +405,7 @@ describe("createOfficeState — 상태 규칙 표", () => {
     const [message] = state.apply(input, meta(100));
     expect(message).toMatchObject({
       type: "upsert",
-      agent: { status: "done", bubble: "끝났어요" },
+      agent: { status: "done", bubble: "다 했어요, 다음은?" },
     });
   });
 
@@ -805,6 +805,44 @@ describe("createOfficeState — 순서 뒤바뀜·그 밖의 규칙", () => {
       message?.type === "upsert" ? message.agent.folder : undefined;
     expect(folder).toBeDefined();
     expect(folder).not.toContain("ghp_");
+  });
+
+  // 설계 §3.1: projectOf를 주입하면 folder는 그 값을 그대로 쓴다.
+  it("projectOf를 주입하면 folder가 그 값", () => {
+    const state = createOfficeState({
+      branchOf: noBranch,
+      projectOf: () => "my-project",
+    });
+    const input: HookInput = {
+      hook_event_name: "SessionStart",
+      session_id: "s1",
+      cwd: "/w/anything",
+      source: "startup",
+    };
+
+    const [message] = state.apply(input, meta(100));
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: { folder: "my-project" },
+    });
+  });
+
+  // 설계 §3.1: projectOf를 안 주면(기본값) worktree 경로 규칙(①)만으로도 저장소 이름을 묶는다
+  // — 파일을 읽지 않아도 ".claude/worktrees" 경로는 바로 알 수 있다.
+  it("projectOf 없이도 cwd의 .claude/worktrees 경로에서 저장소 이름을 뽑는다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    const input: HookInput = {
+      hook_event_name: "SessionStart",
+      session_id: "s1",
+      cwd: "/w/repo/.claude/worktrees/a",
+      source: "startup",
+    };
+
+    const [message] = state.apply(input, meta(100));
+    expect(message).toMatchObject({
+      type: "upsert",
+      agent: { folder: "repo" },
+    });
   });
 
   // F6: 브랜치 이름도 폴더 이름과 같은 redactAndTruncate로 가리고 자른다.
@@ -1247,7 +1285,7 @@ describe("createOfficeState — 순서 가드·유령 행 (설계 §3.3)", () =>
     expect(postResult).toEqual([]);
     expect(state.snapshot()[0]).toMatchObject({
       status: "done",
-      bubble: "끝났어요",
+      bubble: "다 했어요, 다음은?",
     });
 
     const [message] = state.apply(

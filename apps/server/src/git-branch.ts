@@ -33,8 +33,17 @@ function readCapped(path: string): string | null {
   }
 }
 
-/** `cwd`에서 위로 올라가며 `.git`을 찾아 그 `HEAD` 파일의 경로를 돌려준다. */
-function findHeadPath(cwd: string): string | null {
+/**
+ * `.git`이 있는 폴더(`dir`)와 실제 git 디렉터리(`gitDir` — `.git`이 폴더면 그 자신, 파일이면
+ * `gitdir:`이 가리키는 절대 경로)를 함께 담는다. `project-name.ts`가 worktree 판별에 쓴다.
+ */
+export interface GitLocation {
+  readonly dir: string;
+  readonly gitDir: string;
+}
+
+/** `cwd`에서 위로 올라가며 `.git`을 찾는다. */
+export function locateGit(cwd: string): GitLocation | null {
   let dir = resolve(cwd);
   for (let level = 0; level < MAX_WALK_LEVELS; level++) {
     const gitPath = join(dir, ".git");
@@ -46,7 +55,7 @@ function findHeadPath(cwd: string): string | null {
     }
 
     if (stat?.isDirectory()) {
-      return join(gitPath, "HEAD");
+      return { dir, gitDir: gitPath };
     }
 
     if (stat?.isFile()) {
@@ -62,7 +71,7 @@ function findHeadPath(cwd: string): string | null {
       const gitDir = isAbsolute(rawGitDir)
         ? rawGitDir
         : resolve(dir, rawGitDir);
-      return join(gitDir, "HEAD");
+      return { dir, gitDir };
     }
 
     const parent = dirname(dir);
@@ -97,11 +106,11 @@ function parseHead(content: string): string | null {
 /** `cwd`가 속한 git 저장소의 현재 브랜치 이름을 읽는다. 실패하면 `null`. */
 export function readGitBranch(cwd: string): string | null {
   try {
-    const headPath = findHeadPath(cwd);
-    if (headPath === null) {
+    const location = locateGit(cwd);
+    if (location === null) {
       return null;
     }
-    const content = readCapped(headPath);
+    const content = readCapped(join(location.gitDir, "HEAD"));
     return content === null ? null : parseHead(content);
   } catch {
     return null;

@@ -18,6 +18,7 @@ import {
   type WaitingReason,
 } from "@agent-office/shared";
 import { BUBBLE_MAX, redactAndTruncate } from "./redact.ts";
+import { projectNameOf } from "./project-name.ts";
 
 export const QUIET_SESSION_MS = 30 * 60_000;
 export const FINISHED_TOOL_MEMORY_MS = 60_000;
@@ -44,19 +45,12 @@ const BUBBLE = {
   idle: "쉬는 중",
   think: "생각 중",
   question: "답을 기다림",
-  done: "끝났어요",
+  done: "다 했어요, 다음은?",
   planApproval: "계획 승인 기다림",
 } as const;
 
 /** F6: 설계에 상한이 없는 화면 표시 필드(sessionId·agentId·agentType)에 쓰는 길이 상한. */
 const ID_MAX = 128;
-
-/** `cwd`의 마지막 폴더 이름. `/`·`\` 둘 다 구분자로 본다. 가린 뒤 자른다. */
-function folderName(cwd: string): string {
-  const segments = cwd.split(/[\\/]/).filter((segment) => segment.length > 0);
-  const last = segments[segments.length - 1] ?? cwd;
-  return redactAndTruncate(last);
-}
 
 /**
  * F6: null이 아닌 화면 표시 필드만 가린 뒤 자른다(`null`은 그대로 둔다). 호출하는 쪽이
@@ -106,7 +100,14 @@ interface PendingPermission {
 
 export function createOfficeState(deps: {
   branchOf(cwd: string): string | null;
+  /**
+   * §3.1: `cwd`의 프로젝트 이름. 안 주면(기존 테스트가 그대로 돌도록) 파일을 안 읽는
+   * `projectNameOf(cwd, () => null)`를 쓴다 — ②(저장소 `.git` 찾기) 없이 ①·③만 본다.
+   */
+  projectOf?: (cwd: string) => string;
 }): OfficeState {
+  const projectOf =
+    deps.projectOf ?? ((cwd: string) => projectNameOf(cwd, () => null));
   const rows = new Map<string, AgentView>();
   const sessionKeys = new Map<string, Set<string>>();
   const sessionLastEventAt = new Map<string, number>();
@@ -163,7 +164,7 @@ export function createOfficeState(deps: {
       sessionId: redactAndTruncate(sessionId, ID_MAX),
       agentId: redactField(agentId, ID_MAX),
       agentType: redactField(agentType, ID_MAX),
-      folder: folderName(cwd),
+      folder: projectOf(cwd),
       // 브랜치 이름은 폴더 이름과 같은 상한(기본값 `BUBBLE_MAX`)으로 가린 뒤 자른다.
       branch: redactField(deps.branchOf(cwd), BUBBLE_MAX),
       status: next.status,

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createBranchReader, readGitBranch } from "./git-branch.ts";
+import { createBranchReader, locateGit, readGitBranch } from "./git-branch.ts";
 
 const dirs: string[] = [];
 
@@ -75,6 +75,34 @@ describe("readGitBranch", () => {
     const repo = makeTempDir();
     mkdirSync(join(repo, ".git"));
     expect(readGitBranch(repo)).toBeNull();
+  });
+});
+
+describe("locateGit", () => {
+  it("일반 .git 폴더 → dir은 루트, gitDir은 그 안의 .git", () => {
+    const repo = makeTempDir();
+    mkdirSync(join(repo, ".git"));
+
+    expect(locateGit(repo)).toEqual({ dir: repo, gitDir: join(repo, ".git") });
+  });
+
+  it("worktree(.git 파일) → gitDir은 gitdir: 대상", () => {
+    const root = makeTempDir();
+    const worktreeGitDir = join(root, "main-repo", ".git", "worktrees", "wt1");
+    mkdirSync(worktreeGitDir, { recursive: true });
+    const worktreeDir = join(root, "worktree");
+    mkdirSync(worktreeDir);
+    writeFileSync(join(worktreeDir, ".git"), `gitdir: ${worktreeGitDir}\n`);
+
+    expect(locateGit(worktreeDir)).toEqual({
+      dir: worktreeDir,
+      gitDir: worktreeGitDir,
+    });
+  });
+
+  it(".git이 없으면 null", () => {
+    const repo = makeTempDir();
+    expect(locateGit(repo)).toBeNull();
   });
 });
 
