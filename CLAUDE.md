@@ -28,7 +28,7 @@ pnpm exec turbo telemetry disable   # 처음 한 번 — 바깥으로 보내지 
 pnpm dev              # scripts/dev.mjs — 실행마다 읽기 토큰을 만들어 서버 127.0.0.1:4280 + 화면 http://127.0.0.1:4281
                       # 개발 서버에서 ?demo=all·?demo=cycle로 사무실 모든 상태를 바로 봄(프로덕션 번들 제외)
 pnpm --filter @agent-office/desktop app:dev   # 데스크톱 앱 개발 실행(electron-vite dev) — 앱이 자체로 4280을 쓰므로 pnpm dev와 동시에 못 씀
-pnpm --filter @agent-office/desktop dist      # Windows 설치 파일(NSIS) — web build → electron-vite build → electron-builder. 처음 돌리기 전 devDependency Electron 바이너리를 받아야 한다(설치 때 자동으로는 안 받음)
+pnpm --filter @agent-office/desktop dist      # Windows 설치 파일(NSIS) — web build → electron-vite build → electron-builder. 처음 돌리기 전 `pnpm --filter @agent-office/desktop exec install-electron`으로 Electron 바이너리를 받는다(설치 때 자동으로는 안 받음)
 pnpm hooks:install    # ~/.claude/settings.json에 hook 등록 (🔴 승인 필수 영역)
 pnpm hooks:uninstall [--purge]  # hook 제거, --purge는 설치기가 만든 홈 폴더까지 지움
 pnpm build            # 화면·데스크톱 빌드(turbo run build — Vite·electron-vite)
