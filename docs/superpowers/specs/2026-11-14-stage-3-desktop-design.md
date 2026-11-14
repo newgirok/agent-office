@@ -45,6 +45,7 @@
 ### 3.2 보안 (Electron 공식 체크리스트 + fuses)
 - 모든 창: `contextIsolation: true`, `sandbox: true`, `nodeIntegration: false`, `webSecurity` 그대로.
 - CSP: `default-src 'self'; connect-src 'self' ws://127.0.0.1:<port>; img-src 'self' data:; style-src 'self' 'unsafe-inline'`(빌더가 화면 필요에 맞게 최소로 — 인라인 스크립트 금지는 지킴).
+  - 구현 반영(Ruling 15): 실제로는 `base-uri 'none'; form-action 'none'`을 더해 이 문자열보다 엄격하게 굽는다(화면이 둘 다 안 씀) — `apps/desktop/src/main/app-security.ts`. `electronFuses`의 `grantFileProtocolExtraPrivileges`도 끈다(앱이 `file://`을 쓰지 않음).
 - `setWindowOpenHandler(() => ({ action: 'deny' }))`, `will-navigate`로 앱 주소 밖 이동 차단, `setPermissionRequestHandler`로 모든 권한 거부.
 - preload는 `contextBridge`로 **함수만** 노출(§3.4). IPC는 보내는 프레임이 앱 주소인지 확인.
 - `@electron/fuses`: RunAsNode 끔, `EnableNodeCliInspectArguments` 끔, `EnableNodeOptionsEnvironmentVariable` 끔, `OnlyLoadAppFromAsar`·asar 무결성 켬.
@@ -77,12 +78,16 @@
 | 소리 | Windows 기본(앱이 따로 안 냄), 방해 금지·집중 모드 존중(우회 안 함) | OS 관행 |
 | 설정 | 2개: 기다림 알림(기본 켬), 끝남 알림(기본 끔) | 최소 설정 |
 | Windows | `app.setAppUserModelId(<앱 ID>)` 필수 — 없으면 설치판에서 알림이 안 뜸. **설치판으로 확인** | Electron 문서 |
+
+구현 반영(Task 9 security·Ruling 17): "문구" 행은 실제와 다르다. Windows 알림 센터가 알림 내용을 디스크(알림 기록)에 남겨 S6을 OS가 대신 어기게 되므로, 실제 본문은 이벤트 글(이름표·말풍선)을 넣지 않고 **고정 문구 + 기다리는 수**만 담는다 — "기다리는 에이전트가 있어요"·"기다리는 에이전트가 N명 있어요"(`apps/desktop/src/main/notify-decider.ts`). 같은 틱에 여럿이 기다리면 알림 하나로 묶는다.
+
 - 알림은 main 프로세스가 결정한다(창이 숨겨져도 동작해야 하므로). main은 서버 상태를 **직접**(같은 프로세스) 읽는다. WS를 한 번 더 열지 않는다.
 - 서버 공개 API: `RunningServer`에 `subscribe(listener: (agents: readonly AgentView[]) => void): () => void`를 더한다 — 구독 즉시 현재 목록으로 한 번 부르고, 이후 상태가 바뀔 때마다(화면에 보내는 upsert·remove·sweep과 같은 시점) 바뀐 뒤의 전체 목록으로 부른다. 목록은 화면에 보내는 것과 같은 `AgentView`(이미 가린 글). 이 서버 변경이 데스크톱 작업보다 먼저다(계약 변경은 하나씩).
 
 ### 3.6 트레이
 - 상태 4가지: **없음**(회색, 빈 책상), **일함**(초록, 타이핑 손), **기다림**(노랑 #ffd23f — 화면과 같은 노랑, 손 든 실루엣), **오류**(빨강 ×, 서버를 못 띄움). 색뿐 아니라 **모양도 다르다**(색약 대비). 우선순위: 오류 > 기다림 > 일함 > 없음.
 - 아이콘은 직접 그린 픽셀아트(16·20·24·32px, Windows 고DPI ICO/PNG) — 2단계 픽셀 배열 형식을 그대로 써서 빌드 때 PNG/ICO로 굽거나 런타임에 `nativeImage`로 만든다(빌더가 정함, 새 의존성 없이). 🔴 에셋 대장 먼저.
+  - 구현 반영: 실제로는 **16·32px** 둘만 그려(`trayIconRgba`, `apps/desktop/src/main/tray-icons.ts`) 16px을 기본 비트맵으로, 32px을 `scaleFactor: 2` 표현(`addRepresentation`)으로 런타임에 `nativeImage`를 만든다 — 20·24px은 안 그렸다.
 - 툴팁: `에이전트 사무실 — 기다림 2 · 일함 1`(상태를 글로).
 - 왼쪽 클릭: 창 열기/닫기(토글). 오른쪽 클릭 메뉴: 창 열기 · 항상 위(체크) · 기다림 알림(체크) · 끝남 알림(체크) · 로그인 시 시작(체크, 기본 꺼짐) · 끝내기.
 
@@ -93,18 +98,22 @@
 - **창 모양**: 테두리 없음(`frame: false`), 사무실 그림 전체가 끌기 영역(`-webkit-app-region: drag`), Windows 11 둥근 모서리 유지(투명 창 아님). 크기 조절 가능, 최소 320×192 CSS px.
 - **항상 위**: 메뉴 체크, 켜면 `setAlwaysOnTop(true, 'screen-saver')`(Windows에서 `floating`은 테두리 없는 창에서 버그 — [electron#18933](https://github.com/electron/electron/issues/18933)).
 - **위치·크기 기억**: 직접 구현 — Electron 표준 설정 폴더 `app.getPath('userData')`(Windows `%APPDATA%\<앱 이름>`)의 `window-state.json`에 `{x, y, width, height, alwaysOnTop}`, 복원 시 그 영역이 어느 모니터에도 없으면 기본 위치(주 모니터 오른쪽 아래). 설정(알림 2개·로그인 시작)도 같은 폴더 `settings.json`. **에이전트 이벤트·말풍선·폴더 이름은 저장하지 않는다**(S6). 이것은 hook 홈 폴더(`~/.agent-office/`)와 다른 두 번째 디스크 위치이므로 보안 규칙 S6에 "앱 설정 파일(이벤트 없음)"으로 적는다 🔴, NSIS 제거 프로그램이 이 폴더도 지운다(`deleteAppDataOnUninstall`).
+  - 구현 반영(Ruling 14): `<앱 이름>`은 §107이 말한 "앱 ID"(`com.agent-office.app`)가 아니라 **productName**(`agent-office`, `%APPDATA%\agent-office`)이다 — 이 §3.7(제거 프로그램이 이 이름의 폴더를 지움)과 맞춘 쪽. §107은 정정 대상.
+  - 구현 반영(Ruling 22): 저장·복원 기준은 `getBounds`(창 전체)가 아니라 **`getContentBounds`/`setContentBounds`**(내용 영역)다 — 분수 배율(125%·150%)에서 테두리 없는 창은 `getBounds`가 준 값보다 1~2px 크게 만들어져, 창 전체 기준으로 저장하면 열 때마다 창이 조금씩 커졌다.
 - **닫기 = 숨기기**(`close` 막고 `hide`), 끝내기는 메뉴에서만. 숨기면 그리기 루프 멈춤(`visibilitychange` + main이 보내는 숨김/보임 신호 둘 다), `backgroundThrottling` 기본 켬.
 - **작은 창(1배율) 말풍선**: 말풍선 최대 폭을 배율에 비례(`min(192, 사무실 CSS 폭 × 0.3)`), 1배율에서는 **기다림·막힘 말풍선만** 보이고 일하는 중 말풍선은 숨김(2단계 조건).
 
 ### 3.8 남은 일 같이 끝내기
 - **그림 캐시 비우기**: 렌더러의 캐릭터 텍스처 캐시에서 **사라진 key의 모습**이 더 이상 쓰이지 않으면(그 모습을 쓰는 캐릭터가 없음) 텍스처를 놓는다. 상한도 둔다(예: 512개 넘으면 오래 안 쓴 것부터).
 - **서버 가리기**: 말풍선·이름표로 나가는 글에서 글 방향 제어 문자(U+202A–202E, U+2066–2069)와 그 밖의 눈에 안 보이는 서식 문자(U+200B–200F, U+FEFF)를 지운다. `redactAndTruncate`의 마지막 단계.
+  - 구현 반영(Task 2 security·Ruling 2·3): "마지막 단계"는 실수였다 — 지우기를 가리기 **뒤**에 두면, 핵심어 글자 사이에 보이지 않는 문자를 끼워 가리기 정규식을 피하고 화면에선 원문이 다시 이어 보이는 수법(끼워 가리기 회피)이 가능했다. 그래서 `redact()`의 **첫 단계**(가리기 전)로 옮기고, `redactAndTruncate`는 지우기→가리기→자르기 순서다. 지울 집합도 수작업 나열에서 `\p{Cf}` ∪ `Default_Ignorable_Code_Point` ∪ C0·C1(탭·LF·CR 제외) − 변형 선택자(U+FE00–FE0F)로 넓혔고, 변형 선택자는 ASCII 글자·숫자·`_`·`-` 바로 뒤일 때만 지우되 키캡 결합 문자(U+20E3)가 이어지면 남긴다 — [보안 규칙 S4](../../security/local-data.md#s4-비밀값-가리기) 참고.
 
 ## 4. 앱 구조
 - `apps/desktop/` — `src/main/`(앱 수명주기·트레이·창·알림·설정 저장·서버 시작), `src/preload/`(브리지), `electron.vite.config.ts`, `electron-builder.yml`(또는 `package.json`의 build). 렌더러는 **따로 만들지 않고** `apps/web` 빌드 결과를 서버가 서빙.
 - 서버는 `@agent-office/server` 워크스페이스 패키지로 `startServer`를 내보내 main이 import(지금은 내보내기가 없음 — `exports` 추가). main 번들에 서버 코드가 들어간다.
 - 화면 빌드 결과 위치는 패키징 때 `resources/web`으로 복사, 서버의 `startServer`가 `staticDir` 옵션을 받는다(주어지면 그 폴더를 `/`에 서빙, 아니면 지금처럼 정적 서빙 없음).
-- 앱 ID: `com.agent-office.app`(AppUserModelId·단일 인스턴스·`userData` 폴더 이름).
+- 앱 ID: `com.agent-office.app`(AppUserModelId·단일 인스턴스).
+  - 구현 반영(Ruling 14): 이 문장의 "`userData` 폴더 이름"은 정정한다 — `userData` 폴더는 앱 ID가 아니라 **productName**(`agent-office`)으로 정해진다(§3.7과 일치시킨 쪽, 내부 모순이었음).
 
 ## 5. 제약
 - CLAUDE.md·보안 규칙 S1~S8 그대로. 특히 서버는 127.0.0.1만, hook은 그대로, 화면은 텍스트로만, 이벤트는 메모리에만, 바깥으로 보내지 않음.
