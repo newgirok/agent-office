@@ -21,6 +21,8 @@ electronFuses:
   enableEmbeddedAsarIntegrityValidation: true
   # 앱은 file://을 쓰지 않는다.
   grantFileProtocolExtraPrivileges: false
+# 자동 업데이트·배포 없음(S7) — 없으면 빌더가 업데이트 정보를 만들다 실패한다.
+publish: null
 win:
   target: nsis
 nsis:
