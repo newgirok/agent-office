@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/server.ts"
+    ".": "./src/server.ts",
+    "./token": "./src/token.ts",
+    "./read-token": "./src/read-token.ts"
   },
   "scripts": {
     "dev": "node --watch src/main.ts",

@@ -1,0 +1,26 @@
+{
+  "name": "@agent-office/desktop",
+  "productName": "agent-office",
+  "version": "0.0.0",
+  "private": true,
+  "description": "트레이 데스크톱 앱 — 앱이 서버(127.0.0.1:4280)를 직접 띄우므로 app:dev는 pnpm dev와 동시에 쓰지 않는다",
+  "main": "out/main/index.js",
+  "scripts": {
+    "app:dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "dist": "pnpm --filter @agent-office/web build && electron-vite build && electron-builder --win nsis",
+    "typecheck": "tsc --noEmit -p .",
+    "lint": "eslint .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@agent-office/server": "workspace:*",
+    "@agent-office/shared": "workspace:*"
+  },
+  "devDependencies": {
+    "@electron/fuses": "^2.1.3",
+    "electron": "^45.3.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0"
+  }
+}

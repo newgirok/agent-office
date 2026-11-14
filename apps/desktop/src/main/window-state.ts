@@ -1,0 +1,116 @@
+/**
+ * 사무실 창 위치·크기 기억 — 3단계 설계 §3.7. `userData/window-state.json`에 둔다(파일
+ * 읽기·쓰기는 접착). 단위는 Electron 창 좌표(CSS px = DIP).
+ */
+
+export interface WindowState {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  alwaysOnTop: boolean;
+}
+
+export interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** 기본 2배(320×192 사무실의 두 배). */
+export const DEFAULT_SIZE = Object.freeze({ width: 640, height: 384 });
+/** 1배 사무실보다 작아지지 않게. */
+export const MIN_SIZE = Object.freeze({ width: 320, height: 192 });
+/** 기본 위치에서 작업 영역 가장자리와 띄우는 거리. */
+export const WINDOW_MARGIN = 16;
+/** 이만큼(가로·세로 모두)은 어느 모니터에 보여야 "그 자리에 있다"고 본다 — 끌어올 수 있게. */
+const MIN_VISIBLE = 48;
+
+function overlapLength(
+  aStart: number,
+  aSize: number,
+  bStart: number,
+  bSize: number,
+): number {
+  return Math.min(aStart + aSize, bStart + bSize) - Math.max(aStart, bStart);
+}
+
+function isVisibleOn(bounds: Rect, display: Rect): boolean {
+  const visibleWidth = overlapLength(
+    bounds.x,
+    bounds.width,
+    display.x,
+    display.width,
+  );
+  const visibleHeight = overlapLength(
+    bounds.y,
+    bounds.height,
+    display.y,
+    display.height,
+  );
+  return (
+    visibleWidth >= Math.min(MIN_VISIBLE, bounds.width) &&
+    visibleHeight >= Math.min(MIN_VISIBLE, bounds.height)
+  );
+}
+
+/**
+ * 저장값을 지금 모니터 배치에 맞춰 돌려준다. 저장값이 없거나 어느 모니터에도 충분히 보이지
+ * 않으면(모니터를 뗐음 등) 주 작업 영역 오른쪽 아래로 옮긴다. 크기는 최소 320×192.
+ */
+export function restoreBounds(
+  saved: WindowState | null,
+  displays: readonly Rect[],
+  primaryWorkArea: Rect,
+): WindowState {
+  const width = Math.max(
+    MIN_SIZE.width,
+    saved?.width ?? Math.min(DEFAULT_SIZE.width, primaryWorkArea.width),
+  );
+  const height = Math.max(
+    MIN_SIZE.height,
+    saved?.height ?? Math.min(DEFAULT_SIZE.height, primaryWorkArea.height),
+  );
+  const alwaysOnTop = saved?.alwaysOnTop ?? false;
+
+  if (saved !== null) {
+    const bounds = { x: saved.x, y: saved.y, width, height };
+    if (displays.some((display) => isVisibleOn(bounds, display))) {
+      return { ...bounds, alwaysOnTop };
+    }
+  }
+
+  const area = primaryWorkArea;
+  return {
+    x: Math.max(area.x, area.x + area.width - width - WINDOW_MARGIN),
+    y: Math.max(area.y, area.y + area.height - height - WINDOW_MARGIN),
+    width,
+    height,
+    alwaysOnTop,
+  };
+}
+
+function isInteger(value: unknown): value is number {
+  return Number.isSafeInteger(value);
+}
+
+/** 파일에서 읽은 값. 모양이 하나라도 틀리면 `null`(기본 위치로). */
+export function parseWindowState(raw: unknown): WindowState | null {
+  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+    return null;
+  }
+  const { x, y, width, height, alwaysOnTop } = raw as Record<string, unknown>;
+  if (
+    !isInteger(x) ||
+    !isInteger(y) ||
+    !isInteger(width) ||
+    !isInteger(height) ||
+    width <= 0 ||
+    height <= 0 ||
+    typeof alwaysOnTop !== "boolean"
+  ) {
+    return null;
+  }
+  return { x, y, width, height, alwaysOnTop };
+}

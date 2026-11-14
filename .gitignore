@@ -1,5 +1,7 @@
 node_modules/
 dist/
+# electron-vite 빌드 결과(apps/desktop main·preload 번들)
+out/
 .turbo/
 .vitest/
 *.log

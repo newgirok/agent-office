@@ -11,3 +11,6 @@ skills:
 permissions:
   pixi.js:
     skills: false
+  # Squirrel.Windows용 7-Zip 고르기 스크립트 — NSIS만 쓰므로 실행하지 않는다(3단계 데스크톱).
+  electron-winstaller:
+    build: false
