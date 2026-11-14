@@ -16,6 +16,22 @@ import { MIN_SIZE, type WindowState } from "./window-state.ts";
 
 const SAVE_DEBOUNCE_MS = 500;
 
+/**
+ * Windows 기본 창 버튼(Window Controls Overlay) 색 — 사무실 윗벽과 어울리게. 실제 벽 그림의
+ * 팔레트(`apps/web/src/lib/render/sprites/palette.ts`)에서 두 값을 그대로 가져왔다(web 코드를
+ * main에 번들하지 않으려고 복사해 둔 값 — `window-scale-seam.test.ts`와 같은 이유).
+ * `color`는 벽 맨 위 몰딩(차콜, 팔레트 `X`), `symbolColor`는 벽지(크림, 팔레트 `C`) —
+ * `apps/web/src/lib/render/sprites/office/floor-wall.ts`의 `wall()`이 맨 위 두 줄을 몰딩으로
+ * 그린다. 투명(`#00000000`)도 Electron 45에서 되긴 하지만(scratchpad로 확인), 오버레이가 덮는
+ * 높이가 벽의 여러 색 띠에 걸쳐 있어 버튼 기호 대비가 흔들릴 수 있어 — 뒤에 뭐가 있든 한결같이
+ * 보이는 불투명을 썼다.
+ */
+export const TITLE_BAR_OVERLAY = {
+  color: "#3a3745",
+  symbolColor: "#f1e4c8",
+  height: 28,
+} as const;
+
 // 최소화 중에는 내용 영역이 작업 표시줄 아이콘 자리라 믿을 수 없다 — 마지막으로 본 값을 쓴다.
 const lastContentBounds = new WeakMap<BrowserWindow, Rectangle>();
 
@@ -94,6 +110,12 @@ export function installAppGuards(session: Session): void {
  * 테두리 없는 사무실 창. 처음엔 숨겨 두고(`show: false`) 부르는 쪽이 그린 뒤 보인다.
  * 닫기는 숨기기 — `isQuitting()`이 true일 때(끝내기)만 진짜로 닫힌다. 숨김·보임은 화면에
  * 알려 그리기 루프를 멈추게 하고, 이동·크기 바뀜은 모아서 `saveState`로 넘긴다.
+ *
+ * `titleBarStyle: "hidden"` + `titleBarOverlay`(Electron 공식 Custom Title Bar 문서)로
+ * Windows가 최소화·닫기 버튼을 창 오른쪽 위에 직접 그린다(`frame: false`는 쓰지 않음 —
+ * `hidden`이 이미 "테두리 없고 내용이 창 전체"를 뜻하고, `frame: false`를 같이 주면 그 테두리
+ * 없는 창에는 덧그릴 자리 자체가 없어져 오버레이가 꺼진다). 창 전체 끌기(`-webkit-app-region:
+ * drag`)는 그대로 — 오버레이 버튼 영역은 Windows가 클릭을 가로챈다.
  */
 export function createOfficeWindow(options: {
   bounds: WindowState;
@@ -109,8 +131,10 @@ export function createOfficeWindow(options: {
     height: bounds.height,
     minWidth: MIN_SIZE.width,
     minHeight: MIN_SIZE.height,
-    frame: false,
+    titleBarStyle: "hidden",
+    titleBarOverlay: TITLE_BAR_OVERLAY,
     // 창 전체가 끌기 영역이라 두 번 클릭이 최대화로 이어진다 — 최대화·전체 화면을 끈다.
+    // (최대화를 끄면 오버레이에 최대화 버튼 자리 자체가 생기지 않는다 — scratchpad로 확인.)
     maximizable: false,
     fullscreenable: false,
     show: false,
