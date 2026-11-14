@@ -24,6 +24,19 @@ describe("OFFICE_SPRITES", () => {
       expect(validateSprite(name, def, BASE_PALETTE)).toEqual([]);
     }
   });
+
+  it("4단계 새 가구 — chair-lead 20×13, zone-sign 64×10, team-overflow 22×12이다", () => {
+    const sizes: Readonly<Record<string, readonly [number, number]>> = {
+      "chair-lead": [20, 13],
+      "zone-sign": [64, 10],
+      "team-overflow": [22, 12],
+    };
+    for (const [name, [width, height]] of Object.entries(sizes)) {
+      const sprite = OFFICE_SPRITES[name];
+      if (sprite === undefined) throw new Error(`${name} 없음`);
+      expect([sprite.width, sprite.height]).toEqual([width, height]);
+    }
+  });
 });
 
 describe("MONITOR_SCREENS", () => {

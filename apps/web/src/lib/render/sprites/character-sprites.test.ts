@@ -10,6 +10,7 @@ import {
   HAIR_STYLES_BACK,
   HEAD_OFFSETS,
   ICON_SPRITES,
+  MARK_SPRITES,
   POSE_FRAMES,
 } from "./character-sprites.ts";
 
@@ -32,6 +33,7 @@ const POSES: readonly Pose[] = [
   "walk-up",
   "walk-left",
   "walk-right",
+  "sofa-rest",
 ];
 
 const TWO_FRAME_POSES: readonly Pose[] = [
@@ -136,5 +138,14 @@ describe("ICON_SPRITES", () => {
     const body = check.rows.join("");
     expect(body).toContain("G");
     expect(body).not.toContain("V");
+  });
+});
+
+describe("MARK_SPRITES", () => {
+  it("머리 위 아이콘 6개 + 역할 아이콘 8개가 role-<이름> key로 모두 있다", () => {
+    expect(Object.keys(MARK_SPRITES)).toHaveLength(6 + 8);
+    expect(MARK_SPRITES.alert).toBeDefined();
+    expect(MARK_SPRITES["role-crown"]).toBeDefined();
+    expect(MARK_SPRITES["role-ring"]).toBeDefined();
   });
 });

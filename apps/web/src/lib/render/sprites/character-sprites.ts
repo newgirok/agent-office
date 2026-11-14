@@ -11,14 +11,18 @@
 import type { Point } from "../office-layout.ts";
 import type { SpriteDef } from "./sprite.ts";
 import type { PoseArt } from "./character/frame.ts";
+import type { RestPose } from "./character/rest-poses.ts";
 import type { SitPose } from "./character/sit-poses.ts";
 import type { StandPose } from "./character/stand-poses.ts";
 import type { WalkPose } from "./character/walk.ts";
+import { ICON_SPRITES } from "./character/icons.ts";
+import { REST_POSES } from "./character/rest-poses.ts";
+import { ROLE_ICON_SPRITES } from "./character/role-icons.ts";
 import { SIT_POSES } from "./character/sit-poses.ts";
 import { STAND_POSES } from "./character/stand-poses.ts";
 import { WALK_POSES } from "./character/walk.ts";
 
-export type Pose = SitPose | StandPose | WalkPose;
+export type Pose = SitPose | StandPose | WalkPose | RestPose;
 export type { Icon } from "./character/icons.ts";
 
 export {
@@ -28,11 +32,24 @@ export {
 } from "./character/frame.ts";
 export { HAIR_STYLES, HAIR_STYLES_BACK } from "./character/hair.ts";
 export { ICON_SPRITES } from "./character/icons.ts";
+export { ROLE_ICON_SPRITES } from "./character/role-icons.ts";
+
+/** 머리 위 아이콘 + 역할 아이콘을 `role-<이름>` key로 합친 한 맵(렌더러가 굽는 용도). */
+export const MARK_SPRITES: Readonly<Record<string, SpriteDef>> = {
+  ...ICON_SPRITES,
+  ...Object.fromEntries(
+    Object.entries(ROLE_ICON_SPRITES).map(([name, sprite]) => [
+      `role-${name}`,
+      sprite,
+    ]),
+  ),
+};
 
 const POSE_ART: Readonly<Record<Pose, PoseArt>> = {
   ...SIT_POSES,
   ...STAND_POSES,
   ...WALK_POSES,
+  ...REST_POSES,
 };
 
 function mapPoses<T>(pick: (art: PoseArt) => T): Readonly<Record<Pose, T>> {

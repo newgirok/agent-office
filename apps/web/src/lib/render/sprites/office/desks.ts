@@ -35,6 +35,18 @@ function chair(): SpriteDef {
   return toSprite(grid);
 }
 
+/** 20×13 — 등받이 높은 리드 의자(구역 머리 자리). `chair`보다 등받이가 길다. */
+function chairLead(): SpriteDef {
+  const grid = createGrid(20, 13);
+  box(grid, 1, 0, 18, 13, "Z");
+  fillRect(grid, 2, 1, 16, 1, "T");
+  fillRect(grid, 4, 2, 12, 1, "X");
+  fillRect(grid, 2, 11, 16, 1, "X");
+  fillRect(grid, 0, 0, 2, 1, ".");
+  fillRect(grid, 18, 0, 2, 1, ".");
+  return toSprite(grid);
+}
+
 const KEYBOARD = rowsSprite([
   "OOOOOOOOOOOOOO",
   "OPTPTPTPTPTPTO",
@@ -62,6 +74,7 @@ const PAPERS = rowsSprite([
 export const DESK_SPRITES: Readonly<Record<string, SpriteDef>> = {
   desk: desk(),
   chair: chair(),
+  "chair-lead": chairLead(),
   keyboard: KEYBOARD,
   mug: MUG,
   papers: PAPERS,
