@@ -13,11 +13,14 @@ import type { CharacterFrame } from "./director.ts";
 import { OFFICE_WIDTH } from "./office-layout.ts";
 import type { Align } from "./overlay-anchor.ts";
 import { anchor } from "./overlay-anchor.ts";
+import { bubbleHeadY, labelFootY, type Rect } from "./overlay-titlebar.ts";
 import { CHARACTER_FOOT } from "./sprites/character-sprites.ts";
 import styles from "./overlay.module.css";
 
 export interface Overlay {
   update(frames: readonly CharacterFrame[], scale: number): void;
+  /** 창 버튼 띠(host 기준 — Ruling 24) — 바뀔 때만 부르면 된다. */
+  setForbidden(rect: Rect | null): void;
   destroy(): void;
 }
 
@@ -165,6 +168,7 @@ function removeEntry(entry: Entry): void {
 
 export function createOverlay(container: HTMLElement): Overlay {
   const entries = new Map<string, Entry>();
+  let forbidden: Rect | null = null;
 
   function entryFor(key: string): Entry {
     let entry = entries.get(key);
@@ -193,8 +197,10 @@ export function createOverlay(container: HTMLElement): Overlay {
     const hide = scale < 2 && f.status !== "waiting" && f.status !== "failed";
     const bubbleHidden = !f.visible || text === "" || hide;
     const room = f.icon === "alert" ? ALERT_BUBBLE_ROOM : 0;
-    const head = (f.y - CHARACTER_FOOT.y - BUBBLE_GAP - room) * scale;
-    const foot = (f.y + LABEL_GAP) * scale;
+    const rawHead = (f.y - CHARACTER_FOOT.y - BUBBLE_GAP - room) * scale;
+    const head = bubbleHeadY(bubbleAt, maxWidth, rawHead, forbidden);
+    const rawFoot = (f.y + LABEL_GAP) * scale;
+    const foot = labelFootY(labelAt, LABEL_MAX_WIDTH, rawFoot, forbidden);
     const zIndex = String(f.status === "waiting" ? WAITING_Z : f.y);
     write(entry.bubble, {
       text,
@@ -237,6 +243,9 @@ export function createOverlay(container: HTMLElement): Overlay {
         removeEntry(entry);
         entries.delete(key);
       }
+    },
+    setForbidden(rect) {
+      forbidden = rect;
     },
     destroy() {
       for (const entry of entries.values()) removeEntry(entry);
