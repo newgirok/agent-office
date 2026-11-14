@@ -795,6 +795,11 @@ export function redact(text: string): string {
   return result;
 }
 
+// 설계 §3.8: 글 방향 제어 문자(U+202A–202E·U+2066–2069)와 그 밖의 눈에 안 보이는 서식 문자
+// (U+200B–200F·U+FEFF)를 지운다 — 말풍선 표시 방향을 속이지 못하게. 단일 문자 클래스라 선형이다.
+const INVISIBLE_FORMATTING_RE =
+  /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\ufeff]/g;
+
 /** 자르는 자리가 서로게이트 쌍(이모지 등) 한가운데면 한 글자 앞으로 물러난다. */
 function safeSliceEnd(text: string, end: number): number {
   if (end > 0 && end < text.length) {
@@ -806,14 +811,14 @@ function safeSliceEnd(text: string, end: number): number {
   return end;
 }
 
-/** 가린 뒤 자른다(먼저 자르면 접두사 규칙이 조각을 못 잡는다). */
+/** 가린 뒤(가림 전 글은 그대로 밖으로 안 나간다), 제어 문자를 지운 뒤, 마지막에 자른다. */
 export function redactAndTruncate(
   text: string,
   max: number = BUBBLE_MAX,
 ): string {
-  const redacted = redact(text);
-  if (redacted.length <= max) {
-    return redacted;
+  const cleaned = redact(text).replace(INVISIBLE_FORMATTING_RE, "");
+  if (cleaned.length <= max) {
+    return cleaned;
   }
-  return redacted.slice(0, safeSliceEnd(redacted, max - 1)) + "…";
+  return cleaned.slice(0, safeSliceEnd(cleaned, max - 1)) + "…";
 }

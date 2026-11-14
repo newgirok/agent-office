@@ -1041,6 +1041,37 @@ describe("redact", () => {
 });
 
 describe("redactAndTruncate", () => {
+  // Task2(3단계): 글 방향 제어 문자(U+202A–202E, U+2066–2069)와 눈에 안 보이는 서식 문자
+  // (U+200B–200F, U+FEFF)는 가리기 다음·자르기 전에 지운다 — 말풍선 표시 방향을 속이지 못하게.
+  it.each([
+    ["RLO(U+202E)", "abc\u202edef", "abcdef"],
+    ["LRI/PDI(U+2066/U+2069)", "a\u2066b\u2069", "ab"],
+    ["BOM/ZWSP(U+FEFF/U+200B)", "\ufeffx\u200bz", "xz"],
+  ] as const)(
+    "Task2 글 방향·서식 제어 문자를 지운다: %s",
+    (_label, input, expected) => {
+      expect(redactAndTruncate(input)).toBe(expected);
+    },
+  );
+
+  it("Task2 평범한 한글·이모지는 그대로 남는다", () => {
+    expect(redactAndTruncate("안녕 🙂 반가워요")).toBe("안녕 🙂 반가워요");
+  });
+
+  it("Task2 제어 문자로 길이 80을 넘기던 입력이 지운 뒤 기준으로 잘린다(안 잘림)", () => {
+    const s = "x".repeat(75) + "\u200b".repeat(10); // 원문 85자, 지우면 75자
+    const result = redactAndTruncate(s);
+    expect(result).toBe("x".repeat(75));
+    expect(result.endsWith("…")).toBe(false);
+  });
+
+  it("Task2 제어 문자를 지운 뒤에도 길면 80자로 잘린다", () => {
+    const s = "x".repeat(100) + "\u202e".repeat(10); // 지워도 100자 > 80
+    const result = redactAndTruncate(s);
+    expect(result.length).toBe(80);
+    expect(result.endsWith("…")).toBe(true);
+  });
+
   it("uses BUBBLE_MAX by default", () => {
     expect(BUBBLE_MAX).toBe(80);
     const s = "x".repeat(200);
@@ -1144,6 +1175,10 @@ describe("redactAndTruncate", () => {
       "Final sshpass -P x *40000+-p hunter2":
         "sshpass " + "-P x ".repeat(40000) + "-p hunter2",
       "Final mysql -P3306 *15385": "mysql -P3306 ".repeat(15385),
+      // Task2: 지우는 정규식도 단일 문자 클래스라 선형이어야 한다 — 글 방향·서식 제어 문자
+      // 20만 개짜리 적대적 입력.
+      "Task2 U+202E*200000": "\u202e".repeat(200000),
+      "Task2 U+200B*200000": "\u200b".repeat(200000),
     };
     let worst = { label: "", ms: 0 };
     for (const [label, input] of Object.entries(inputs)) {
