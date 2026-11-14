@@ -1257,10 +1257,21 @@ describe("redactAndTruncate", () => {
     expect(result.endsWith("…")).toBe(true);
   });
 
-  // 입력 하나하나의 판정(100ms)과 별개로, 1Mi 입력까지 4번씩 도는 테스트 전체는
+  // Ruling 20: 이 테스트는 재앙적 되짚기(수 초 이상)를 잡으려는 것이다. 고정 100ms만으로는 turbo
+  // 동시 부하에서 기계가 통째로 느려질 때 정상 입력도 넘었다(부하 아래 103~146ms). 그래서 상한을
+  // "같은 회차에 같은 입력으로 잰 선형 기준 작업 × LINEAR_FACTOR"까지 늘려 준다(바닥은 100ms).
+  // 기준은 모든 글자를 바꾸는 단일 문자 클래스 치환이라 되짚기가 없고 길이에 선형이다.
+  // 가리기/기준 배수(입력별 최댓값): 단독 실행 3.6~4.3배, CPU 부하 12개 아래 13~16배(부하가
+  // 가리기 쪽을 더 늦춘다). K=50은 부하 최댓값의 약 3배 여유다. 재앙적 되짚기는 수 초 이상이라
+  // 어느 상한도 넘는다(일부러 넣은 `(a+)+$` 사본으로 실패 확인).
+  const LINEAR_FACTOR = 50;
+  const linearBaseline = (s: string): number =>
+    s.replace(/[\s\S]/g, "x").length;
+
+  // 입력 하나하나의 판정과 별개로, 1Mi 입력까지 4번씩 도는 테스트 전체는
   // turbo 동시 부하에서 기본 5초를 넘길 수 있어 전체 시간 제한만 늘린다.
   it(
-    "stays well under 100ms for adversarial 200,000-char-ish inputs",
+    "stays linear for adversarial 200,000-char-ish inputs (under max(100ms, K x linear baseline))",
     { timeout: 60_000 },
     () => {
       const inputs: Record<string, string> = {
@@ -1359,22 +1370,27 @@ describe("redactAndTruncate", () => {
       let worst = { label: "", ms: 0 };
       for (const [label, input] of Object.entries(inputs)) {
         redactAndTruncate(input); // JIT 예열(첫 실행 비용이 측정에 섞이지 않게)
+        linearBaseline(input);
         // F3: 환경 잡음(GC·스케줄링 등)으로 가끔 한 번 튀는 측정이 실패를 만들던 것을 막기 위해
-        // 3회 재서 최소값으로 판정한다 — 재앙적 백트래킹이면 수 초 단위라 어떤 값을 재도 100ms를
-        // 넘으므로 검출력은 그대로다. 상한(100ms) 자체는 바꾸지 않는다.
+        // 3회 재서 최소값으로 판정한다. 기준 작업도 같은 회차에 번갈아 재서 같은 부하를 받게 한다.
         let best = Infinity;
+        let base = Infinity;
         for (let i = 0; i < 3; i++) {
+          const baseStart = performance.now();
+          linearBaseline(input);
+          base = Math.min(base, performance.now() - baseStart);
           const start = performance.now();
           redactAndTruncate(input);
-          const ms = performance.now() - start;
-          if (ms < best) {
-            best = ms;
-          }
+          best = Math.min(best, performance.now() - start);
         }
         if (best > worst.ms) {
           worst = { label, ms: best };
         }
-        expect(best, `${label}: ${best.toFixed(2)}ms`).toBeLessThan(100);
+        const limit = Math.max(100, base * LINEAR_FACTOR);
+        expect(
+          best,
+          `${label}: ${best.toFixed(2)}ms (선형 기준 ${base.toFixed(2)}ms, 상한 ${limit.toFixed(0)}ms)`,
+        ).toBeLessThan(limit);
       }
       // 가장 느린 입력을 리포트에 적기 위해 테스트 출력에 남긴다.
       console.log(
