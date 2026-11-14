@@ -46,6 +46,7 @@ afterEach(() => {
   cleanup();
   window.history.pushState({}, "", "/");
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 const fakeAgent: AgentView = {
@@ -102,6 +103,27 @@ it("store prop이 있으면 ?demo가 있어도 그 store를 그대로 쓴다(데
   await act(async () => {});
 
   expect(screen.getByRole("status").textContent).toBe("연결됨");
+});
+
+it("기본 스토어는 같은 출처의 /ws에 붙는다(브리지 없음·쿼리 없음)", async () => {
+  class RecordingSocket {
+    static urls: string[] = [];
+    onopen: (() => void) | null = null;
+    onclose: (() => void) | null = null;
+    onmessage: ((event: { data: unknown }) => void) | null = null;
+    constructor(url: string) {
+      RecordingSocket.urls.push(url);
+    }
+    close(): void {}
+  }
+  vi.stubGlobal("WebSocket", RecordingSocket);
+  vi.resetModules();
+  const fresh = await import("./app.tsx");
+
+  render(<fresh.App />);
+  await act(async () => {});
+
+  expect(RecordingSocket.urls).toEqual([`ws://${window.location.host}/ws`]);
 });
 
 it("DEV가 아니면(프로덕션) ?demo=all이 있어도 쿼리를 무시하고 실제 스토어로 그린다", async () => {

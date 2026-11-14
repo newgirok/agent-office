@@ -5,9 +5,10 @@ import {
   createOfficeStore,
   type OfficeStore,
 } from "./lib/office/office-store.ts";
+import { wsUrl } from "./lib/office/ws-url.ts";
 
 const defaultStore: OfficeStore = createOfficeStore({
-  url: `ws://127.0.0.1:${__AGENT_OFFICE_SERVER_PORT__}/ws`,
+  url: wsUrl(window.location, window.agentOffice),
 });
 
 const DEMO_BADGE = "데모";

@@ -8,7 +8,7 @@
   "packageManager": "pnpm@12.19.0",
   "scripts": {
     "prepare": "git config core.hooksPath .githooks",
-    "dev": "turbo run dev",
+    "dev": "node scripts/dev.mjs",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",

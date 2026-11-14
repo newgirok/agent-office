@@ -2,6 +2,7 @@
   "$schema": "https://turborepo.com/schema.json",
   "globalDependencies": ["tsconfig.base.json", "eslint.config.js"],
   "globalEnv": ["AGENT_OFFICE_SERVER_PORT", "AGENT_OFFICE_WEB_PORT"],
+  "globalPassThroughEnv": ["AGENT_OFFICE_READ_TOKEN"],
   "tasks": {
     "dev": {
       "cache": false,
