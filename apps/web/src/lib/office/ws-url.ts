@@ -15,5 +15,13 @@ export function wsUrl(
   if (bridge === undefined) {
     return base;
   }
-  return `${base}?token=${encodeURIComponent(bridge.readToken())}`;
+  // readToken()이 예외를 던져도(예: preload 통신 실패) 모듈 로드에서 화면이 죽지
+  // 않게 토큰 없는 URL로 돌아간다 — 서버가 403으로 닫아 "연결 끊김"만 보인다.
+  let token: string;
+  try {
+    token = bridge.readToken();
+  } catch {
+    return base;
+  }
+  return `${base}?token=${encodeURIComponent(token)}`;
 }

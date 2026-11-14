@@ -24,6 +24,13 @@ function rewriteWsProxyPath(
   return `${url.pathname}${url.search}`;
 }
 
+/**
+ * 프록시 대상 경로 — 정확히 `/ws`·`/ws?…`만(`^`로 시작하면 Vite가 정규식으로 본다).
+ * 접두사 매칭("/ws"로만 두면)은 `/ws/../events`처럼 rewrite의 `new URL`이 `..`를 정리해
+ * 다른 경로로 가는 요청까지 받아 버린다 — 보안 리뷰 반영.
+ */
+export const WS_PROXY_CONTEXT = "^/ws(\\?.*)?$";
+
 export default defineConfig({
   plugins: [react()],
   server: {
@@ -31,12 +38,16 @@ export default defineConfig({
     port: ports.web,
     strictPort: true,
     proxy: {
-      "/ws": {
+      [WS_PROXY_CONTEXT]: {
         target: `ws://127.0.0.1:${ports.server}`,
         ws: true,
         // 서버는 Host 헤더가 자기 자신(127.0.0.1:<서버 포트>)인지 본다 — changeOrigin이
         // Host만 바꾼다(Origin 헤더는 그대로 두므로 웹 포트가 유지된다).
         changeOrigin: true,
+        // 업그레이드(WS)가 아닌 보통 HTTP 요청은 res가 있다 — 그런 요청은 프록시하지
+        // 않는다(404). 안 그러면 ws 타깃에 HTTP를 보내다 에러 로그에 rewrite된
+        // 경로(토큰 포함)를 그대로 찍는다 — 보안 리뷰 반영.
+        bypass: (_req, res) => (res === undefined ? undefined : false),
         rewrite: (path) =>
           rewriteWsProxyPath(path, process.env.AGENT_OFFICE_READ_TOKEN),
       },
