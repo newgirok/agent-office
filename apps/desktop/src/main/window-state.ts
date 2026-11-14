@@ -1,6 +1,7 @@
 /**
  * 사무실 창 위치·크기 기억 — 3단계 설계 §3.7. `userData/window-state.json`에 둔다(파일
- * 읽기·쓰기는 접착). 단위는 Electron 창 좌표(CSS px = DIP).
+ * 읽기·쓰기는 접착). 단위는 Electron 창 좌표(CSS px = DIP), 크기·위치는 **내용 영역** 기준
+ * (`getContentBounds`·`setContentBounds` — Ruling 22).
  */
 
 export interface WindowState {

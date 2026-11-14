@@ -3,7 +3,7 @@
  * `window-state.ts`)에 두고, 여기서는 Electron에 잇기만 한다.
  */
 
-import { BrowserWindow, app, type Session } from "electron";
+import { BrowserWindow, app, type Rectangle, type Session } from "electron";
 import { VISIBILITY_CHANNEL } from "../ipc-channels.ts";
 import {
   APP_PORT,
@@ -15,6 +15,26 @@ import {
 import { MIN_SIZE, type WindowState } from "./window-state.ts";
 
 const SAVE_DEBOUNCE_MS = 500;
+
+// 최소화 중에는 내용 영역이 작업 표시줄 아이콘 자리라 믿을 수 없다 — 마지막으로 본 값을 쓴다.
+const lastContentBounds = new WeakMap<BrowserWindow, Rectangle>();
+
+/**
+ * 저장할 창 상태 — **내용 영역**(`getContentBounds`) 기준(Ruling 22). 분수 배율(125%·150%)에서
+ * 테두리 없는 창은 `getBounds`·`getNormalBounds`가 내용보다 1~2px 크고, 만들 때 준
+ * width·height보다 크게 만들어진다 — 그 값을 저장해 다시 주면 열 때마다 창이 커졌다. 복원은
+ * `createOfficeWindow`가 `setContentBounds`로 같은 기준에 맞춘다.
+ */
+export function officeWindowState(win: BrowserWindow): WindowState {
+  const minimized = win.isMinimized();
+  const bounds = minimized
+    ? (lastContentBounds.get(win) ?? win.getContentBounds())
+    : win.getContentBounds();
+  if (!minimized) {
+    lastContentBounds.set(win, bounds);
+  }
+  return { ...bounds, alwaysOnTop: win.isAlwaysOnTop() };
+}
 
 /**
  * 모든 webContents에: 새 창 거부, 앱 주소 밖 이동·리다이렉트 막기(모든 프레임, `about:blank`
@@ -97,6 +117,14 @@ export function createOfficeWindow(options: {
     title: "에이전트 사무실",
     webPreferences: { ...WEB_PREFERENCES, preload: options.preloadPath },
   });
+  // 만들 때 준 width·height는 분수 배율에서 요청보다 크게 잡힌다 — 내용 영역을 저장값 그대로.
+  win.setContentBounds({
+    x: bounds.x,
+    y: bounds.y,
+    width: bounds.width,
+    height: bounds.height,
+  });
+  lastContentBounds.set(win, win.getContentBounds());
   if (bounds.alwaysOnTop) {
     // Windows에서 `floating`은 테두리 없는 창에서 버그(electron#18933).
     win.setAlwaysOnTop(true, "screen-saver");
@@ -112,10 +140,7 @@ export function createOfficeWindow(options: {
   win.on("hide", () => sendVisibility(false));
   win.on("minimize", () => sendVisibility(false));
 
-  const currentState = (): WindowState => ({
-    ...win.getNormalBounds(),
-    alwaysOnTop: win.isAlwaysOnTop(),
-  });
+  const currentState = (): WindowState => officeWindowState(win);
   let saveTimer: NodeJS.Timeout | undefined;
   const scheduleSave = (): void => {
     clearTimeout(saveTimer);

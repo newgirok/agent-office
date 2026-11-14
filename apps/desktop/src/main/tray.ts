@@ -30,6 +30,7 @@ import {
   type TrayState,
 } from "./tray-state.ts";
 import type { WindowState } from "./window-state.ts";
+import { officeWindowState } from "./window.ts";
 
 export interface TrayOptions {
   server: ServerHostState;
@@ -43,10 +44,6 @@ export interface TrayOptions {
   retry: () => void;
   saveSettings: (settings: Settings) => void;
   saveWindowState: (state: WindowState) => void;
-}
-
-function windowStateSnapshot(win: BrowserWindow): WindowState {
-  return { ...win.getNormalBounds(), alwaysOnTop: win.isAlwaysOnTop() };
 }
 
 /** RGBA(우리 순수 모듈) → Electron 비트맵이 바라는 BGRA. */
@@ -127,7 +124,7 @@ export function createAgentOfficeTray(options: TrayOptions): AgentOfficeTray {
             return;
           }
           window.setAlwaysOnTop(!window.isAlwaysOnTop(), "screen-saver");
-          options.saveWindowState(windowStateSnapshot(window));
+          options.saveWindowState(officeWindowState(window));
           refreshMenu();
         },
       },
