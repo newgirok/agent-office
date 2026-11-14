@@ -74,7 +74,8 @@ function atLeastMin(
 /**
  * 저장값을 지금 모니터 배치에 맞춰 돌려준다. 저장값이 없거나 어느 모니터에도 충분히 보이지
  * 않으면(모니터를 뗐음 등) 주 작업 영역 오른쪽 아래로 옮기고, 크기는 작업 영역 안으로 줄인다.
- * 저장값이 없을 때 크기는 기기 픽셀 640×384를 배율로 나눈 CSS 크기. 크기는 최소 320×192.
+ * 저장값이 없을 때 크기는 기기 픽셀 640×384를 배율로 나눈 CSS 크기 — 올림(내림·반올림이면
+ * 125%·175%에서 기기 픽셀이 384에 못 미쳐 화면이 1배로 그린다). 크기는 최소 320×192.
  */
 export function restoreBounds(
   saved: WindowState | null,
@@ -96,8 +97,8 @@ export function restoreBounds(
   }
 
   const wanted = saved ?? {
-    width: Math.round(DEFAULT_DEVICE_SIZE.width / primary.scaleFactor),
-    height: Math.round(DEFAULT_DEVICE_SIZE.height / primary.scaleFactor),
+    width: Math.ceil(DEFAULT_DEVICE_SIZE.width / primary.scaleFactor),
+    height: Math.ceil(DEFAULT_DEVICE_SIZE.height / primary.scaleFactor),
   };
   const { width, height } = atLeastMin(
     Math.min(wanted.width, area.width),
