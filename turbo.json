@@ -9,6 +9,7 @@
       "persistent": true
     },
     "build": {
+      "dependsOn": ["transit"],
       "outputs": ["dist/**"]
     },
     "transit": {
