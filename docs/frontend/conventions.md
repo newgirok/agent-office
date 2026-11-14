@@ -17,6 +17,7 @@
 
 - 데스크톱 앱(Electron) 안에서 열리면 전역에 `window.agentOffice`(`AgentOfficeBridge` — `readToken(): string`·`onVisibility(listener: (visible: boolean) => void): () => void`, `env.d.ts`에 선언)가 있다. `office-view.tsx`는 그 존재 여부로 **앱 모드**(`"app"`)와 **브라우저 모드**(`"browser"`)를 가른다.
 - 앱 모드는 창 전체가 사무실이다 — 제목·연결 상태 줄·글 목록을 빼고, 연결이 끊기면 사무실 구석에 작은 "다시 연결 중"(`role="status"`)만 보인다. `body`의 기본 여백도 뺀다(`useNoBodyMargin`).
+- 앱 창 오른쪽 위에는 Windows가 그리는 창 버튼 띠(Window Controls Overlay)가 웹 위에 덮인다. 화면은 `navigator.windowControlsOverlay`(`visible`·`getTitlebarAreaRect()`·`geometrychange`)로 띠 자리를 런타임에 알아내, 겹치는 말풍선·이름표를 띠 아래로 내린다(`overlay-titlebar.ts`). 브라우저 모드·API 없음이면 그대로.
 - `lib/office/ws-url.ts`가 브리지 유무로 `/ws` 주소를 만든다 — 브리지가 있으면 `readToken()` 값을 쿼리 `?token=`으로 붙이고, 그 함수가 던지면(예: preload 통신 실패) 토큰 없는 주소로 조용히 돌아간다(모듈 로드에서 화면이 죽지 않게 — 서버가 403으로 닫아 "연결 끊김"만 보인다). 개발 모드(브라우저, 브리지 없음)는 Vite 프록시가 대신 토큰을 안다.
 - 창이 숨겨지면(main이 보내는 `onVisibility(false)`) 탭이 `document.hidden`일 때와 같게 렌더 루프(ticker)를 멈춘다.
 
