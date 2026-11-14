@@ -158,7 +158,7 @@ it("상태별 클래스 — waiting·failed·done, waiting은 맨 위", () => {
 it("아래쪽 캐릭터의 말풍선이 위에 온다", () => {
   overlay.update(
     [frame({ key: "up", y: 50 }), frame({ key: "low", y: 150 })],
-    1,
+    2,
   );
 
   expect(Number(bubbleOf("low").style.zIndex)).toBeGreaterThan(
@@ -213,8 +213,22 @@ it("같은 글·같은 위치면 DOM에 다시 쓰지 않는다", () => {
   expect(bubble.firstChild).toBe(textNode);
 });
 
+it("CSS 배율이 2 미만이면 작은 창 규칙(최대 폭 축소, 기다림·막힘만), 2 이상이면 지금 규칙(설계 §3.7)", () => {
+  overlay.update(
+    [frame({ key: "w", status: "waiting" }), frame({ key: "k" })],
+    1,
+  );
+  expect(bubbleOf("w").hidden).toBe(false);
+  expect(bubbleOf("w").style.maxWidth).toBe("96px");
+  expect(bubbleOf("k").hidden).toBe(true);
+  expect(labelOf("k").hidden).toBe(false);
+  overlay.update([frame({ key: "k" })], 2);
+  expect(bubbleOf("k").hidden).toBe(false);
+  expect(bubbleOf("k").style.maxWidth).toBe("192px");
+});
+
 it("기기 픽셀 배율과 dpr 비율이 분수여도 내림하지 않는다(기기 픽셀 기준 정수 배율 — 설계 §3.7)", () => {
-  overlay.update([frame({ x: 100 })], 1.6);
+  overlay.update([frame({ x: 100, status: "waiting" })], 1.6);
 
   expect(bubbleOf().style.transform).toContain(`${100 * 1.6}px`);
 });

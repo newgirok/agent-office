@@ -31,6 +31,8 @@ export interface OfficeSceneOptions {
   reducedMotion: boolean;
   now: () => number;
   document: Document;
+  /** 앱 모드(Electron)에서만 있음 — `onVisibility(false)`도 탭 hidden처럼 ticker를 멈춘다. */
+  bridge?: AgentOfficeBridge;
   /** 마운트가 끝나기 전에 취소되면 끝난 렌더러를 바로 치우고 아무것도 붙이지 않는다. */
   signal?: AbortSignal;
 }
@@ -144,7 +146,7 @@ function attach(
   initialAgents: readonly AgentView[],
   cleanups: (() => void)[],
 ): void {
-  const { host, overlayHost, store, document: doc } = options;
+  const { host, overlayHost, store, document: doc, bridge } = options;
   const director = createDirector({
     now: options.now(),
     reducedMotion: options.reducedMotion,
@@ -163,7 +165,9 @@ function attach(
   feed(store.getSnapshot().agents);
 
   function resize(): void {
-    const dpr = view?.devicePixelRatio ?? 1;
+    // fitDeviceScale과 같은 안전한 dpr(0·NaN → 1)을 alignToDevicePixel에도 넘긴다.
+    const rawDpr = view?.devicePixelRatio ?? 1;
+    const dpr = Number.isFinite(rawDpr) && rawDpr > 0 ? rawDpr : 1;
     const fit = fitDeviceScale(
       viewport.clientWidth,
       viewport.clientHeight,
@@ -193,14 +197,22 @@ function attach(
     }
   });
 
-  function onVisibility(): void {
-    if (doc.hidden) renderer.ticker.stop();
+  // 숨김 신호 둘 다(탭 hidden·브리지 onVisibility(false)) — 어느 쪽이든 숨김이면 멈춘다.
+  let bridgeHidden = false;
+  function updateVisibility(): void {
+    if (doc.hidden || bridgeHidden) renderer.ticker.stop();
     else renderer.ticker.start();
   }
-  doc.addEventListener("visibilitychange", onVisibility);
+  doc.addEventListener("visibilitychange", updateVisibility);
   cleanups.push(() =>
-    doc.removeEventListener("visibilitychange", onVisibility),
+    doc.removeEventListener("visibilitychange", updateVisibility),
   );
-  if (doc.hidden) renderer.ticker.stop();
-  else if (!renderer.ticker.started) renderer.ticker.start();
+  if (bridge !== undefined) {
+    const unsubscribe = bridge.onVisibility((visible) => {
+      bridgeHidden = !visible;
+      updateVisibility();
+    });
+    cleanups.push(unsubscribe);
+  }
+  updateVisibility();
 }

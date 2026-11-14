@@ -83,6 +83,7 @@ interface Tag {
   className: string;
   hidden: boolean | null;
   zIndex: string;
+  maxWidth: number | null;
 }
 
 interface TagState {
@@ -91,6 +92,7 @@ interface TagState {
   readonly className: string;
   readonly hidden: boolean;
   readonly zIndex: string;
+  readonly maxWidth: number | null;
 }
 
 interface Entry {
@@ -100,16 +102,10 @@ interface Entry {
   readonly label: Tag;
 }
 
-function makeTag(
-  container: HTMLElement,
-  key: string,
-  part: string,
-  maxWidth: number | null,
-): Tag {
+function makeTag(container: HTMLElement, key: string, part: string): Tag {
   const el = container.ownerDocument.createElement("div");
   el.dataset.key = key;
   el.dataset.part = part;
-  if (maxWidth !== null) el.style.maxWidth = `${maxWidth}px`;
   container.appendChild(el);
   return {
     el,
@@ -118,6 +114,7 @@ function makeTag(
     className: "",
     hidden: null,
     zIndex: "",
+    maxWidth: null,
   };
 }
 
@@ -144,6 +141,10 @@ function write(tag: Tag, next: TagState): void {
     tag.el.style.zIndex = next.zIndex;
     tag.zIndex = next.zIndex;
   }
+  if (tag.maxWidth !== next.maxWidth) {
+    tag.el.style.maxWidth = next.maxWidth === null ? "" : `${next.maxWidth}px`;
+    tag.maxWidth = next.maxWidth;
+  }
 }
 
 function classOf(base: readonly string[], status: Status): string {
@@ -169,9 +170,9 @@ export function createOverlay(container: HTMLElement): Overlay {
     let entry = entries.get(key);
     if (entry === undefined) {
       entry = {
-        bubble: makeTag(container, key, "bubble", BUBBLE_MAX_WIDTH),
-        tail: makeTag(container, key, "tail", null),
-        label: makeTag(container, key, "label", LABEL_MAX_WIDTH),
+        bubble: makeTag(container, key, "bubble"),
+        tail: makeTag(container, key, "tail"),
+        label: makeTag(container, key, "label"),
       };
       entries.set(key, entry);
     }
@@ -182,10 +183,15 @@ export function createOverlay(container: HTMLElement): Overlay {
     const entry = entryFor(f.key);
     const x = f.x * scale;
     const width = OFFICE_WIDTH * scale;
-    const bubbleAt = anchor(x, BUBBLE_MAX_WIDTH, width);
+    // 작은 창(CSS 배율 2 미만, §3.7): 말풍선 최대 폭은 min(192, 사무실 CSS 폭 × 0.3).
+    const maxWidth =
+      scale < 2 ? Math.min(BUBBLE_MAX_WIDTH, width * 0.3) : BUBBLE_MAX_WIDTH;
+    const bubbleAt = anchor(x, maxWidth, width);
     const labelAt = anchor(x, LABEL_MAX_WIDTH, width);
     const text = f.bubble === "" ? (EMPTY_BUBBLE[f.status] ?? "") : f.bubble;
-    const bubbleHidden = !f.visible || text === "";
+    // 같은 기준에서는 기다림·막힘만 보인다 — 이름표는 그대로.
+    const hide = scale < 2 && f.status !== "waiting" && f.status !== "failed";
+    const bubbleHidden = !f.visible || text === "" || hide;
     const room = f.icon === "alert" ? ALERT_BUBBLE_ROOM : 0;
     const head = (f.y - CHARACTER_FOOT.y - BUBBLE_GAP - room) * scale;
     const foot = (f.y + LABEL_GAP) * scale;
@@ -197,6 +203,7 @@ export function createOverlay(container: HTMLElement): Overlay {
       className: classOf(BUBBLE_CLASSES[bubbleAt.align], f.status),
       hidden: bubbleHidden,
       zIndex,
+      maxWidth,
     });
     write(entry.tail, {
       text: "",
@@ -204,6 +211,7 @@ export function createOverlay(container: HTMLElement): Overlay {
       className: classOf(TAIL_CLASSES, f.status),
       hidden: bubbleHidden,
       zIndex,
+      maxWidth: null,
     });
     write(entry.label, {
       text: f.label,
@@ -211,6 +219,7 @@ export function createOverlay(container: HTMLElement): Overlay {
       className: classOf(LABEL_CLASSES[labelAt.align], f.status),
       hidden: !f.visible || f.label === "",
       zIndex,
+      maxWidth: LABEL_MAX_WIDTH,
     });
   }
 

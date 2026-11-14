@@ -37,6 +37,7 @@ function options(
   store: OfficeStore,
   mountRenderer: (h: HTMLElement) => Promise<OfficeRenderer>,
   signal?: AbortSignal,
+  bridge?: AgentOfficeBridge,
 ) {
   return {
     host,
@@ -47,6 +48,7 @@ function options(
     now: () => 0,
     document,
     ...(signal === undefined ? {} : { signal }),
+    ...(bridge === undefined ? {} : { bridge }),
   };
 }
 
@@ -57,7 +59,7 @@ it("스토어가 바뀐 뒤 ticker가 돌면 draw가 그 key 프레임을, 오�
 
   store.set({
     connection: "open",
-    agents: [agent("a", { bubble: "auth.ts 읽는 중" })],
+    agents: [agent("a", { bubble: "auth.ts 읽는 중", status: "waiting" })],
   });
   fake.fire();
 
@@ -119,11 +121,41 @@ it("탭이 숨으면 ticker.stop, 다시 보이면 start", async () => {
   expect(fake.renderer.ticker.started).toBe(true);
 });
 
+it("브리지 onVisibility로도 ticker를 멈추고 시작한다 — 문서 hidden이 더 우선, destroy에서 구독 해제", async () => {
+  const fake = fakeRenderer();
+  const store = manualStore({ connection: "open", agents: [] });
+  const listeners: ((visible: boolean) => void)[] = [];
+  const unsubscribe = vi.fn();
+  const bridge: AgentOfficeBridge = {
+    readToken: () => "",
+    onVisibility: (listener) => {
+      listeners.push(listener);
+      return unsubscribe;
+    },
+  };
+  const scene = await startOfficeScene(
+    options(store, () => Promise.resolve(fake.renderer), undefined, bridge),
+  );
+  fake.start.mockClear();
+  fake.stop.mockClear();
+  listeners[0]?.(false);
+  expect(fake.stop).toHaveBeenCalledTimes(1);
+  listeners[0]?.(true);
+  expect(fake.start).toHaveBeenCalledTimes(1);
+  hidden = true;
+  document.dispatchEvent(new Event("visibilitychange"));
+  fake.start.mockClear();
+  listeners[0]?.(true);
+  expect(fake.start).not.toHaveBeenCalled();
+  scene.destroy();
+  expect(unsubscribe).toHaveBeenCalledTimes(1);
+});
+
 it("destroy — 렌더러 destroy 한 번, 구독·오버레이 해제, 두 번 불러도 안전", async () => {
   const fake = fakeRenderer();
   const store = manualStore({
     connection: "open",
-    agents: [agent("a", { bubble: "고치는 중" })],
+    agents: [agent("a", { bubble: "고치는 중", status: "waiting" })],
   });
   const scene = await startOfficeScene(
     options(store, () => Promise.resolve(fake.renderer)),

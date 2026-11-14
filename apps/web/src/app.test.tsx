@@ -82,6 +82,19 @@ it("제목·사무실 아래에 접힌 글 목록을 함께 그린다", async ()
   expect(details?.open).toBe(false);
 });
 
+it("브리지(window.agentOffice)가 있으면 앱 모드 — h1·연결 줄·글 목록 없이 사무실만", async () => {
+  vi.stubGlobal("agentOffice", {
+    readToken: () => "",
+    onVisibility: () => () => {},
+  });
+  render(<App store={fakeStore()} />);
+  await act(async () => {});
+
+  expect(screen.queryByText("agent-office")).toBeNull();
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(document.querySelector("details")).toBeNull();
+});
+
 it("parseDemoMode: demo=all·cycle만 모드로 읽고 그 밖은 null", () => {
   expect(parseDemoMode("?demo=all")).toBe("all");
   expect(parseDemoMode("?demo=cycle")).toBe("cycle");

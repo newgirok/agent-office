@@ -38,3 +38,29 @@
   cursor: pointer;
   font-family: monospace;
 }
+
+/* 앱 모드(설계 §3.7) — 사무실이 창 전체(가운데), 남는 공간은 바닥색(palette.ts L).
+   전체가 끌기 영역 — 타입 선언이 없는 속성이라 CSS에만 둔다(TS/lint 밖). */
+.appViewport {
+  position: relative;
+  display: flex;
+  width: 100vw;
+  height: 100vh;
+  min-height: 192px;
+  overflow: hidden;
+  background: #c98e57;
+  -webkit-app-region: drag;
+}
+
+.reconnecting {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  margin: 0;
+  padding: 1px 4px;
+  font-family: monospace;
+  font-size: 10px;
+  color: #2b1d1a;
+  background: #fbf6ea;
+  border-radius: 2px;
+}

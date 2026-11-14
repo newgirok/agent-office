@@ -7,6 +7,7 @@
 
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -26,6 +27,7 @@ import { startOfficeScene } from "./office-scene.ts";
 import styles from "./office-view.module.css";
 
 type MountRenderer = (host: HTMLElement) => Promise<OfficeRenderer>;
+type OfficeMode = "app" | "browser";
 
 const TITLE_BASE = "agent-office";
 
@@ -34,6 +36,19 @@ const CONNECTION_LABEL: Record<OfficeSnapshot["connection"], string> = {
   open: "연결됨",
   reconnecting: "다시 연결 중",
 };
+
+/** 앱 모드 전용 — 창 전체를 사무실로 쓰는 동안 브라우저 기본 body 여백을 뺀다. */
+function useNoBodyMargin(enabled: boolean): void {
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    const { style } = document.body;
+    const prev = style.margin;
+    style.margin = "0";
+    return () => {
+      style.margin = prev;
+    };
+  }, [enabled]);
+}
 
 /** pixi.js는 여기서 처음 불릴 때만 읽는다 — 테스트(jsdom)는 가짜를 넘겨 읽지 않는다. */
 async function mountPixi(host: HTMLElement): Promise<OfficeRenderer> {
@@ -60,13 +75,15 @@ function OfficeStage(props: {
   connection: OfficeSnapshot["connection"];
   mountRenderer: MountRenderer;
   badge: string | undefined;
+  mode: OfficeMode;
 }): JSX.Element {
   const hostRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   // 렌더러는 처음 받은 것만 쓴다 — 렌더마다 새 함수가 와도 Pixi를 다시 붙이지 않게.
   const mountRef = useRef(props.mountRenderer);
   const [failure, setFailure] = useState<Error | null>(null);
-  const { store } = props;
+  const { store, mode } = props;
+  useNoBodyMargin(mode === "app");
 
   useEffect(() => {
     const host = hostRef.current;
@@ -83,6 +100,9 @@ function OfficeStage(props: {
       now: () => performance.now(),
       document,
       signal: controller.signal,
+      ...(window.agentOffice === undefined
+        ? {}
+        : { bridge: window.agentOffice }),
     }).then(
       (started) => {
         if (controller.signal.aborted) started.destroy();
@@ -97,9 +117,22 @@ function OfficeStage(props: {
       controller.abort();
       scene?.destroy();
     };
-  }, [store]);
+  }, [store, mode]);
 
   if (failure !== null) throw failure;
+
+  if (mode === "app") {
+    return (
+      <div className={styles.appViewport} aria-label="에이전트 사무실">
+        <div ref={hostRef} className={styles.stage}>
+          <div ref={overlayRef} className={styles.overlay} />
+        </div>
+        {props.connection === "open" ? null : (
+          <p className={styles.reconnecting}>다시 연결 중</p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <>
@@ -126,6 +159,7 @@ export function OfficeView(props: {
   store: OfficeStore;
   mountRenderer?: MountRenderer;
   badge?: string;
+  mode?: OfficeMode;
 }): JSX.Element {
   const snapshot = useSyncExternalStore(
     props.store.subscribe,
@@ -143,6 +177,7 @@ export function OfficeView(props: {
         connection={snapshot.connection}
         mountRenderer={props.mountRenderer ?? mountPixi}
         badge={props.badge}
+        mode={props.mode ?? "browser"}
       />
     </OfficeErrorBoundary>
   );

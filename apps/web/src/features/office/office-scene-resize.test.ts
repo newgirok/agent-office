@@ -186,3 +186,21 @@ it("host가 분수 CSS 위치에 있으면(가운데 정렬 등) 기기 픽셀 �
 
   Reflect.deleteProperty(window, "devicePixelRatio");
 });
+
+it("dpr이 0·NaN이면(비정상) 1로 다뤄 alignToDevicePixel이 NaN을 쓰지 않는다", async () => {
+  width = 640;
+  height = 384;
+  host.getBoundingClientRect = () => ({ left: 152.5, top: 10.1 }) as DOMRect;
+  const fake = fakeRenderer();
+  Object.defineProperty(window, "devicePixelRatio", {
+    configurable: true,
+    value: 0,
+  });
+
+  await start(fake, manualStore({ connection: "open", agents: [] }));
+
+  expect(host.style.transform).not.toContain("NaN");
+  expect(host.style.transform).not.toContain("Infinity");
+
+  Reflect.deleteProperty(window, "devicePixelRatio");
+});

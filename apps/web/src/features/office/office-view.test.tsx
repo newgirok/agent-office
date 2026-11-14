@@ -75,6 +75,44 @@ it("waiting 행이 있으면 document.title이 (기다림 1)로 시작한다", a
   expect(document.title).toBe("agent-office");
 });
 
+it("mode='app'이면 연결 줄·글 목록 없이 사무실만, aria-label을 갖는다", async () => {
+  const fake = fakeRenderer();
+  const store = manualStore({ connection: "open", agents: [] });
+  render(
+    <OfficeView
+      store={store}
+      mountRenderer={() => Promise.resolve(fake.renderer)}
+      mode="app"
+    />,
+  );
+  await act(async () => {});
+
+  expect(screen.queryByRole("status")).toBeNull();
+  expect(document.querySelector("details")).toBeNull();
+  expect(screen.getByLabelText("에이전트 사무실")).toBeDefined();
+  expect(screen.queryByText("다시 연결 중")).toBeNull();
+});
+
+it("mode='app'에서 연결이 끊기면 '다시 연결 중' 글자, 연결되면 사라진다", async () => {
+  const fake = fakeRenderer();
+  const store = manualStore({ connection: "reconnecting", agents: [] });
+  render(
+    <OfficeView
+      store={store}
+      mountRenderer={() => Promise.resolve(fake.renderer)}
+      mode="app"
+    />,
+  );
+  await act(async () => {});
+
+  expect(screen.getByText("다시 연결 중")).toBeDefined();
+
+  act(() => {
+    store.set({ connection: "open", agents: [] });
+  });
+  expect(screen.queryByText("다시 연결 중")).toBeNull();
+});
+
 it("mountRenderer가 던지면 에러 경계 문구와 글 목록이 보인다", async () => {
   vi.spyOn(console, "error").mockImplementation(() => {});
   const store = manualStore({

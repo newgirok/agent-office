@@ -75,8 +75,10 @@ function alignOf(el: HTMLElement): string {
   return found.join(",");
 }
 
+// 1배율(CSS 배율 1)은 작은 창 규칙(§3.7)이 걸려 기다림·막힘만 보이므로,
+// 여기서는 status: "waiting"으로 말풍선을 보이게 하고 정렬만 검사한다.
 it("1배율 왼쪽 끝(x=17) — 왼쪽 정렬, 왼쪽 끝이 주인 바로 왼쪽(0 ≤ 왼쪽 ≤ x)", () => {
-  overlay.update([frame({ x: 17 })], 1);
+  overlay.update([frame({ x: 17, status: "waiting" })], 1);
 
   expect(alignOf(bubbleOf())).toBe("alignStart");
   expect(anchorX(bubbleOf())).toBeGreaterThanOrEqual(0);
@@ -85,12 +87,13 @@ it("1배율 왼쪽 끝(x=17) — 왼쪽 정렬, 왼쪽 끝이 주인 바로 왼�
   expect(alignOf(labelOf())).toBe("alignStart");
   expect(anchorX(labelOf())).toBeGreaterThanOrEqual(0);
   expect(anchorX(labelOf())).toBeLessThanOrEqual(17);
-  expect(bubbleOf().style.maxWidth).toBe(`${BUBBLE_MAX_WIDTH}px`);
+  // 작은 창 최대 폭 = min(192, 320×0.3) = 96.
+  expect(bubbleOf().style.maxWidth).toBe("96px");
   expect(labelOf().style.maxWidth).toBe(`${LABEL_MAX_WIDTH}px`);
 });
 
 it("1배율 오른쪽 끝(x=300) — 오른쪽 정렬, x ≤ 오른쪽 끝 ≤ 사무실 폭", () => {
-  overlay.update([frame({ x: 300 })], 1);
+  overlay.update([frame({ x: 300, status: "waiting" })], 1);
 
   expect(alignOf(bubbleOf())).toBe("alignEnd");
   expect(anchorX(bubbleOf())).toBeLessThanOrEqual(OFFICE_WIDTH);
@@ -101,7 +104,7 @@ it("1배율 오른쪽 끝(x=300) — 오른쪽 정렬, x ≤ 오른쪽 끝 ≤ �
 });
 
 it("1배율 가운데(x=160) — 가운데 정렬, 기준점이 주인 x", () => {
-  overlay.update([frame({ x: 160 })], 1);
+  overlay.update([frame({ x: 160, status: "waiting" })], 1);
 
   expect(alignOf(bubbleOf())).toBe("alignCenter");
   expect(anchorX(bubbleOf())).toBe(160);

@@ -19,7 +19,9 @@ export function parseDemoMode(search: string): "all" | "cycle" | null {
   return demo === "all" || demo === "cycle" ? demo : null;
 }
 
+/** 앱 모드 = 브리지(window.agentOffice)가 있음 — Task 5 설계 §3.7. */
 export function App(props: { store?: OfficeStore } = {}): React.JSX.Element {
+  const officeMode = window.agentOffice === undefined ? "browser" : "app";
   const [demoStore, setDemoStore] = useState<OfficeStore | null>(null);
   const demoMode =
     props.store === undefined && import.meta.env.DEV
@@ -47,10 +49,11 @@ export function App(props: { store?: OfficeStore } = {}): React.JSX.Element {
 
   return (
     <>
-      <h1>agent-office</h1>
+      {officeMode === "app" ? null : <h1>agent-office</h1>}
       {store !== null ? (
         <OfficeView
           store={store}
+          mode={officeMode}
           {...(demoMode !== null ? { badge: DEMO_BADGE } : {})}
         />
       ) : null}
