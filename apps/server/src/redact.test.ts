@@ -1153,6 +1153,56 @@ describe("redact", () => {
     const input = "a" + String.fromCodePoint(0xfe00, 0xfe01) + "b";
     expect(redact(input)).toBe("ab");
   });
+
+  // Fix round 4(보안 재점검, Low): \p{Cf}는 배정된 문자만 맞아서 화면 폭 0인 기본 무시
+  // 문자 중 일부(미배정 태그 칸·몽골 변형 선택자·미배정 자리)가 빠졌다. String.fromCodePoint로
+  // 문자를 만든다(소스에 `\u` 이스케이프를 그대로 쓰면 도구가 실제 문자로 바꿔 버린 적이
+  // 있어서, 코드로 만든다).
+  it.each([
+    [
+      "secret-flag: --pass<몽골 변형 선택자 U+180B>word",
+      "--pass" + String.fromCodePoint(0x180b) + "word hunter2",
+      "hunter2",
+      "secret-flag",
+    ],
+    [
+      "secret-flag: --pass<몽골 변형 선택자 U+180F>word",
+      "--pass" + String.fromCodePoint(0x180f) + "word hunter2",
+      "hunter2",
+      "secret-flag",
+    ],
+    [
+      "secret-flag: --pass<미배정 U+2065>word",
+      "--pass" + String.fromCodePoint(0x2065) + "word hunter2",
+      "hunter2",
+      "secret-flag",
+    ],
+    [
+      "secret-flag: --pass<미배정 U+FFF0>word",
+      "--pass" + String.fromCodePoint(0xfff0) + "word hunter2",
+      "hunter2",
+      "secret-flag",
+    ],
+    [
+      "secret-flag: --pass<미배정 태그 칸 U+E0080>word",
+      "--pass" + String.fromCodePoint(0xe0080) + "word hunter2",
+      "hunter2",
+      "secret-flag",
+    ],
+    [
+      "secret-flag: --pass<미배정 태그 칸 U+E0FFF>word",
+      "--pass" + String.fromCodePoint(0xe0fff) + "word hunter2",
+      "hunter2",
+      "secret-flag",
+    ],
+  ] as const)(
+    "Fix round 4 보이지 않는 문자를 끼워도 가려진다: %s",
+    (_label, input, forbidden, tagName) => {
+      const result = redact(input);
+      expect(result).not.toContain(forbidden);
+      expect(result).toContain(`[가림:${tagName}]`);
+    },
+  );
 });
 
 describe("redactAndTruncate", () => {

@@ -779,28 +779,32 @@ const rules: readonly Rule[] = [
   },
 ];
 
-// Fix round 2(보안 재점검 2차, Ruling 3): 1차에서 넓힌 수작업 목록도 변형 선택자(U+FE00-FE0F)·
-// U+061C·태그 문자(U+E0000-E007F)·변형 선택자 보충(U+E0100-E01EF)·U+1BCA0-1BCA3·U+1D173-1D17A·
-// 한글 채움(U+115F·U+1160·U+3164·U+FFA0)·크메르(U+17B4·U+17B5)·C0·C1 제어 문자로 같은 수법(핵심어
-// 사이에 끼워 가리기를 피하고, 화면에는 안 보임)을 또 쓸 수 있었다.
-// 지울 문자를 유니코드 서식(Format, Cf) 범주 전체로 넓히고(기존 수작업 목록 대부분이 Cf라
-// 정리했다 - U+00AD·U+200B-200F·U+202A-202E·U+2060-206F·U+FEFF·U+FFF9-FFFB·U+061C·
-// U+E0000-E007F·U+1BCA0-1BCA3·U+1D173-1D17A가 전부 Cf다), Cf가 아닌 것(U+034F 결합 글자소
-// 접착(Mn)·U+180E 몽골 모음 분리(Unicode 6.3부터 Cf에서 Zs로 바뀜)·한글 채움 네 글자(Lo)·
-// 크메르 두 글자(Mn)·변형 선택자 보충(Mn))을 따로 더하고, C0·C1 제어 문자(탭·LF·CR은 지금처럼
-// 남긴다 - 줄바꿈 동작이 바뀌면 안 된다)도 더한다.
-// 변형 선택자(U+FE00-FE0F)는 전부 지우면 정상적인 이모지가 깨지므로, ASCII 글자·숫자·밑줄·
-// 하이픈 바로 뒤에 올 때만 지운다(끼워 넣는 수법 차단). 키캡 이모지(숫자·샵·별 + FE0F +
-// 둘러싸는 키캡 표시)는 예외로 남긴다.
+// Fix round 4(보안 재점검, Low): \p{Cf}는 배정된 문자만 맞아서, 화면 폭 0인 기본 무시 문자
+// 일부가 빠졌다 - 미배정 태그 칸(U+E0000·U+E0002-E001F·U+E0080-E0FFF)·U+2065·U+FFF0-FFF8·
+// 몽골 변형 선택자(U+180B-180D·U+180F). 같은 수법(핵심어 사이에 끼워 가리기를 피하고 화면엔
+// 안 보임)을 또 쓸 수 있었다.
+// 무조건 지우기 집합을 유니코드 서식(Cf) 범주와 '기본 무시 코드 포인트'
+// (Default_Ignorable_Code_Point, DI) 범주의 합으로 넓혔다 - DI는 배정 여부와 상관없이 화면
+// 폭 0으로 정의된 문자 전부를 담는 범주라 이번에 빠졌던 것들도 다 들어간다. DI가
+// Fix round 2의 수작업 추가분(U+00AD·U+034F·U+115F·U+1160·U+17B4-17B5·U+180E·U+3164·
+// U+FFA0·U+E0100-E01EF)을 전부 덮어서 그 추가분은 정리했다. Cf에는 있지만 DI에는 없는
+// U+FFF9-FFFB(행간 주석 구분자)는 Cf 쪽으로 계속 덮인다.
+// 변형 선택자(U+FE00-FE0F)는 DI에도 들어 있지만 전부 지우면 정상적인 이모지가 깨지므로,
+// v 플래그의 집합 빼기(set subtraction, [[A]--[B]])로 이 범위만 무조건 지우기에서
+// 빼내 별도의 조건부 규칙(ASCII 글자 뒤에서만, 아래)에 맡긴다. C0·C1 제어 문자(탭·LF·CR은
+// 지금처럼 남긴다)는 그대로 둔다.
 // 소스에 실제 제어 문자나 네 자리 유니코드 이스케이프를 그대로 타이핑하면 도구의 파라미터
 // 처리 과정에서 실제 문자로(또는 둘레의 다른 글자까지 깨진 이스케이프 표기로) 바뀌어 버린
-// 적이 있어, 이스케이프를 전혀 타이핑하지 않고 String.fromCodePoint와 코드로 만든 백슬래시로
-// 패턴 문자열을 조립해 new RegExp에 넘긴다.
+// 적이 있어, 이스케이프를 전혀 타이핑하지 않고 String.fromCodePoint와 코드로 만든
+// 백슬래시로 패턴 문자열을 조립해 new RegExp에 넘긴다.
 const CP = String.fromCodePoint;
 const BACKSLASH = String.fromCharCode(92);
 const UNICODE_FORMAT_PROPERTY_ESCAPE = BACKSLASH + "p{Cf}";
-const UNCONDITIONAL_STRIP_PATTERN =
-  "[" +
+const DEFAULT_IGNORABLE_PROPERTY_ESCAPE =
+  BACKSLASH + "p{Default_Ignorable_Code_Point}";
+const UNCONDITIONAL_STRIP_UNION =
+  UNICODE_FORMAT_PROPERTY_ESCAPE +
+  DEFAULT_IGNORABLE_PROPERTY_ESCAPE +
   CP(0x0000) +
   "-" +
   CP(0x0008) +
@@ -812,22 +816,16 @@ const UNCONDITIONAL_STRIP_PATTERN =
   CP(0x001f) +
   CP(0x007f) +
   "-" +
-  CP(0x009f) +
-  UNICODE_FORMAT_PROPERTY_ESCAPE +
-  CP(0x034f) +
-  CP(0x115f) +
-  CP(0x1160) +
-  CP(0x17b4) +
+  CP(0x009f);
+const UNCONDITIONAL_STRIP_PATTERN =
+  "[[" +
+  UNCONDITIONAL_STRIP_UNION +
+  "]--[" +
+  CP(0xfe00) +
   "-" +
-  CP(0x17b5) +
-  CP(0x180e) +
-  CP(0x3164) +
-  CP(0xffa0) +
-  CP(0xe0100) +
-  "-" +
-  CP(0xe01ef) +
-  "]";
-const UNCONDITIONAL_STRIP_RE = new RegExp(UNCONDITIONAL_STRIP_PATTERN, "gu");
+  CP(0xfe0f) +
+  "]]";
+const UNCONDITIONAL_STRIP_RE = new RegExp(UNCONDITIONAL_STRIP_PATTERN, "gv");
 
 // Fix round 3(성능 재점검, 작음): 글자 단위 반복(stripVariationSelectorsAfterAsciiWord)은
 // 1Mi(1,048,576)자 입력에서 60ms대까지 걸렸고, 동시 부하에서 테스트 시간이 흔들릴 수 있어
