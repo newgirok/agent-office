@@ -1082,6 +1082,69 @@ describe("redact", () => {
       expect(result).toContain(`[가림:${tagName}]`);
     },
   );
+
+  // Fix round 2(보안 재점검 2차, Ruling 3): 1차에서 넓힌 목록도 변형 선택자·U+061C·태그 문자·
+  // 한글 채움·C0 제어 등으로 같은 수법(핵심어 사이에 끼워 가리기를 피하고 화면엔 안 보임)을 또
+  // 쓸 수 있었다. String.fromCodePoint로 문자를 만든다(BMP·보충 평면 모두 — 소스에 `\u` 이스케이프를
+  // 그대로 쓰면 도구가 실제 문자로 바꿔 버린 적이 있어서, 코드로 만든다).
+  it.each([
+    [
+      "secret-flag: --pass<변형 선택자 U+FE00>word",
+      "--pass" + String.fromCodePoint(0xfe00) + "word hunter2",
+      "hunter2",
+      "secret-flag",
+    ],
+    [
+      "github-token: ghp_<변형 선택자 U+FE0F>",
+      "ghp_" + String.fromCodePoint(0xfe0f) + "a".repeat(40),
+      "a".repeat(40),
+      "github-token",
+    ],
+    [
+      "secret-assignment: tok<아랍 문자 표시 U+061C>en=",
+      "tok" + String.fromCodePoint(0x061c) + "en=supersecret123",
+      "supersecret123",
+      "secret-assignment",
+    ],
+    [
+      "secret-flag: --pass<태그 문자 U+E0041>word",
+      "--pass" + String.fromCodePoint(0xe0041) + "word hunter2",
+      "hunter2",
+      "secret-flag",
+    ],
+    [
+      "secret-flag: --pass<한글 채움 U+3164>word",
+      "--pass" + String.fromCodePoint(0x3164) + "word hunter2",
+      "hunter2",
+      "secret-flag",
+    ],
+    [
+      "secret-flag: --pass<ESC U+001B>word",
+      "--pass" + String.fromCodePoint(0x001b) + "word hunter2",
+      "hunter2",
+      "secret-flag",
+    ],
+  ] as const)(
+    "Fix round 2 보이지 않는 문자를 끼워도 가려진다: %s",
+    (_label, input, forbidden, tagName) => {
+      const result = redact(input);
+      expect(result).not.toContain(forbidden);
+      expect(result).toContain(`[가림:${tagName}]`);
+    },
+  );
+
+  // Fix round 2: 정상적인 이모지·한글·탭·줄바꿈은 그대로 남아야 한다(변형 선택자는 이모지 모양을
+  // 바꾸는 정상적인 쓰임이 있고, 키캡 이모지는 숫자/#/* 뒤에 와도 지우면 안 된다).
+  it.each([
+    ["피부색 변경자", String.fromCodePoint(0x1f44d, 0x1f3fd)],
+    ["변형 선택자로 색 채운 하트", String.fromCodePoint(0x2764, 0xfe0f)],
+    ["키캡 이모지(숫자)", String.fromCodePoint(0x31, 0xfe0f, 0x20e3)],
+    ["키캡 이모지(#)", String.fromCodePoint(0x23, 0xfe0f, 0x20e3)],
+    ["평범한 한글", "한글 테스트"],
+    ["탭·줄바꿈 있는 글", "a\tb\nc"],
+  ] as const)("Fix round 2 그대로 남아야 함: %s", (_label, input) => {
+    expect(redact(input)).toBe(input);
+  });
 });
 
 describe("redactAndTruncate", () => {
@@ -1223,6 +1286,11 @@ describe("redactAndTruncate", () => {
       // 20만 개짜리 적대적 입력.
       "Task2 U+202E*200000": "\u202e".repeat(200000),
       "Task2 U+200B*200000": "\u200b".repeat(200000),
+      // Fix round 2 성능 재확인용 1Mi 입력.
+      "Fix2 ZWSP*1Mi": String.fromCodePoint(0x200b).repeat(1048576),
+      "Fix2 a+FE00*1Mi":
+        "a".repeat(1048576 / 2) +
+        String.fromCodePoint(0xfe00).repeat(1048576 / 2),
     };
     let worst = { label: "", ms: 0 };
     for (const [label, input] of Object.entries(inputs)) {

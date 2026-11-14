@@ -779,48 +779,116 @@ const rules: readonly Rule[] = [
   },
 ];
 
-// Critical(보안 재점검 1차, 컨트롤러 결정): 보이지 않는 문자를 비밀값 패턴 한가운데(예:
-// "--pass" + ZWSP + "word") 끼우면 핵심어 매치가 끊겨 가리기를 피할 수 있었다. 그래서 지우기를
-// `redact()`의 **첫 단계**로 옮긴다 — `redact()`를 직접 부르는 경로와 `redactAndTruncate`를
-// 거치는 경로 둘 다 같은 순서(지우기 → 가리기 → 자르기)가 되게 하는 가장 안전한 자리다.
-// 글 방향 제어(U+202A–202E·U+2066–206F, 옛 심메트릭/아랍 자리 모양 전환용 U+206A–206F 포함)·
-// 격리(U+2066–2069)·그 밖의 눈에 안 보이는 서식 문자(U+00AD 소프트 하이픈·U+034F 결합 글자소
-// 접착·U+180E 몽골 모음 분리·U+2060–2064 낱말 결합 등·U+200B–200F·U+FEFF BOM·U+FFF9–FFFB
-// 행간 주석 구분자)를 지운다. 변형 선택자(U+FE00–FE0F)는 이모지 모양을 바꾸는 정상적인 쓰임이
-// 있어 빼 둔다.
-// 소스에 `\u` 이스케이프를 직접 쓰면 Edit 도구의 JSON 파라미터가 그 자리에서 실제 유니코드
-// 문자로 바꿔 버린 적이 있어(이스케이프 표기가 아니라 눈에 안 보이는 실제 문자가 소스에 그대로
-// 들어가 버린다), 이스케이프를 전혀 쓰지 않고 `String.fromCharCode`로 패턴 문자열을 코드로
-// 만들어 `new RegExp`에 넘긴다. 전부 `-`로 이은 상한 있는 범위라 선형이다.
-const SC = String.fromCharCode;
-const INVISIBLE_FORMATTING_PATTERN =
+// Fix round 2(보안 재점검 2차, Ruling 3): 1차에서 넓힌 수작업 목록도 변형 선택자(U+FE00-FE0F)·
+// U+061C·태그 문자(U+E0000-E007F)·변형 선택자 보충(U+E0100-E01EF)·U+1BCA0-1BCA3·U+1D173-1D17A·
+// 한글 채움(U+115F·U+1160·U+3164·U+FFA0)·크메르(U+17B4·U+17B5)·C0·C1 제어 문자로 같은 수법(핵심어
+// 사이에 끼워 가리기를 피하고, 화면에는 안 보임)을 또 쓸 수 있었다.
+// 지울 문자를 유니코드 서식(Format, Cf) 범주 전체로 넓히고(기존 수작업 목록 대부분이 Cf라
+// 정리했다 - U+00AD·U+200B-200F·U+202A-202E·U+2060-206F·U+FEFF·U+FFF9-FFFB·U+061C·
+// U+E0000-E007F·U+1BCA0-1BCA3·U+1D173-1D17A가 전부 Cf다), Cf가 아닌 것(U+034F 결합 글자소
+// 접착(Mn)·U+180E 몽골 모음 분리(Unicode 6.3부터 Cf에서 Zs로 바뀜)·한글 채움 네 글자(Lo)·
+// 크메르 두 글자(Mn)·변형 선택자 보충(Mn))을 따로 더하고, C0·C1 제어 문자(탭·LF·CR은 지금처럼
+// 남긴다 - 줄바꿈 동작이 바뀌면 안 된다)도 더한다.
+// 변형 선택자(U+FE00-FE0F)는 전부 지우면 정상적인 이모지가 깨지므로, ASCII 글자·숫자·밑줄·
+// 하이픈 바로 뒤에 올 때만 지운다(끼워 넣는 수법 차단). 키캡 이모지(숫자·샵·별 + FE0F +
+// 둘러싸는 키캡 표시)는 예외로 남긴다.
+// 소스에 실제 제어 문자나 네 자리 유니코드 이스케이프를 그대로 타이핑하면 도구의 파라미터
+// 처리 과정에서 실제 문자로(또는 둘레의 다른 글자까지 깨진 이스케이프 표기로) 바뀌어 버린
+// 적이 있어, 이스케이프를 전혀 타이핑하지 않고 String.fromCodePoint와 코드로 만든 백슬래시로
+// 패턴 문자열을 조립해 new RegExp에 넘긴다.
+const CP = String.fromCodePoint;
+const BACKSLASH = String.fromCharCode(92);
+const UNICODE_FORMAT_PROPERTY_ESCAPE = BACKSLASH + "p{Cf}";
+const UNCONDITIONAL_STRIP_PATTERN =
   "[" +
-  SC(0x00ad) +
-  SC(0x034f) +
-  SC(0x180e) +
-  SC(0x2060) +
+  CP(0x0000) +
   "-" +
-  SC(0x2064) +
-  SC(0x200b) +
+  CP(0x0008) +
+  CP(0x000b) +
   "-" +
-  SC(0x200f) +
-  SC(0x202a) +
+  CP(0x000c) +
+  CP(0x000e) +
   "-" +
-  SC(0x202e) +
-  SC(0x2066) +
+  CP(0x001f) +
+  CP(0x007f) +
   "-" +
-  SC(0x206f) +
-  SC(0xfeff) +
-  SC(0xfff9) +
+  CP(0x009f) +
+  UNICODE_FORMAT_PROPERTY_ESCAPE +
+  CP(0x034f) +
+  CP(0x115f) +
+  CP(0x1160) +
+  CP(0x17b4) +
   "-" +
-  SC(0xfffb) +
+  CP(0x17b5) +
+  CP(0x180e) +
+  CP(0x3164) +
+  CP(0xffa0) +
+  CP(0xe0100) +
+  "-" +
+  CP(0xe01ef) +
   "]";
-const INVISIBLE_FORMATTING_RE = new RegExp(INVISIBLE_FORMATTING_PATTERN, "g");
+const UNCONDITIONAL_STRIP_RE = new RegExp(UNCONDITIONAL_STRIP_PATTERN, "gu");
+
+const VARIATION_SELECTOR_START = 0xfe00;
+const VARIATION_SELECTOR_END = 0xfe0f;
+const KEYCAP_COMBINING_MARK = 0x20e3;
+
+/** ASCII 글자·숫자·밑줄·하이픈인가(변형 선택자를 지울지 판단하는 "글자 뒤" 조건). */
+function isAsciiWordOrDash(code: number): boolean {
+  return (
+    (code >= 0x30 && code <= 0x39) ||
+    (code >= 0x41 && code <= 0x5a) ||
+    (code >= 0x61 && code <= 0x7a) ||
+    code === 0x5f ||
+    code === 0x2d
+  );
+}
+
+/** 키캡 이모지(숫자·샵·별 + U+FE0F + 둘러싸는 키캡 표시)의 변형 선택자인가 - 지우면 안 된다. */
+function isKeycapVariationSelector(
+  code: number,
+  prevCode: number,
+  nextCode: number,
+): boolean {
+  return (
+    code === VARIATION_SELECTOR_END &&
+    (prevCode === 0x23 ||
+      prevCode === 0x2a ||
+      (prevCode >= 0x30 && prevCode <= 0x39)) &&
+    nextCode === KEYCAP_COMBINING_MARK
+  );
+}
+
+/**
+ * 변형 선택자(U+FE00-FE0F)는 ASCII 글자·숫자·밑줄·하이픈 바로 뒤에 올 때만 지운다 - 핵심어
+ * 사이에 끼워 가리기를 피하는 수법은 막고, 이모지 모양(한자·이모지 뒤)은 그대로 둔다. 키캡
+ * 이모지는 예외. 한 글자씩 앞으로만 나아가는 단일 패스라 선형이다.
+ */
+function stripVariationSelectorsAfterAsciiWord(text: string): string {
+  let out = "";
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if (code >= VARIATION_SELECTOR_START && code <= VARIATION_SELECTOR_END) {
+      const prevCode = i > 0 ? text.charCodeAt(i - 1) : NaN;
+      const nextCode = i + 1 < text.length ? text.charCodeAt(i + 1) : NaN;
+      if (
+        isAsciiWordOrDash(prevCode) &&
+        !isKeycapVariationSelector(code, prevCode, nextCode)
+      ) {
+        continue;
+      }
+    }
+    out += text[i];
+  }
+  return out;
+}
 
 /** 설계 §4.5 순서대로 규칙을 적용한다. 바뀐 자리는 `[가림:<규칙 이름>]`로 남는다. 보이지 않는
  * 서식 문자는 가리기보다 먼저 지운다(위 설명). */
 export function redact(text: string): string {
-  let result = text.replace(INVISIBLE_FORMATTING_RE, "");
+  let result = stripVariationSelectorsAfterAsciiWord(
+    text.replace(UNCONDITIONAL_STRIP_RE, ""),
+  );
   for (const rule of rules) {
     if (rule.apply) {
       result = rule.apply(result);
