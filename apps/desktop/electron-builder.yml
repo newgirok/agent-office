@@ -19,6 +19,8 @@ electronFuses:
   enableNodeCliInspectArguments: false
   onlyLoadAppFromAsar: true
   enableEmbeddedAsarIntegrityValidation: true
+  # 앱은 file://을 쓰지 않는다.
+  grantFileProtocolExtraPrivileges: false
 win:
   target: nsis
 nsis:

@@ -2,7 +2,13 @@
  * 앱 설정 파일(`settings.json`·`window-state.json`) 읽기·쓰기. 이벤트는 여기 쓰지 않는다(S6).
  */
 
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname } from "node:path";
 
 /** 읽어서 JSON으로. 없거나 깨졌으면 `null` — 모양 검사는 부르는 쪽(`parse…`)이 한다. */
@@ -22,5 +28,11 @@ export function writeJsonFileAtomic(path: string, value: unknown): void {
   mkdirSync(dirname(path), { recursive: true });
   const tempPath = `${path}.${process.pid}.tmp`;
   writeFileSync(tempPath, `${JSON.stringify(value, null, 2)}\n`, "utf8");
-  renameSync(tempPath, path);
+  try {
+    renameSync(tempPath, path);
+  } catch (error) {
+    // 바꿔 끼우지 못하면 임시 파일을 남기지 않는다.
+    rmSync(tempPath, { force: true });
+    throw error;
+  }
 }

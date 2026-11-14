@@ -18,8 +18,8 @@ export interface Rect {
   height: number;
 }
 
-/** 기본 2배(320×192 사무실의 두 배). */
-export const DEFAULT_SIZE = Object.freeze({ width: 640, height: 384 });
+/** 기본 2배(320×192 사무실의 두 배) — **기기 픽셀**. CSS 크기는 주 모니터 배율로 나눈다(§3.7). */
+export const DEFAULT_DEVICE_SIZE = Object.freeze({ width: 640, height: 384 });
 /** 1배 사무실보다 작아지지 않게. */
 export const MIN_SIZE = Object.freeze({ width: 320, height: 192 });
 /** 기본 위치에서 작업 영역 가장자리와 띄우는 거리. */
@@ -55,33 +55,54 @@ function isVisibleOn(bounds: Rect, display: Rect): boolean {
   );
 }
 
+/** 주 모니터 — 작업 영역(CSS px)과 배율(`Display.scaleFactor`). */
+export interface PrimaryDisplay {
+  workArea: Rect;
+  scaleFactor: number;
+}
+
+function atLeastMin(
+  width: number,
+  height: number,
+): { width: number; height: number } {
+  return {
+    width: Math.max(MIN_SIZE.width, width),
+    height: Math.max(MIN_SIZE.height, height),
+  };
+}
+
 /**
  * 저장값을 지금 모니터 배치에 맞춰 돌려준다. 저장값이 없거나 어느 모니터에도 충분히 보이지
- * 않으면(모니터를 뗐음 등) 주 작업 영역 오른쪽 아래로 옮긴다. 크기는 최소 320×192.
+ * 않으면(모니터를 뗐음 등) 주 작업 영역 오른쪽 아래로 옮기고, 크기는 작업 영역 안으로 줄인다.
+ * 저장값이 없을 때 크기는 기기 픽셀 640×384를 배율로 나눈 CSS 크기. 크기는 최소 320×192.
  */
 export function restoreBounds(
   saved: WindowState | null,
   displays: readonly Rect[],
-  primaryWorkArea: Rect,
+  primary: PrimaryDisplay,
 ): WindowState {
-  const width = Math.max(
-    MIN_SIZE.width,
-    saved?.width ?? Math.min(DEFAULT_SIZE.width, primaryWorkArea.width),
-  );
-  const height = Math.max(
-    MIN_SIZE.height,
-    saved?.height ?? Math.min(DEFAULT_SIZE.height, primaryWorkArea.height),
-  );
+  const area = primary.workArea;
   const alwaysOnTop = saved?.alwaysOnTop ?? false;
 
   if (saved !== null) {
-    const bounds = { x: saved.x, y: saved.y, width, height };
+    const bounds = {
+      x: saved.x,
+      y: saved.y,
+      ...atLeastMin(saved.width, saved.height),
+    };
     if (displays.some((display) => isVisibleOn(bounds, display))) {
       return { ...bounds, alwaysOnTop };
     }
   }
 
-  const area = primaryWorkArea;
+  const wanted = saved ?? {
+    width: Math.round(DEFAULT_DEVICE_SIZE.width / primary.scaleFactor),
+    height: Math.round(DEFAULT_DEVICE_SIZE.height / primary.scaleFactor),
+  };
+  const { width, height } = atLeastMin(
+    Math.min(wanted.width, area.width),
+    Math.min(wanted.height, area.height),
+  );
   return {
     x: Math.max(area.x, area.x + area.width - width - WINDOW_MARGIN),
     y: Math.max(area.y, area.y + area.height - height - WINDOW_MARGIN),

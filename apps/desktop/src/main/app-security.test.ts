@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { APP_PORT, CSP, WEB_PREFERENCES, isAppUrl } from "./app-security.ts";
+import {
+  APP_PORT,
+  CSP,
+  WEB_PREFERENCES,
+  isAppUrl,
+  isRemoteDebuggingRequested,
+} from "./app-security.ts";
 
 describe("isAppUrl", () => {
   it("앱 주소(http://127.0.0.1:<port>/…)면 true", () => {
@@ -30,6 +36,7 @@ describe("WEB_PREFERENCES", () => {
       sandbox: true,
       nodeIntegration: false,
       webSecurity: true,
+      spellcheck: false,
     });
   });
 });
@@ -39,7 +46,23 @@ describe("CSP", () => {
     expect(APP_PORT).toBe(4280);
     expect(CSP).toBe(
       "default-src 'self'; connect-src 'self' ws://127.0.0.1:4280; " +
-        "img-src 'self' data:; style-src 'self' 'unsafe-inline'",
+        "img-src 'self' data:; style-src 'self' 'unsafe-inline'; " +
+        "base-uri 'none'; form-action 'none'",
     );
+  });
+});
+
+describe("isRemoteDebuggingRequested", () => {
+  it("remote-debugging-port·remote-debugging-pipe 스위치가 있으면 true", () => {
+    for (const name of ["remote-debugging-port", "remote-debugging-pipe"]) {
+      expect(isRemoteDebuggingRequested((s) => s === name)).toBe(true);
+    }
+  });
+
+  it("다른 스위치만 있으면 false", () => {
+    expect(isRemoteDebuggingRequested((s) => s === "user-data-dir")).toBe(
+      false,
+    );
+    expect(isRemoteDebuggingRequested(() => false)).toBe(false);
   });
 });

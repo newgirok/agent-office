@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -46,5 +47,13 @@ describe("json-file", () => {
     const file = join(dir, "nested", "settings.json");
     writeJsonFileAtomic(file, { a: true });
     expect(readJsonFile(file)).toEqual({ a: true });
+  });
+  it("바꿔 끼우기(rename)가 실패하면 임시 파일을 지우고 다시 던진다", () => {
+    // 같은 이름의 비어 있지 않은 폴더가 있으면 파일로 바꿔 끼울 수 없다.
+    const file = join(dir, "settings.json");
+    mkdirSync(file);
+    writeFileSync(join(file, "keep"), "");
+    expect(() => writeJsonFileAtomic(file, { a: true })).toThrow();
+    expect(readdirSync(dir)).toEqual(["settings.json"]);
   });
 });

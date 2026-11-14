@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  DEFAULT_SIZE,
+  DEFAULT_DEVICE_SIZE,
   MIN_SIZE,
   WINDOW_MARGIN,
   parseWindowState,
@@ -10,6 +10,7 @@ import {
 
 const PRIMARY = { x: 0, y: 0, width: 1920, height: 1080 };
 const PRIMARY_WORK_AREA = { x: 0, y: 0, width: 1920, height: 1040 };
+const PRIMARY_INFO = { workArea: PRIMARY_WORK_AREA, scaleFactor: 1 };
 
 const DEFAULT_STATE: WindowState = {
   x: 1920 - 640 - WINDOW_MARGIN,
@@ -20,20 +21,20 @@ const DEFAULT_STATE: WindowState = {
 };
 
 describe("restoreBounds", () => {
-  it("기본 크기 640×384, 최소 320×192", () => {
-    expect(DEFAULT_SIZE).toEqual({ width: 640, height: 384 });
+  it("기본 크기 기기 픽셀 640×384, 최소 320×192", () => {
+    expect(DEFAULT_DEVICE_SIZE).toEqual({ width: 640, height: 384 });
     expect(MIN_SIZE).toEqual({ width: 320, height: 192 });
   });
 
   it("저장값이 없으면 주 작업 영역 오른쪽 아래에 기본 크기", () => {
-    expect(restoreBounds(null, [PRIMARY], PRIMARY_WORK_AREA)).toEqual(
-      DEFAULT_STATE,
-    );
+    expect(restoreBounds(null, [PRIMARY], PRIMARY_INFO)).toEqual(DEFAULT_STATE);
   });
 
   it("작업 영역 원점이 0이 아니어도 그 안 오른쪽 아래", () => {
     const workArea = { x: 100, y: 50, width: 1000, height: 700 };
-    expect(restoreBounds(null, [workArea], workArea)).toEqual({
+    expect(
+      restoreBounds(null, [workArea], { workArea, scaleFactor: 1 }),
+    ).toEqual({
       x: 100 + 1000 - 640 - WINDOW_MARGIN,
       y: 50 + 700 - 384 - WINDOW_MARGIN,
       width: 640,
@@ -50,7 +51,7 @@ describe("restoreBounds", () => {
       height: 480,
       alwaysOnTop: true,
     };
-    expect(restoreBounds(saved, [PRIMARY], PRIMARY_WORK_AREA)).toEqual(saved);
+    expect(restoreBounds(saved, [PRIMARY], PRIMARY_INFO)).toEqual(saved);
   });
 
   it("두 번째 모니터에 있던 창은 그 모니터가 있으면 그대로", () => {
@@ -62,7 +63,7 @@ describe("restoreBounds", () => {
       height: 384,
       alwaysOnTop: false,
     };
-    expect(restoreBounds(saved, [PRIMARY, second], PRIMARY_WORK_AREA)).toEqual(
+    expect(restoreBounds(saved, [PRIMARY, second], PRIMARY_INFO)).toEqual(
       saved,
     );
   });
@@ -75,7 +76,7 @@ describe("restoreBounds", () => {
       height: 480,
       alwaysOnTop: true,
     };
-    expect(restoreBounds(saved, [PRIMARY], PRIMARY_WORK_AREA)).toEqual({
+    expect(restoreBounds(saved, [PRIMARY], PRIMARY_INFO)).toEqual({
       x: 1920 - 800 - WINDOW_MARGIN,
       y: 1040 - 480 - WINDOW_MARGIN,
       width: 800,
@@ -92,7 +93,7 @@ describe("restoreBounds", () => {
       height: 384,
       alwaysOnTop: false,
     };
-    expect(restoreBounds(saved, [PRIMARY], PRIMARY_WORK_AREA)).toEqual(
+    expect(restoreBounds(saved, [PRIMARY], PRIMARY_INFO)).toEqual(
       DEFAULT_STATE,
     );
   });
@@ -105,7 +106,7 @@ describe("restoreBounds", () => {
       height: 50,
       alwaysOnTop: false,
     };
-    expect(restoreBounds(saved, [PRIMARY], PRIMARY_WORK_AREA)).toEqual({
+    expect(restoreBounds(saved, [PRIMARY], PRIMARY_INFO)).toEqual({
       ...saved,
       width: 320,
       height: 192,
@@ -114,7 +115,9 @@ describe("restoreBounds", () => {
 
   it("작업 영역이 기본 크기보다 작으면 작업 영역에 맞추되 최소 크기는 지킨다", () => {
     const small = { x: 0, y: 0, width: 500, height: 300 };
-    expect(restoreBounds(null, [small], small)).toEqual({
+    expect(
+      restoreBounds(null, [small], { workArea: small, scaleFactor: 1 }),
+    ).toEqual({
       x: 0,
       y: 0,
       width: 500,
@@ -122,10 +125,70 @@ describe("restoreBounds", () => {
       alwaysOnTop: false,
     });
     const tiny = { x: 0, y: 0, width: 200, height: 100 };
-    expect(restoreBounds(null, [tiny], tiny)).toMatchObject({
+    expect(
+      restoreBounds(null, [tiny], { workArea: tiny, scaleFactor: 1 }),
+    ).toMatchObject({
       width: 320,
       height: 192,
     });
+  });
+});
+
+describe("restoreBounds — 배율·보조 모니터", () => {
+  it("기본 크기는 기기 픽셀 640×384를 주 모니터 배율로 나눈 CSS 크기(최소 320×192)", () => {
+    const sizeAt = (scaleFactor: number) => {
+      const state = restoreBounds(null, [PRIMARY], {
+        workArea: PRIMARY_WORK_AREA,
+        scaleFactor,
+      });
+      return { width: state.width, height: state.height };
+    };
+    expect(sizeAt(1)).toEqual({ width: 640, height: 384 });
+    expect(sizeAt(1.5)).toEqual({ width: 427, height: 256 });
+    expect(sizeAt(2.5)).toEqual({ width: 320, height: 192 });
+  });
+
+  it("기본 위치로 되돌릴 때 저장 크기가 주 작업 영역보다 크면 작업 영역에 맞춘다", () => {
+    const saved: WindowState = {
+      x: 5000,
+      y: 0,
+      width: 2500,
+      height: 1400,
+      alwaysOnTop: false,
+    };
+    expect(restoreBounds(saved, [PRIMARY], PRIMARY_INFO)).toEqual({
+      x: 0,
+      y: 0,
+      width: 1920,
+      height: 1040,
+      alwaysOnTop: false,
+    });
+  });
+
+  const LEFT = { x: -1280, y: -200, width: 1280, height: 1024 };
+
+  it("음수 좌표 보조 모니터(왼쪽·위)에 있던 창은 그 모니터가 있으면 그대로", () => {
+    const saved: WindowState = {
+      x: -1000,
+      y: -100,
+      width: 640,
+      height: 384,
+      alwaysOnTop: false,
+    };
+    expect(restoreBounds(saved, [PRIMARY, LEFT], PRIMARY_INFO)).toEqual(saved);
+  });
+
+  it("음수 좌표 보조 모니터가 사라지면 기본 위치", () => {
+    const saved: WindowState = {
+      x: -1000,
+      y: -100,
+      width: 640,
+      height: 384,
+      alwaysOnTop: false,
+    };
+    expect(restoreBounds(saved, [PRIMARY], PRIMARY_INFO)).toEqual(
+      DEFAULT_STATE,
+    );
   });
 });
 

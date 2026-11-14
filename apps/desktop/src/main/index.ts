@@ -11,7 +11,12 @@ import { join, resolve } from "node:path";
 import { agentOfficeHome } from "@agent-office/server/token";
 import { createReadToken } from "@agent-office/server/read-token";
 import { READ_TOKEN_CHANNEL } from "../ipc-channels.ts";
-import { APP_PORT, APP_URL, isAppUrl } from "./app-security.ts";
+import {
+  APP_PORT,
+  APP_URL,
+  isAppUrl,
+  isRemoteDebuggingRequested,
+} from "./app-security.ts";
 import { readJsonFile, writeJsonFileAtomic } from "./json-file.ts";
 import { startEmbeddedServer } from "./server-host.ts";
 import { createOfficeWindow, installAppGuards } from "./window.ts";
@@ -60,7 +65,8 @@ function staticDir(): string {
 function initialBounds(): WindowState {
   const saved = parseWindowState(readJsonFile(windowStatePath()));
   const displays = screen.getAllDisplays().map((display) => display.bounds);
-  return restoreBounds(saved, displays, screen.getPrimaryDisplay().workArea);
+  const { workArea, scaleFactor } = screen.getPrimaryDisplay();
+  return restoreBounds(saved, displays, { workArea, scaleFactor });
 }
 
 async function start(): Promise<void> {
@@ -118,7 +124,15 @@ async function start(): Promise<void> {
   await officeWindow.loadURL(APP_URL);
 }
 
-if (!app.requestSingleInstanceLock()) {
+// 설치판은 원격 디버깅(CDP)을 받지 않는다 — 다른 프로그램이 렌더러에서 readToken()을
+// 부를 수 있어서. 창·서버를 만들기 전에 끝낸다.
+if (
+  app.isPackaged &&
+  isRemoteDebuggingRequested((name) => app.commandLine.hasSwitch(name))
+) {
+  console.error("원격 디버깅 스위치가 있어 시작하지 않아요");
+  app.exit(1);
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", showOfficeWindow);

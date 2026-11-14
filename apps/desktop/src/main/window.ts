@@ -5,21 +5,38 @@
 
 import { BrowserWindow, app, type Session } from "electron";
 import { VISIBILITY_CHANNEL } from "../ipc-channels.ts";
-import { APP_PORT, CSP, WEB_PREFERENCES, isAppUrl } from "./app-security.ts";
+import {
+  APP_PORT,
+  APP_URL,
+  CSP,
+  WEB_PREFERENCES,
+  isAppUrl,
+} from "./app-security.ts";
 import { MIN_SIZE, type WindowState } from "./window-state.ts";
 
 const SAVE_DEBOUNCE_MS = 500;
 
 /**
- * 모든 webContents에: 새 창 거부, 앱 주소 밖 이동 막기. 세션에: 권한 요청·확인 모두 거부,
+ * 모든 webContents에: 새 창 거부, 앱 주소 밖 이동·리다이렉트 막기(모든 프레임, `about:blank`
+ * 포함). 세션에: 권한 요청·확인 모두 거부, 맞춤법 검사 끔(사전을 바깥에서 받지 않게 — S7),
  * 응답마다 CSP 헤더. `app.whenReady()` 뒤 한 번 부른다.
  */
 export function installAppGuards(session: Session): void {
+  const blockOutside = (event: { url: string; preventDefault(): void }) => {
+    if (!isAppUrl(event.url, APP_PORT)) {
+      event.preventDefault();
+    }
+  };
   app.on("web-contents-created", (_event, contents) => {
     contents.setWindowOpenHandler(() => ({ action: "deny" }));
-    contents.on("will-navigate", (event, url) => {
+    contents.on("will-navigate", blockOutside);
+    contents.on("will-frame-navigate", blockOutside);
+    contents.on("will-redirect", blockOutside);
+    // `about:blank`은 렌더러 안에서 바로 끝나 위 이벤트가 오지 않는다 — 최상위 프레임이 앱
+    // 주소 밖에 닿으면 앱 주소로 되돌린다.
+    contents.on("did-navigate", (_event, url) => {
       if (!isAppUrl(url, APP_PORT)) {
-        event.preventDefault();
+        void contents.loadURL(APP_URL);
       }
     });
     contents.on("will-attach-webview", (event) => {
@@ -31,6 +48,8 @@ export function installAppGuards(session: Session): void {
     callback(false);
   });
   session.setPermissionCheckHandler(() => false);
+  session.setSpellCheckerEnabled(false);
+  session.setSpellCheckerLanguages([]);
 
   // 서버가 이미 보낸 CSP(`frame-ancestors 'none'`)는 지우지 않고 우리 정책을 하나 더한다 —
   // 여러 정책은 모두 지켜진다(교집합).
