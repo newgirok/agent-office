@@ -12,9 +12,13 @@ const HOOK_PATH = fileURLToPath(
 );
 
 // 측정은 spawn 시작부터라 Node 기동 시간이 포함된다(평소 70ms, CI·부하 시
-// 500~800ms까지 늘어날 수 있다) — hook 자체가 아니라 "자식 프로세스를 띄워서
-// 끝날 때까지"를 재는 것이므로 워치독(1500ms)보다 넉넉하게 잡는다.
-const MAX_ELAPSED_MS = 2000;
+// 500~800ms까지 늘어날 수 있다). 동시 검사 부하가 크면 이 기동 시간 자체가
+// 늘어나 "hook이 느려진 것"처럼 보이므로, 매 측정 직전에 아무 일도 안 하는
+// Node를 한 번 더 띄워 그 기동 시간(기준선, measureBaselineMs)을 재고
+// elapsedMs에서 빼서 비교한다 — 그 결과가 hook 자체가 쓴 시간에 가깝다.
+// 기준선 보정 후에도 워치독(1500ms)보다 먼저 끝나야 "정상 종료"로 의미가
+// 있다(그렇지 않으면 워치독이 끝낸 걸 정상 종료로 착각할 수 있다).
+const MAX_ELAPSED_MS = 1500;
 
 interface HookResult {
   code: number | null;
@@ -50,6 +54,36 @@ function runHook(
     });
     child.stdin.end(input);
   });
+}
+
+interface TimedHookResult extends HookResult {
+  /** elapsedMs에서 measureBaselineMs()의 Node 기동 기준선을 뺀 값. */
+  deltaMs: number;
+}
+
+/**
+ * 지금 당장 "아무 일도 안 하는 Node를 띄워서 끝날 때까지" 걸리는 시간을 잰다.
+ * hook을 spawn하기 직전에 호출해 같은 순간의 Node 기동 부하를 기준선으로 잡는다.
+ */
+function measureBaselineMs(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const start = Date.now();
+    const child = spawn(process.execPath, ["-e", ""]);
+    child.on("error", reject);
+    child.on("close", () => {
+      resolve(Date.now() - start);
+    });
+  });
+}
+
+/** runHook 직전에 기준선을 재고, elapsedMs를 기준선 보정한 deltaMs를 덧붙인다. */
+async function runHookTimed(
+  input: Buffer,
+  env: Record<string, string | undefined>,
+): Promise<TimedHookResult> {
+  const baselineMs = await measureBaselineMs();
+  const result = await runHook(input, env);
+  return { ...result, deltaMs: result.elapsedMs - baselineMs };
 }
 
 function addressPort(address: net.AddressInfo | string | null): number {
@@ -94,14 +128,14 @@ describe("agent-office-hook.mjs", () => {
       await new Promise<void>((resolve) => probe.close(() => resolve()));
       writeFileSync(join(home, "server.json"), JSON.stringify({ port }));
 
-      const result = await runHook(Buffer.from("{}"), {
+      const result = await runHookTimed(Buffer.from("{}"), {
         AGENT_OFFICE_HOME: home,
       });
 
       expect(result.code).toBe(0);
       expect(result.stdout).toBe("");
       expect(result.stderr).toBe("");
-      expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+      expect(result.deltaMs).toBeLessThan(MAX_ELAPSED_MS);
     },
   );
 
@@ -122,14 +156,16 @@ describe("agent-office-hook.mjs", () => {
     });
     writeFileSync(join(home, "server.json"), JSON.stringify({ port }));
 
-    const result = await runHook(Buffer.from("{}"), {
+    const result = await runHookTimed(Buffer.from("{}"), {
       AGENT_OFFICE_HOME: home,
     });
 
     expect(result.code).toBe(0);
     expect(result.stdout).toBe("");
     expect(result.stderr).toBe("");
-    expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+    // 검출력: REQUEST_TIMEOUT_MS(700ms)가 응답 없는 연결을 끊지 못하면 hook이
+    // 워치독(1500ms)까지 기다리게 되어 deltaMs가 MAX_ELAPSED_MS를 넘어 실패한다.
+    expect(result.deltaMs).toBeLessThan(MAX_ELAPSED_MS);
   });
 
   it(
@@ -185,12 +221,14 @@ describe("agent-office-hook.mjs", () => {
         "utf8",
       );
 
-      const result = await runHook(trickyInput, { AGENT_OFFICE_HOME: home });
+      const result = await runHookTimed(trickyInput, {
+        AGENT_OFFICE_HOME: home,
+      });
 
       expect(result.code).toBe(0);
       expect(result.stdout).toBe("");
       expect(result.stderr).toBe("");
-      expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+      expect(result.deltaMs).toBeLessThan(MAX_ELAPSED_MS);
       expect(received.method).toBe("POST");
       expect(received.url).toBe("/events");
       expect(received.authorization).toBe(`Bearer ${token}`);
@@ -221,14 +259,14 @@ describe("agent-office-hook.mjs", () => {
       });
       writeFileSync(join(home, "server.json"), JSON.stringify({ port }));
 
-      const result = await runHook(Buffer.from("{}"), {
+      const result = await runHookTimed(Buffer.from("{}"), {
         AGENT_OFFICE_HOME: home,
       });
 
       expect(result.code).toBe(0);
       expect(result.stdout).toBe("");
       expect(result.stderr).toBe("");
-      expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+      expect(result.deltaMs).toBeLessThan(MAX_ELAPSED_MS);
       expect(requestCount).toBe(0);
     },
   );
@@ -270,14 +308,14 @@ describe("agent-office-hook.mjs", () => {
         JSON.stringify({ port: primaryPort }),
       );
 
-      const result = await runHook(Buffer.from("{}"), {
+      const result = await runHookTimed(Buffer.from("{}"), {
         AGENT_OFFICE_HOME: home,
       });
 
       expect(result.code).toBe(0);
       expect(result.stdout).toBe("");
       expect(result.stderr).toBe("");
-      expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+      expect(result.deltaMs).toBeLessThan(MAX_ELAPSED_MS);
       expect(targetRequestCount).toBe(0);
     },
   );
@@ -326,7 +364,7 @@ describe("agent-office-hook.mjs", () => {
       );
 
       const proxyUrl = `http://127.0.0.1:${proxyPort}`;
-      const result = await runHook(Buffer.from("{}"), {
+      const result = await runHookTimed(Buffer.from("{}"), {
         AGENT_OFFICE_HOME: home,
         NODE_USE_ENV_PROXY: "1",
         HTTP_PROXY: proxyUrl,
@@ -340,7 +378,7 @@ describe("agent-office-hook.mjs", () => {
       expect(result.code).toBe(0);
       expect(result.stdout).toBe("");
       expect(result.stderr).toBe("");
-      expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+      expect(result.deltaMs).toBeLessThan(MAX_ELAPSED_MS);
       expect(proxyRequestCount).toBe(0);
       expect(proxyConnectCount).toBe(0);
       expect(targetRequestCount).toBe(1);
@@ -370,12 +408,12 @@ describe("agent-office-hook.mjs", () => {
 
       const bigInput = Buffer.alloc(2 * 1024 * 1024, 65); // 2MiB, 'A'로 채움
 
-      const result = await runHook(bigInput, { AGENT_OFFICE_HOME: home });
+      const result = await runHookTimed(bigInput, { AGENT_OFFICE_HOME: home });
 
       expect(result.code).toBe(0);
       expect(result.stdout).toBe("");
       expect(result.stderr).toBe("");
-      expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+      expect(result.deltaMs).toBeLessThan(MAX_ELAPSED_MS);
       expect(requestCount).toBe(0);
     },
   );
@@ -385,6 +423,9 @@ describe("agent-office-hook.mjs", () => {
     writeFileSync(join(home, "token"), "test-token");
     // server.json을 쓰지 않는다 — 어차피 stdin이 안 끝나 main()이 거기까지 못 간다.
 
+    // hook을 띄우기 직전에 기준선을 잰다 — 하한(1400ms)은 워치독(1500ms)의
+    // 실제 벽시계 기준이라 기준선과 상관없이 그대로 두고, 상한만 보정한다.
+    const baselineMs = await measureBaselineMs();
     const start = Date.now();
     const child = spawn(process.execPath, [HOOK_PATH], {
       env: { ...process.env, AGENT_OFFICE_HOME: home },
@@ -411,12 +452,12 @@ describe("agent-office-hook.mjs", () => {
     expect(result.stdout).toBe("");
     expect(result.stderr).toBe("");
     // 워치독은 1500ms에 걸리므로 그보다 일찍 끝나면 안 된다(이 값이 워치독이
-    // 실제로 끝낸 것이지, 다른 경로로 일찍 끝난 게 아님을 보장한다). 상한은
-    // spawn 기준(Node 기동 포함)이라 MAX_ELAPSED_MS보다 더 여유 있게 잡는다 —
-    // 워치독이 없으면 stdin이 영영 안 끝나 5000ms(기본 테스트 시간 제한)에
-    // 걸려 실패하므로 검출력은 그대로다.
+    // 실제로 끝낸 것이지, 다른 경로로 일찍 끝난 게 아님을 보장한다) — 이 값은
+    // 벽시계 기준이라 기준선을 빼지 않는다. 검출력: 워치독이 없으면 stdin이
+    // 영영 안 끝나 5000ms(기본 테스트 시간 제한)에 걸려 실패하므로 그대로다.
     expect(result.elapsedMs).toBeGreaterThanOrEqual(1400);
-    expect(result.elapsedMs).toBeLessThan(2500);
+    // 상한은 기준선 보정 후 값으로 — MAX_ELAPSED_MS(1500)보다 여유 있게 잡는다.
+    expect(result.elapsedMs - baselineMs).toBeLessThan(2000);
   });
 
   describe("이상한 설정이면 요청 없이 조용히 끝난다", () => {
@@ -500,14 +541,14 @@ describe("agent-office-hook.mjs", () => {
 
         setup(home, realPort);
 
-        const result = await runHook(Buffer.from("{}"), {
+        const result = await runHookTimed(Buffer.from("{}"), {
           AGENT_OFFICE_HOME: home,
         });
 
         expect(result.code).toBe(0);
         expect(result.stdout).toBe("");
         expect(result.stderr).toBe("");
-        expect(result.elapsedMs).toBeLessThan(MAX_ELAPSED_MS);
+        expect(result.deltaMs).toBeLessThan(MAX_ELAPSED_MS);
         expect(requestCount).toBe(0);
       },
     );
