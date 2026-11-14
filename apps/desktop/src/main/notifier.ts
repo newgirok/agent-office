@@ -10,6 +10,7 @@ import { Notification } from "electron";
 import type { RunningServer } from "@agent-office/server";
 import type { AgentView } from "@agent-office/shared";
 import { createNotifyDecider } from "./notify-decider.ts";
+import { trackUntilClosed } from "./notification-store.ts";
 import type { Settings } from "./settings.ts";
 
 const COOLDOWN_MS = 15000;
@@ -28,6 +29,10 @@ export function startNotifier(options: NotifierOptions): void {
   }
 
   const decider = createNotifyDecider({ cooldownMs: COOLDOWN_MS });
+  // GC가 참조 없는 Notification을 거둬 가면 click이 안 울릴 수 있다(Electron·Windows의
+  // 잘 알려진 문제, index.ts가 officeTray를 계속 들고 있는 것과 같은 이유) — 닫힐 때까지
+  // 붙잡아 둔다.
+  const liveNotifications = new Set<Notification>();
 
   function handle(agents: readonly AgentView[]): void {
     const decisions = decider.next(agents, Date.now(), options.readSettings());
@@ -38,6 +43,7 @@ export function startNotifier(options: NotifierOptions): void {
         silent: false,
       });
       notification.on("click", () => options.showWindow());
+      trackUntilClosed(liveNotifications, notification);
       notification.show();
     }
   }
