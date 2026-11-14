@@ -1145,6 +1145,14 @@ describe("redact", () => {
   ] as const)("Fix round 2 그대로 남아야 함: %s", (_label, input) => {
     expect(redact(input)).toBe(input);
   });
+
+  // Fix round 3(성능 재점검, 작음): 변형 선택자 지우기를 글자 단위 반복에서 정규식 하나로
+  // 바꾼다. 연속된 변형 선택자 구간 전체가 한 번에 지워지는지 확인한다(반복 버전은 바로
+  // 앞 글자만 보고 판단해 구간의 두 번째 글자부터는 남기는 버그가 있었다).
+  it("Fix round 3 연속된 변형 선택자 구간 전체가 한 번에 지워진다", () => {
+    const input = "a" + String.fromCodePoint(0xfe00, 0xfe01) + "b";
+    expect(redact(input)).toBe("ab");
+  });
 });
 
 describe("redactAndTruncate", () => {

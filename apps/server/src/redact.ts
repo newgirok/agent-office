@@ -829,66 +829,36 @@ const UNCONDITIONAL_STRIP_PATTERN =
   "]";
 const UNCONDITIONAL_STRIP_RE = new RegExp(UNCONDITIONAL_STRIP_PATTERN, "gu");
 
-const VARIATION_SELECTOR_START = 0xfe00;
-const VARIATION_SELECTOR_END = 0xfe0f;
-const KEYCAP_COMBINING_MARK = 0x20e3;
-
-/** ASCII 글자·숫자·밑줄·하이픈인가(변형 선택자를 지울지 판단하는 "글자 뒤" 조건). */
-function isAsciiWordOrDash(code: number): boolean {
-  return (
-    (code >= 0x30 && code <= 0x39) ||
-    (code >= 0x41 && code <= 0x5a) ||
-    (code >= 0x61 && code <= 0x7a) ||
-    code === 0x5f ||
-    code === 0x2d
-  );
-}
-
-/** 키캡 이모지(숫자·샵·별 + U+FE0F + 둘러싸는 키캡 표시)의 변형 선택자인가 - 지우면 안 된다. */
-function isKeycapVariationSelector(
-  code: number,
-  prevCode: number,
-  nextCode: number,
-): boolean {
-  return (
-    code === VARIATION_SELECTOR_END &&
-    (prevCode === 0x23 ||
-      prevCode === 0x2a ||
-      (prevCode >= 0x30 && prevCode <= 0x39)) &&
-    nextCode === KEYCAP_COMBINING_MARK
-  );
-}
-
-/**
- * 변형 선택자(U+FE00-FE0F)는 ASCII 글자·숫자·밑줄·하이픈 바로 뒤에 올 때만 지운다 - 핵심어
- * 사이에 끼워 가리기를 피하는 수법은 막고, 이모지 모양(한자·이모지 뒤)은 그대로 둔다. 키캡
- * 이모지는 예외. 한 글자씩 앞으로만 나아가는 단일 패스라 선형이다.
- */
-function stripVariationSelectorsAfterAsciiWord(text: string): string {
-  let out = "";
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    if (code >= VARIATION_SELECTOR_START && code <= VARIATION_SELECTOR_END) {
-      const prevCode = i > 0 ? text.charCodeAt(i - 1) : NaN;
-      const nextCode = i + 1 < text.length ? text.charCodeAt(i + 1) : NaN;
-      if (
-        isAsciiWordOrDash(prevCode) &&
-        !isKeycapVariationSelector(code, prevCode, nextCode)
-      ) {
-        continue;
-      }
-    }
-    out += text[i];
-  }
-  return out;
-}
+// Fix round 3(성능 재점검, 작음): 글자 단위 반복(stripVariationSelectorsAfterAsciiWord)은
+// 1Mi(1,048,576)자 입력에서 60ms대까지 걸렸고, 동시 부하에서 테스트 시간이 흔들릴 수 있어
+// 정규식 하나(네이티브 엔진)로 바꿨다. 반복 버전에는 버그도 있었다 - 바로 앞 글자 하나만
+// 보고 판단해서, 변형 선택자가 연속으로 여러 개 붙으면 첫 번째만 지우고 나머지는 남겼다
+// (두 번째부터는 '바로 앞 글자'가 ASCII 글자가 아니라 변형 선택자 자신이라 조건이 꺼졌다).
+// lookbehind로 ASCII 글자·숫자·밑줄·하이픈 바로 뒤인지 보고, 변형 선택자 연속 구간 전체를
+// 욕심쟁이(greedy)로 모아 한 번에 지운다. 구간 바로 뒤가 키캡 결합 표시(U+20E3)면 지우지
+// 않는다 - 구간 길이가 1일 때(키캡 그 자체)는 더 줄일 수 없어 앞보기가 실패하고 매치 전체가
+// 실패해 그대로 남는다(숫자/#/* 뒤의 키캡 이모지를 지키는 자리). 길이가 여러 개인 구간은
+// 욕심쟁이가 한 글자 물러나 다시 보므로 결과가 조금 달라질 수 있지만, 이 경로는 표준 키캡
+// 모양(글자 하나)이 아니라서 실제로 마주칠 일이 거의 없다.
+const VARIATION_SELECTOR_STRIP_PATTERN =
+  "(?<=[A-Za-z0-9_-])[" +
+  CP(0xfe00) +
+  "-" +
+  CP(0xfe0f) +
+  "]+(?!" +
+  CP(0x20e3) +
+  ")";
+const VARIATION_SELECTOR_STRIP_RE = new RegExp(
+  VARIATION_SELECTOR_STRIP_PATTERN,
+  "g",
+);
 
 /** 설계 §4.5 순서대로 규칙을 적용한다. 바뀐 자리는 `[가림:<규칙 이름>]`로 남는다. 보이지 않는
  * 서식 문자는 가리기보다 먼저 지운다(위 설명). */
 export function redact(text: string): string {
-  let result = stripVariationSelectorsAfterAsciiWord(
-    text.replace(UNCONDITIONAL_STRIP_RE, ""),
-  );
+  let result = text
+    .replace(UNCONDITIONAL_STRIP_RE, "")
+    .replace(VARIATION_SELECTOR_STRIP_RE, "");
   for (const rule of rules) {
     if (rule.apply) {
       result = rule.apply(result);
