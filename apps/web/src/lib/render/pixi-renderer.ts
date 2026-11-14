@@ -39,6 +39,7 @@ import type { MonitorScreen } from "./sprites/office-sprites.ts";
 import { BASE_PALETTE } from "./sprites/palette.ts";
 import type { SpriteDef } from "./sprites/sprite.ts";
 import { spriteToRgba } from "./sprites/sprite.ts";
+import { createTextureCache } from "./texture-cache.ts";
 
 export interface OfficeRenderer {
   draw(frames: readonly CharacterFrame[]): void;
@@ -141,7 +142,8 @@ export async function mountPixiRenderer(
   const office = bakeAll(OFFICE_SPRITES);
   const screens = bakeAll<MonitorScreen>(MONITOR_SCREENS);
   const icons = bakeAll(ICON_SPRITES);
-  const characters = new Map<string, Texture | null>();
+  const dispose = (texture: Texture) => texture.destroy(true);
+  const characters = createTextureCache<Texture>({ max: 512, dispose }); // 상한(§3.8)
 
   const scene = new Container();
   const actors = new Container();
@@ -157,17 +159,14 @@ export async function mountPixiRenderer(
   /** 같은 모습·자세·프레임은 한 번만 굽는다. 굽지 못하면 null(그 캐릭터만 건너뜀). */
   function characterTexture(f: CharacterFrame): Texture | null {
     const key = characterFrameKey(f.look, f.pose, f.frame);
-    let texture = characters.get(key);
-    if (texture === undefined) {
-      try {
+    try {
+      return characters.get(key, () => {
         const rgba = composeCharacter(f.look, f.pose, f.frame);
-        texture = textureFrom(rgba, CHARACTER_WIDTH, CHARACTER_HEIGHT);
-      } catch {
-        texture = null;
-      }
-      characters.set(key, texture);
+        return textureFrom(rgba, CHARACTER_WIDTH, CHARACTER_HEIGHT);
+      });
+    } catch {
+      return null;
     }
-    return texture;
   }
 
   function place(sprite: Sprite, at: { x: number; y: number }): void {
@@ -180,7 +179,7 @@ export async function mountPixiRenderer(
     characterPool.reset();
     iconPool.reset();
     const plan = planScene(frames);
-    const skipped = new Set<CharacterFrame>();
+    const [skipped, liveKeys] = [new Set<CharacterFrame>(), new Set<string>()];
     for (const item of plan.items) {
       if (item.kind === "monitor") {
         const sprite = monitorSprites[item.deskId];
@@ -190,6 +189,8 @@ export async function mountPixiRenderer(
         actors.addChild(sprite);
         continue;
       }
+      liveKeys.add(characterFrameKey(item.frame.look, item.frame.pose, 0));
+      liveKeys.add(characterFrameKey(item.frame.look, item.frame.pose, 1));
       const texture = characterTexture(item.frame);
       if (texture === null) {
         skipped.add(item.frame);
@@ -205,6 +206,7 @@ export async function mountPixiRenderer(
       }
       place(iconPool.take(texture), iconOrigin(f, def));
     }
+    characters.retain(liveKeys); // 배치 뒤 — 지금 쓰는 텍스처는 liveKeys에 있다.
   }
 
   function setScale(fit: ScaleFit): void {
@@ -241,10 +243,8 @@ export async function mountPixiRenderer(
         ...screens.values(),
         ...icons.values(),
       ];
-      for (const texture of [...owned, ...characters.values()]) {
-        texture?.destroy(true);
-      }
-      characters.clear();
+      for (const texture of owned) texture.destroy(true);
+      characters.retain(new Set()); // 아무 key도 살려 두지 않음 — 전부 dispose.
     },
   };
 }

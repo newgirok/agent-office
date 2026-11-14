@@ -128,7 +128,9 @@ function OfficeStage(props: {
           <div ref={overlayRef} className={styles.overlay} />
         </div>
         {props.connection === "open" ? null : (
-          <p className={styles.reconnecting}>다시 연결 중</p>
+          <p className={styles.reconnecting} role="status">
+            다시 연결 중
+          </p>
         )}
       </div>
     );

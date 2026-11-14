@@ -105,12 +105,32 @@ it("mode='app'에서 연결이 끊기면 '다시 연결 중' 글자, 연결되�
   );
   await act(async () => {});
 
-  expect(screen.getByText("다시 연결 중")).toBeDefined();
+  expect(screen.getByRole("status").textContent).toBe("다시 연결 중");
 
   act(() => {
     store.set({ connection: "open", agents: [] });
   });
   expect(screen.queryByText("다시 연결 중")).toBeNull();
+});
+
+it("mode='app' 마운트 때 body 여백을 0으로, 언마운트 뒤 이전 값으로 되돌린다", async () => {
+  document.body.style.margin = "8px";
+  const fake = fakeRenderer();
+  const store = manualStore({ connection: "open", agents: [] });
+  const { unmount } = render(
+    <OfficeView
+      store={store}
+      mountRenderer={() => Promise.resolve(fake.renderer)}
+      mode="app"
+    />,
+  );
+  await act(async () => {});
+
+  expect(document.body.style.margin).toBe("0px"); // jsdom이 "0"을 "0px"로 정규화
+
+  unmount();
+  expect(document.body.style.margin).toBe("8px");
+  document.body.style.margin = "";
 });
 
 it("mountRenderer가 던지면 에러 경계 문구와 글 목록이 보인다", async () => {
