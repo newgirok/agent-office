@@ -1038,6 +1038,50 @@ describe("redact", () => {
     expect(redactAndTruncate(s)).not.toMatch(/ghp_|aaaa/);
     expect(redactAndTruncate(s).length).toBeLessThanOrEqual(80);
   });
+
+  // Critical(보안 재점검 1차): 보이지 않는 문자를 비밀값 패턴 한가운데 끼워 가리기 정규식의
+  // 핵심어 매치를 끊던 문제 — 지우기는 가리기보다 먼저(redact()의 첫 단계)여야 한다.
+  // String.fromCharCode로 문자를 만든다(소스에 `\u` 이스케이프를 그대로 쓰면 도구가 실제
+  // 문자로 바꿔버린 적이 있어서, 코드로 만든다).
+  it.each([
+    [
+      "secret-flag: --pass<ZWSP>word",
+      "--pass" + String.fromCharCode(0x200b) + "word hunter2",
+      "hunter2",
+      "secret-flag",
+    ],
+    [
+      "secret-assignment: tok<ZWSP>en=",
+      "tok" + String.fromCharCode(0x200b) + "en=supersecret123",
+      "supersecret123",
+      "secret-assignment",
+    ],
+    [
+      "github-token: ghp_<ZWSP>",
+      "ghp_" + String.fromCharCode(0x200b) + "a".repeat(40),
+      "a".repeat(40),
+      "github-token",
+    ],
+    [
+      "secret-flag: --pass<SOFT HYPHEN U+00AD>word",
+      "--pass" + String.fromCharCode(0x00ad) + "word hunter2",
+      "hunter2",
+      "secret-flag",
+    ],
+    [
+      "gitlab-token: glpat-<WORD JOINER U+2060>",
+      "glpat-" + String.fromCharCode(0x2060) + "abcdefghij1234567890",
+      "abcdefghij1234567890",
+      "gitlab-token",
+    ],
+  ] as const)(
+    "Critical 보이지 않는 문자를 끼워도 가려진다: %s",
+    (_label, input, forbidden, tagName) => {
+      const result = redact(input);
+      expect(result).not.toContain(forbidden);
+      expect(result).toContain(`[가림:${tagName}]`);
+    },
+  );
 });
 
 describe("redactAndTruncate", () => {

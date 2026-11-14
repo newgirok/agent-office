@@ -779,9 +779,48 @@ const rules: readonly Rule[] = [
   },
 ];
 
-/** 설계 §4.5 순서대로 규칙을 적용한다. 바뀐 자리는 `[가림:<규칙 이름>]`로 남는다. */
+// Critical(보안 재점검 1차, 컨트롤러 결정): 보이지 않는 문자를 비밀값 패턴 한가운데(예:
+// "--pass" + ZWSP + "word") 끼우면 핵심어 매치가 끊겨 가리기를 피할 수 있었다. 그래서 지우기를
+// `redact()`의 **첫 단계**로 옮긴다 — `redact()`를 직접 부르는 경로와 `redactAndTruncate`를
+// 거치는 경로 둘 다 같은 순서(지우기 → 가리기 → 자르기)가 되게 하는 가장 안전한 자리다.
+// 글 방향 제어(U+202A–202E·U+2066–206F, 옛 심메트릭/아랍 자리 모양 전환용 U+206A–206F 포함)·
+// 격리(U+2066–2069)·그 밖의 눈에 안 보이는 서식 문자(U+00AD 소프트 하이픈·U+034F 결합 글자소
+// 접착·U+180E 몽골 모음 분리·U+2060–2064 낱말 결합 등·U+200B–200F·U+FEFF BOM·U+FFF9–FFFB
+// 행간 주석 구분자)를 지운다. 변형 선택자(U+FE00–FE0F)는 이모지 모양을 바꾸는 정상적인 쓰임이
+// 있어 빼 둔다.
+// 소스에 `\u` 이스케이프를 직접 쓰면 Edit 도구의 JSON 파라미터가 그 자리에서 실제 유니코드
+// 문자로 바꿔 버린 적이 있어(이스케이프 표기가 아니라 눈에 안 보이는 실제 문자가 소스에 그대로
+// 들어가 버린다), 이스케이프를 전혀 쓰지 않고 `String.fromCharCode`로 패턴 문자열을 코드로
+// 만들어 `new RegExp`에 넘긴다. 전부 `-`로 이은 상한 있는 범위라 선형이다.
+const SC = String.fromCharCode;
+const INVISIBLE_FORMATTING_PATTERN =
+  "[" +
+  SC(0x00ad) +
+  SC(0x034f) +
+  SC(0x180e) +
+  SC(0x2060) +
+  "-" +
+  SC(0x2064) +
+  SC(0x200b) +
+  "-" +
+  SC(0x200f) +
+  SC(0x202a) +
+  "-" +
+  SC(0x202e) +
+  SC(0x2066) +
+  "-" +
+  SC(0x206f) +
+  SC(0xfeff) +
+  SC(0xfff9) +
+  "-" +
+  SC(0xfffb) +
+  "]";
+const INVISIBLE_FORMATTING_RE = new RegExp(INVISIBLE_FORMATTING_PATTERN, "g");
+
+/** 설계 §4.5 순서대로 규칙을 적용한다. 바뀐 자리는 `[가림:<규칙 이름>]`로 남는다. 보이지 않는
+ * 서식 문자는 가리기보다 먼저 지운다(위 설명). */
 export function redact(text: string): string {
-  let result = text;
+  let result = text.replace(INVISIBLE_FORMATTING_RE, "");
   for (const rule of rules) {
     if (rule.apply) {
       result = rule.apply(result);
@@ -795,11 +834,6 @@ export function redact(text: string): string {
   return result;
 }
 
-// 설계 §3.8: 글 방향 제어 문자(U+202A–202E·U+2066–2069)와 그 밖의 눈에 안 보이는 서식 문자
-// (U+200B–200F·U+FEFF)를 지운다 — 말풍선 표시 방향을 속이지 못하게. 단일 문자 클래스라 선형이다.
-const INVISIBLE_FORMATTING_RE =
-  /[\u202a-\u202e\u2066-\u2069\u200b-\u200f\ufeff]/g;
-
 /** 자르는 자리가 서로게이트 쌍(이모지 등) 한가운데면 한 글자 앞으로 물러난다. */
 function safeSliceEnd(text: string, end: number): number {
   if (end > 0 && end < text.length) {
@@ -811,14 +845,14 @@ function safeSliceEnd(text: string, end: number): number {
   return end;
 }
 
-/** 가린 뒤(가림 전 글은 그대로 밖으로 안 나간다), 제어 문자를 지운 뒤, 마지막에 자른다. */
+/** 지운 뒤(`redact()` 첫 단계) 가린 뒤 자른다(먼저 자르면 접두사 규칙이 조각을 못 잡는다). */
 export function redactAndTruncate(
   text: string,
   max: number = BUBBLE_MAX,
 ): string {
-  const cleaned = redact(text).replace(INVISIBLE_FORMATTING_RE, "");
-  if (cleaned.length <= max) {
-    return cleaned;
+  const redacted = redact(text);
+  if (redacted.length <= max) {
+    return redacted;
   }
-  return cleaned.slice(0, safeSliceEnd(cleaned, max - 1)) + "…";
+  return redacted.slice(0, safeSliceEnd(redacted, max - 1)) + "…";
 }
