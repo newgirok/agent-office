@@ -14,16 +14,16 @@ const PRIMARY_INFO = { workArea: PRIMARY_WORK_AREA, scaleFactor: 1 };
 
 const DEFAULT_STATE: WindowState = {
   x: 1920 - 960 - WINDOW_MARGIN,
-  y: 1040 - 576 - WINDOW_MARGIN,
+  y: 1040 - 608 - WINDOW_MARGIN,
   width: 960,
-  height: 576,
+  height: 608,
   alwaysOnTop: false,
 };
 
 describe("restoreBounds", () => {
-  it("기본 크기 기기 픽셀 960×576, 최소 480×288", () => {
+  it("기본 사무실 영역 기기 픽셀 960×576, 최소 창 480×320(사무실 480×288 + 띠 32)", () => {
     expect(DEFAULT_DEVICE_SIZE).toEqual({ width: 960, height: 576 });
-    expect(MIN_SIZE).toEqual({ width: 480, height: 288 });
+    expect(MIN_SIZE).toEqual({ width: 480, height: 320 });
   });
 
   it("저장값이 없으면 주 작업 영역 오른쪽 아래에 기본 크기", () => {
@@ -36,9 +36,9 @@ describe("restoreBounds", () => {
       restoreBounds(null, [workArea], { workArea, scaleFactor: 1 }),
     ).toEqual({
       x: 100 + 1000 - 960 - WINDOW_MARGIN,
-      y: 50 + 700 - 576 - WINDOW_MARGIN,
+      y: 50 + 700 - 608 - WINDOW_MARGIN,
       width: 960,
-      height: 576,
+      height: 608,
       alwaysOnTop: false,
     });
   });
@@ -102,7 +102,7 @@ describe("restoreBounds", () => {
     });
   });
 
-  it("3단계 최소였던 저장값 320×192는 같은 x·y에 480×288로 키운다", () => {
+  it("최소보다 작은 값 320×192는 같은 x·y에 최소 480×320으로 키운다", () => {
     const saved: WindowState = {
       x: 200,
       y: 100,
@@ -113,7 +113,7 @@ describe("restoreBounds", () => {
     expect(restoreBounds(saved, [PRIMARY], PRIMARY_INFO)).toEqual({
       ...saved,
       width: 480,
-      height: 288,
+      height: 320,
     });
   });
 
@@ -125,7 +125,7 @@ describe("restoreBounds", () => {
       x: 0,
       y: 0,
       width: 500,
-      height: 300,
+      height: 320,
       alwaysOnTop: false,
     });
     const tiny = { x: 0, y: 0, width: 200, height: 100 };
@@ -133,13 +133,13 @@ describe("restoreBounds", () => {
       restoreBounds(null, [tiny], { workArea: tiny, scaleFactor: 1 }),
     ).toMatchObject({
       width: 480,
-      height: 288,
+      height: 320,
     });
   });
 });
 
 describe("restoreBounds — 배율·보조 모니터", () => {
-  it("기본 크기는 기기 픽셀 960×576를 주 모니터 배율로 나눈 CSS 크기(최소 480×288)", () => {
+  it("기본 크기는 기기 픽셀 960×576를 주 모니터 배율로 나눈 CSS 크기 + 띠 32(최소 480×320)", () => {
     const sizeAt = (scaleFactor: number) => {
       const state = restoreBounds(null, [PRIMARY], {
         workArea: PRIMARY_WORK_AREA,
@@ -147,10 +147,10 @@ describe("restoreBounds — 배율·보조 모니터", () => {
       });
       return { width: state.width, height: state.height };
     };
-    expect(sizeAt(1)).toEqual({ width: 960, height: 576 });
-    expect(sizeAt(1.25)).toEqual({ width: 768, height: 461 });
-    expect(sizeAt(1.5)).toEqual({ width: 640, height: 384 });
-    expect(sizeAt(2.5)).toEqual({ width: 480, height: 288 });
+    expect(sizeAt(1)).toEqual({ width: 960, height: 608 });
+    expect(sizeAt(1.25)).toEqual({ width: 768, height: 493 });
+    expect(sizeAt(1.5)).toEqual({ width: 640, height: 416 });
+    expect(sizeAt(2.5)).toEqual({ width: 480, height: 320 });
   });
 
   it("기본 위치로 되돌릴 때 저장 크기가 주 작업 영역보다 크면 작업 영역에 맞춘다", () => {
@@ -210,6 +210,7 @@ describe("parseWindowState", () => {
         width: 640,
         height: 384,
         alwaysOnTop: true,
+        titleBar: 32,
         extra: 1,
       }),
     ).toEqual({ x: -100, y: 20, width: 640, height: 384, alwaysOnTop: true });

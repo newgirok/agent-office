@@ -34,6 +34,7 @@ import { createOfficeWindow, installAppGuards } from "./window.ts";
 import {
   parseWindowState,
   restoreBounds,
+  windowStateFile,
   type WindowState,
 } from "./window-state.ts";
 
@@ -62,7 +63,7 @@ function windowStatePath(): string {
 
 function saveWindowStateFile(state: WindowState): void {
   try {
-    writeJsonFileAtomic(windowStatePath(), state);
+    writeJsonFileAtomic(windowStatePath(), windowStateFile(state));
   } catch {
     console.error("창 위치를 저장하지 못했어요");
   }
