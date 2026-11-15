@@ -5,20 +5,23 @@
  * `showing`(도착해 모습을 보이는 중) → … → `leaving`(문으로 나가는 중, 도착하면 끝).
  *
  * - 캐릭터는 언제나 `target`(지금 보여 줄 모습)의 자리로 간다. 자리는 매 틱
- *   `seatOf`·구역 칸으로 다시 읽어, 휴게 → 책상 승격도 같은 길로 걷는다.
+ *   `seatOf`·구역 칸으로 다시 읽는다.
  * - `showing`은 도착 뒤 `MIN_POSE_MS` 동안 유지하고, 그 사이 온 상태는 마지막
  *   하나만 `pending`에 둔다. 걷는 중 온 상태는 바로 `target`이 된다.
  * - `waiting`은 언제든 바로 `target`이 되고 안내 들르기도 취소한다.
  * - `guide`면 `target`의 자리 대신 회의실 칸에 들러 `MIN_POSE_MS` 서 있는다.
+ * - 자리가 hidden이 되면 `hideAtDoor`가 문 앞(`entering`)으로 되돌리고,
+ *   `step`은 그동안 단계를 바꾸지 않는다(설계 §3.6).
  */
 
 import type { AgentView } from "@agent-office/shared/screen";
 import type { CharacterLook } from "./character-look.ts";
 import type { Point, ZoneName } from "./office-layout.ts";
-import { DESKS, DOOR, REST_SLOTS, TILE } from "./office-layout.ts";
+import { DESKS, DOOR, TILE } from "./office-layout.ts";
 import { moveAlong, routeTo, samePoint } from "./movement.ts";
 import { poseFor } from "./pose-for.ts";
-import type { Seating, ZoneSlots } from "./seating.ts";
+import type { Seat } from "./team-seating.ts";
+import type { ZoneSlots } from "./zone-slots.ts";
 
 export const MIN_POSE_MS = 600;
 export const WALK_TILES_PER_SEC = 4.5;
@@ -49,7 +52,7 @@ export interface Character {
 }
 
 export interface Stage {
-  readonly seating: Seating;
+  readonly seatOf: (key: string) => Seat;
   readonly zones: ZoneSlots;
   readonly reducedMotion: boolean;
 }
@@ -91,7 +94,7 @@ export function dropZone(c: Character, stage: Stage): void {
 /** 지금 가야 할 곳. 안 보이는(hidden) 자리면 `null` — 움직이지 않는다. */
 function destination(c: Character, stage: Stage): Point | null {
   if (c.phase === "leaving") return DOOR;
-  const seat = stage.seating.seatOf(c.key);
+  const seat = stage.seatOf(c.key);
   if (seat.kind === "hidden") {
     dropZone(c, stage);
     return null;
@@ -100,17 +103,32 @@ function destination(c: Character, stage: Stage): Point | null {
   if (c.guide) return zonePoint(c, stage, "meeting");
   if (place.kind === "zone") return zonePoint(c, stage, place.zone);
   dropZone(c, stage);
-  if (seat.kind === "desk") return DESKS[seat.deskId]?.seat ?? null;
-  return REST_SLOTS[seat.slot]?.point ?? null;
+  return DESKS[seat.deskId]?.seat ?? null;
 }
 
-/** 첫 snapshot의 캐릭터 — 걷지 않고 처음부터 자리에 있다. */
+/** 첫 snapshot의 캐릭터 — hidden이면 들어온 모습(entering, 문) 그대로. */
 export function placeAtDestination(c: Character, stage: Stage): void {
+  if (stage.seatOf(c.key).kind === "hidden") return;
   c.at = destination(c, stage) ?? DOOR;
   c.path = [];
   c.phase = "showing";
   c.since = null;
   c.justEntered = false;
+}
+
+/** 팀이 통째로 밀려나 자리가 hidden이 됐다 — 위치를 문으로 되돌린다(설계 §3.6). */
+export function hideAtDoor(c: Character, stage: Stage): void {
+  dropZone(c, stage);
+  c.at = DOOR;
+  c.path = [];
+  c.phase = "entering";
+  c.justEntered = true;
+  c.guide = false;
+  if (c.pending !== null) {
+    c.target = c.pending;
+    c.pending = null;
+  }
+  c.since = null;
 }
 
 function walkAgain(c: Character): void {
@@ -223,5 +241,10 @@ export function step(
 ): boolean {
   if (c.phase === "showing") settle(c, now, stage);
   if (c.phase === "showing") return true;
+  // 자리가 없는(hidden) 동안은 문 앞에 멈춘다 — 다시 보이면 다음 tick에
+  // 바로 문에서 걷는다(설계 §3.6).
+  if (c.phase === "entering" && stage.seatOf(c.key).kind === "hidden") {
+    return true;
+  }
   return walk(c, now, dt, stage);
 }

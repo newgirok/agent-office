@@ -12,6 +12,7 @@ import type { Character, Stage } from "./character-machine.ts";
 import {
   MAX_TICK_MS,
   createCharacter,
+  hideAtDoor,
   placeAtDestination,
   receive,
   rejoin,
@@ -24,12 +25,18 @@ import { samePoint, walkPose } from "./movement.ts";
 import { DESKS } from "./office-layout.ts";
 import { poseFor } from "./pose-for.ts";
 import { roleOf } from "./role.ts";
-import type { Seat } from "./seating.ts";
-import { createSeating, createZoneSlots } from "./seating.ts";
+import type { OfficeBoard, Seat, TeamState } from "./team-seating.ts";
+import {
+  EMPTY_TEAM_STATE,
+  assignTeams,
+  boardOf,
+  seatOf,
+} from "./team-seating.ts";
 import type { Icon, Pose } from "./sprites/character-sprites.ts";
 import { POSE_FRAMES } from "./sprites/character-sprites.ts";
 import type { RoleIcon } from "./sprites/character/role-icons.ts";
 import type { MonitorScreen } from "./sprites/office-sprites.ts";
+import { createZoneSlots } from "./zone-slots.ts";
 
 export {
   MAX_TICK_MS,
@@ -70,6 +77,8 @@ export interface CharacterFrame {
 export interface Director {
   setAgents(agents: readonly AgentView[]): void;
   tick(now: number): readonly CharacterFrame[];
+  /** 마지막 `setAgents`의 팀 구역 배치판(설계 §3.5) — 처음엔 구역 4개가 빈 판. */
+  board(): OfficeBoard;
   readonly reducedMotion: boolean;
 }
 
@@ -89,7 +98,6 @@ function poseOf(c: Character, seat: Seat): Pose {
   const spec = poseFor(c.target);
   if (c.guide) return "stand";
   if (spec.place.kind === "zone" || atOwnDesk(c, seat)) return spec.pose;
-  // 휴게 칸 — 앉는 자세 대신 서 있는다(아이콘·말풍선은 그대로).
   return "stand";
 }
 
@@ -110,9 +118,9 @@ export function createDirector(options: {
   now: number;
   reducedMotion: boolean;
 }): Director {
-  const seating = createSeating();
+  let teamState: TeamState = EMPTY_TEAM_STATE;
   const stage: Stage = {
-    seating,
+    seatOf: (key) => seatOf(teamState, key),
     zones: createZoneSlots(),
     reducedMotion: options.reducedMotion,
   };
@@ -134,7 +142,6 @@ export function createDirector(options: {
   }
 
   function admit(view: AgentView, first: boolean): void {
-    seating.add(view.key);
     const c = createCharacter(
       view,
       lookFor(view.key),
@@ -144,9 +151,8 @@ export function createDirector(options: {
     cast.set(view.key, c);
   }
 
-  function dismiss(c: Character): void {
-    const wasHidden = seating.seatOf(c.key).kind === "hidden";
-    seating.remove(c.key);
+  /** 자리가 없던(hidden) 캐릭터는 바로 지운다 — 걷다 사라지는 모습이 없다. */
+  function dismiss(c: Character, wasHidden: boolean): void {
     if (wasHidden) {
       stage.zones.release(c.key);
       cast.delete(c.key);
@@ -157,7 +163,7 @@ export function createDirector(options: {
 
   function frameFor(c: Character, now: number): CharacterFrame {
     const leaving = c.phase === "leaving";
-    const seat: Seat = leaving ? { kind: "hidden" } : seating.seatOf(c.key);
+    const seat: Seat = leaving ? { kind: "hidden" } : stage.seatOf(c.key);
     const spec = poseFor(c.target);
     const pose = poseOf(c, seat);
     const role = roleOf(c.target);
@@ -191,24 +197,42 @@ export function createDirector(options: {
       started = true;
       const byKey = new Map<string, AgentView>();
       for (const view of agents) byKey.set(view.key, view);
+      const prevTeamState = teamState;
 
-      // 먼저 내보내야 빈 책상에 새 key가 바로 앉는다.
+      // 먼저 내보내야 빈 구역에 새 key가 바로 앉는다. 이전 자리가 hidden이면
+      // 걷다 사라지는 모습 없이 바로 지운다(설계 §3.6).
       for (const c of [...cast.values()]) {
-        if (!byKey.has(c.key) && c.phase !== "leaving") dismiss(c);
+        if (!byKey.has(c.key) && c.phase !== "leaving") {
+          dismiss(c, seatOf(prevTeamState, c.key).kind === "hidden");
+        }
       }
+
+      teamState = assignTeams(agents, teamState);
+
+      // 책상에 있던 캐릭터가 팀 통째로 밀려나 hidden이 되면 문으로 되돌린다.
+      for (const c of cast.values()) {
+        if (c.phase === "leaving") continue;
+        const was = seatOf(prevTeamState, c.key);
+        const next = seatOf(teamState, c.key);
+        if (was.kind === "desk" && next.kind === "hidden") {
+          hideAtDoor(c, stage);
+        }
+      }
+
       for (const view of byKey.values()) {
         const c = cast.get(view.key);
         if (c === undefined) {
           admit(view, first);
         } else if (c.phase === "leaving") {
-          seating.add(view.key);
           rejoin(c, view);
         } else {
           receive(c, view, stage);
         }
       }
-      // 승격은 tick마다 seatOf로 다시 읽으므로 쌓인 목록은 비우기만 한다.
-      seating.promoted();
+    },
+
+    board() {
+      return boardOf(teamState);
     },
 
     tick(now) {
