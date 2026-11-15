@@ -5,9 +5,9 @@ import type { AgentView } from "@agent-office/shared/screen";
 import { App, parseDemoMode } from "./app.tsx";
 import type { OfficeStore } from "./lib/office/office-store.ts";
 
-// 테스트에서는 pixi.js를 읽지 않는다 — 기본 렌더러 모듈을 가짜로 바꾼다.
-vi.mock("./lib/render/pixi-renderer.ts", () => ({
-  mountPixiRenderer: () =>
+// 테스트에서는 three를 읽지 않는다 — 기본 렌더러 모듈을 가짜로 바꾼다.
+vi.mock("./lib/render3d/three-renderer.ts", () => ({
+  mountThreeRenderer: () =>
     Promise.resolve({
       draw: () => {},
       setScale: () => {},

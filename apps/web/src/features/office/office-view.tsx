@@ -18,7 +18,7 @@ import type {
   OfficeStore,
 } from "../../lib/office/office-store.ts";
 import { waitingTitle } from "../../lib/office/waiting-title.ts";
-import type { OfficeRenderer } from "../../lib/render/pixi-renderer.ts";
+import type { OfficeRenderer } from "../../lib/render/office-renderer.ts";
 import { EventListErrorBoundary } from "../event-list/event-list-error-boundary.tsx";
 import { EventList } from "../event-list/event-list.tsx";
 import { AppTitleBar } from "./app-title-bar.tsx";
@@ -51,18 +51,18 @@ function useNoBodyMargin(enabled: boolean): void {
   }, [enabled]);
 }
 
-/** pixi.js는 여기서 처음 불릴 때만 읽는다 — 테스트(jsdom)는 가짜를 넘겨 읽지 않는다. */
-async function mountPixi(host: HTMLElement): Promise<OfficeRenderer> {
-  const { mountPixiRenderer } =
-    await import("../../lib/render/pixi-renderer.ts");
-  return mountPixiRenderer(host);
-}
-
 function prefersReducedMotion(): boolean {
   return (
     typeof window.matchMedia === "function" &&
     window.matchMedia("(prefers-reduced-motion: reduce)").matches
   );
+}
+
+/** three는 여기서 처음 불릴 때만 읽는다(별도 청크) — 테스트(jsdom)는 가짜를 넘겨 읽지 않는다. */
+async function mountThree(host: HTMLElement): Promise<OfficeRenderer> {
+  const { mountThreeRenderer } =
+    await import("../../lib/render3d/three-renderer.ts");
+  return mountThreeRenderer(host, { reducedMotion: prefersReducedMotion() });
 }
 
 function asError(error: unknown): Error {
@@ -80,7 +80,7 @@ function OfficeStage(props: {
 }): JSX.Element {
   const hostRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
-  // 렌더러는 처음 받은 것만 쓴다 — 렌더마다 새 함수가 와도 Pixi를 다시 붙이지 않게.
+  // 렌더러는 처음 받은 것만 쓴다 — 렌더마다 새 함수가 와도 렌더러를 다시 붙이지 않게.
   const mountRef = useRef(props.mountRenderer);
   const [failure, setFailure] = useState<Error | null>(null);
   const { store, mode } = props;
@@ -182,7 +182,7 @@ export function OfficeView(props: {
       <OfficeStage
         store={props.store}
         connection={snapshot.connection}
-        mountRenderer={props.mountRenderer ?? mountPixi}
+        mountRenderer={props.mountRenderer ?? mountThree}
         badge={props.badge}
         mode={props.mode ?? "browser"}
       />

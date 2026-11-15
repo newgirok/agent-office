@@ -10,7 +10,7 @@ import type {
   OfficeStore,
 } from "../../lib/office/office-store.ts";
 import type { CharacterFrame } from "../../lib/render/director.ts";
-import type { OfficeRenderer } from "../../lib/render/pixi-renderer.ts";
+import type { OfficeRenderer } from "../../lib/render/office-renderer.ts";
 import type { ScaleFit } from "../../lib/render/scale.ts";
 
 export interface FakeRenderer {

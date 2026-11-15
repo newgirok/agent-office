@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { createOfficeStore } from "../../lib/office/office-store.ts";
 import type { OfficeStore } from "../../lib/office/office-store.ts";
 import { DESKS, DOOR } from "../../lib/render/office-layout.ts";
-import type { OfficeRenderer } from "../../lib/render/pixi-renderer.ts";
+import type { OfficeRenderer } from "../../lib/render/office-renderer.ts";
 import { startOfficeScene } from "./office-scene.ts";
 import { agent, fakeRenderer, manualStore } from "./office-scene-test-kit.ts";
 

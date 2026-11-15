@@ -15,7 +15,7 @@ import { createDirector } from "../../lib/render/director.ts";
 import { OFFICE_WIDTH } from "../../lib/render/office-layout.ts";
 import { createOverlay } from "../../lib/render/overlay.ts";
 import { createSignOverlay } from "../../lib/render/overlay-signs.ts";
-import type { OfficeRenderer } from "../../lib/render/pixi-renderer.ts";
+import type { OfficeRenderer } from "../../lib/render/office-renderer.ts";
 import { fitDeviceScale } from "../../lib/render/scale.ts";
 
 export interface OfficeScene {
@@ -194,7 +194,7 @@ function attach(
       signs.update(director.board(), scale);
     } catch {
       // 그리는 경로는 던지지 않는다 — 이 프레임만 건너뛴다. 글(말풍선 등)이
-      // 섞일 수 있는 오류 내용은 남기지 않고, 같은 줄이 12fps로 쌓이지 않게 한 번만.
+      // 섞일 수 있는 오류 내용은 남기지 않고, 같은 줄이 프레임마다 쌓이지 않게 한 번만.
       if (!reported) {
         reported = true;
         console.error("사무실 한 프레임을 그리지 못해 건너뜀");

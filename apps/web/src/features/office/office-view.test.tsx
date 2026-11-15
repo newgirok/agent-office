@@ -2,7 +2,7 @@
 import { StrictMode } from "react";
 import { act, cleanup, render, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
-import type { OfficeRenderer } from "../../lib/render/pixi-renderer.ts";
+import type { OfficeRenderer } from "../../lib/render/office-renderer.ts";
 import { OfficeView } from "./office-view.tsx";
 import type { FakeRenderer } from "./office-scene-test-kit.ts";
 import { agent, fakeRenderer, manualStore } from "./office-scene-test-kit.ts";

@@ -4,8 +4,6 @@ import { lookFor } from "./character-look.ts";
 import type { CharacterFrame } from "./director.ts";
 import { createOverlay, type Overlay } from "./overlay.ts";
 import styles from "./overlay.module.css";
-import { iconOrigin } from "./scene-plan.ts";
-import { ICON_SPRITES } from "./sprites/character-sprites.ts";
 
 function cls(name: string): string {
   return styles[name] ?? "없음";
@@ -121,18 +119,6 @@ it("기다림은 말풍선·꼬리·이름표 모두 기다림 클래스(노랑 
   expect(bubbleOf().classList.contains(cls("waiting"))).toBe(true);
   expect(tail?.classList.contains(cls("waiting"))).toBe(true);
   expect(labelOf().classList.contains(cls("waiting"))).toBe(true);
-});
-
-it("배율 2 이상에서 2px 튄 기다림 아이콘도 말풍선 꼬리에 닿지 않는다", () => {
-  const f = frame({ pose: "sit-raise-hand", icon: "alert", iconLift: 2 });
-  const iconTop = iconOrigin(f, ICON_SPRITES.alert).y;
-  /** 8px 네모를 45° 돌린 꼬리가 말풍선 아래끝 밑으로 내려오는 CSS px. */
-  const tailBelow = 4 * Math.SQRT2;
-  for (const scale of [2, 3, 4]) {
-    overlay.update([f], scale);
-    const y = Number(/, (-?[\d.]+)px\)/.exec(bubbleOf().style.transform)?.[1]);
-    expect(iconTop * scale - (y + tailBelow)).toBeGreaterThanOrEqual(1);
-  }
 });
 
 it("말풍선은 한 줄 말줄임 클래스를 갖는다(80자)", () => {
