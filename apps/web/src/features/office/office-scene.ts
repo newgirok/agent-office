@@ -14,6 +14,7 @@ import type { CharacterFrame } from "../../lib/render/director.ts";
 import { createDirector } from "../../lib/render/director.ts";
 import { OFFICE_WIDTH } from "../../lib/render/office-layout.ts";
 import { createOverlay } from "../../lib/render/overlay.ts";
+import { createSignOverlay } from "../../lib/render/overlay-signs.ts";
 import { controlsOverlayRect } from "../../lib/render/overlay-titlebar.ts";
 import type { OfficeRenderer } from "../../lib/render/pixi-renderer.ts";
 import { fitDeviceScale } from "../../lib/render/scale.ts";
@@ -154,6 +155,8 @@ function attach(
   });
   const overlay = createOverlay(overlayHost);
   cleanups.push(() => overlay.destroy());
+  const signs = createSignOverlay(overlayHost);
+  cleanups.push(() => signs.destroy());
   const viewport = host.parentElement ?? host;
   const view = viewport.ownerDocument.defaultView;
   /** 오버레이용 CSS 배율(= fit.scale/dpr) — 기기 픽셀 정수 배율과 다를 수 있다. */
@@ -169,9 +172,13 @@ function attach(
   const wco = view?.navigator.windowControlsOverlay;
   function updateForbidden(): void {
     const windowWidth = view?.innerWidth ?? host.getBoundingClientRect().right;
-    overlay.setForbidden(
-      controlsOverlayRect(wco, host.getBoundingClientRect(), windowWidth),
+    const rect = controlsOverlayRect(
+      wco,
+      host.getBoundingClientRect(),
+      windowWidth,
     );
+    overlay.setForbidden(rect);
+    signs.setForbidden(rect);
   }
 
   function resize(): void {
@@ -188,6 +195,7 @@ function attach(
     alignToDevicePixel(host, dpr);
     updateForbidden();
     overlay.update(frames, scale);
+    signs.update(director.board(), scale);
   }
   cleanups.push(watchSize(viewport, resize));
   cleanups.push(watchDpr(view, resize));
@@ -202,6 +210,7 @@ function attach(
       frames = director.tick(options.now());
       renderer.draw(frames);
       overlay.update(frames, scale);
+      signs.update(director.board(), scale);
     } catch {
       // 그리는 경로는 던지지 않는다 — 이 프레임만 건너뛴다. 글(말풍선 등)이
       // 섞일 수 있는 오류 내용은 남기지 않고, 같은 줄이 12fps로 쌓이지 않게 한 번만.

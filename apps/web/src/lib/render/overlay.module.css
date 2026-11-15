@@ -39,6 +39,25 @@
   background: #f1e4c8;
 }
 
+/* 팻말·+N·+N팀 — 캔버스에 이미 그린 판 위 글자라 배경·테두리는 없다(overlay-signs.ts). */
+.sign {
+  padding: 0 1px;
+  font-size: 8px;
+  line-height: 9px;
+  background: transparent;
+  border: none;
+}
+
+.count {
+  padding: 0;
+  font-size: 8px;
+  line-height: 9px;
+  font-weight: 600;
+  text-align: center;
+  background: transparent;
+  border: none;
+}
+
 /* 정렬 — 기준점(inline transform)에서 요소를 얼마나 당길지. 가장자리에서는
    끝 정렬로 사무실 밖에 나가지 않게(overlay-anchor.ts). */
 .bubble.alignStart {
