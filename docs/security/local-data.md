@@ -55,6 +55,9 @@ agent-office는 로컬 전용이지만, 다루는 데이터는 **내 에이전�
 
 - 말풍선 등 이벤트에서 온 글은 **텍스트로만** 그린다 — `textContent`·캔버스 `fillText`. `innerHTML`·`dangerouslySetInnerHTML` 금지. 명령 안에 `<script>`가 들어올 수 있다.
 - 말풍선 기본 문구(글이 빈 문자열일 때만 보이는 "막혔어요"·"기다리는 중" 같은 상태별 안내)는 받은 글을 덮지 않는 **고정 문자열**이고 `textContent`로만 들어간다 — 이벤트에서 온 글이 아니므로 S5를 어기지 않는다.
+- **팀 팻말**(프로젝트 이름)·구역 넘침 `+N`·팀 넘침 `+N팀`(4단계, `overlay-signs.ts`)도 모두 `textContent`만 — 팻말 글은 `folder`(사용자 폴더 이름에서 온 값)라 S4 가리기를 거친 뒤에도 S5가 한 번 더 막는다.
+- **역할 이름표**(4단계, `role.ts`)의 글자(`"리드"`·`"구현"` 등 고정 표 값, 못 찾으면 `agentType`의 원래 이름)도 `textContent`만. `agentType`은 서브에이전트를 부른 쪽(플러그인 등)이 주는 이름이라 믿지 않는다.
+- 앱 모드 제목 표시줄(4단계, `app-title-bar.tsx`)의 제목은 고정 문자열("에이전트 사무실")이고 아이콘은 `<rect>` 좌표로만 그린다(이벤트에서 온 값이 아님) — 그래도 창 안의 글자는 모두 `textContent` 원칙을 따른다.
 
 ## S6. 저장
 
@@ -76,6 +79,7 @@ agent-office는 로컬 전용이지만, 다루는 데이터는 **내 에이전�
 - `@electron/fuses`로 `RunAsNode`·`NodeOptions` 환경 변수·Node CLI inspect를 끄고, `OnlyLoadAppFromAsar`·asar 무결성 검사를 켜고, `GrantFileProtocolExtraPrivileges`도 끈다(앱이 `file://`을 쓰지 않음).
 - 자동 업데이트를 두지 않는다(`publish: null`) — 없으면 설치 파일을 만들 때 업데이트 정보를 받으려다 실패한다.
 - 바깥 통신은 설치·패키징 때뿐이다: 개발자가 의존성을 받을 때 Electron 바이너리(devDependency 자체)를 받고, 설치 파일을 만들 때(`dist`) electron-builder가 GitHub에서 7zip-win-x64·NSIS 빌드 도구를 받는다 — 둘 다 빌드 도구이고 앱이 실행될 때는 바깥과 통신하지 않는다. Squirrel.Windows용 `electron-winstaller`(쓰지 않음)의 설치 스크립트는 `pnpm-workspace.yaml`의 `permissions`로 끈다.
+- **프로젝트 이름(`folder`) 계산이 네트워크를 타지 않게**(4단계): `cwd`를 위로 올라가며 `.git`을 찾는 `locateGit`은 UNC 경로(`\\host\share\...`)·Windows 장치 경로(`\\?\...`)나, `.git` 파일의 `gitdir:` 값이 그 꼴이면 **`fs`를 건드리지 않고 바로 `null`**을 돌려준다 — SMB로 원격 호스트에 접속하려다 수십 초 멈추는 것(사실상 바깥으로 나가는 요청)을 막는다. 그런 경로는 `cwd`의 마지막 조각으로만 표시된다.
 
 ## S8. hook은 관찰만
 

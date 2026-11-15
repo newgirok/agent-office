@@ -27,3 +27,5 @@
 | `apps/web/src/lib/render/sprites/character/role-icons.ts`·`rest-poses.ts`, `sprites/office/team-signs.ts`, `desks.ts`의 `chair-lead`(4단계 — 역할 아이콘 8개 7×7, 소파에 앉은 자세, 팻말 64×10, `+N팀` 판 22×12, 리드 의자 20×13) | 직접 제작(코드 속 픽셀 배열, Claude Code가 그림. 기존 팔레트만 씀) | 저장소 라이선스와 같음 | 없음 | 커밋 해시(`git log -- apps/web/src/lib/render/sprites`) | 2026-11-14 |
 
 같이 쓰는 팔레트(`sprites/palette.ts`)는 28색(32색 이하 — 노랑 `J` 기다림 전용으로 추가).
+
+4단계 앱 모드 제목 표시줄 아이콘(`apps/web/src/features/office/app-title-bar.tsx`)은 새 그림이 아니다 — 트레이 아이콘 "none"(빈 책상, `apps/desktop/src/main/tray-icons.ts`)의 픽셀 배열을 16×16 그대로 복사해 썼다.

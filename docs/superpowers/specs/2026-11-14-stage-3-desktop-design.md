@@ -94,8 +94,10 @@
 ### 3.7 사무실 창
 - **배율은 기기 픽셀 기준 정수**: 배율 = `max(1, floor(min(W·dpr/320, H·dpr/192)))`, 캔버스 backing store = 320×배율 · 192×배율, CSS 크기 = backing/dpr. PixiJS는 `resolution`에 dpr을 맞춰 CSS 크기와 backing이 일치하게(빌더가 Pixi 옵션으로 정확히). `devicePixelContentBoxSize`(없으면 dpr 계산)와 `matchMedia('(resolution: …)')`로 DPR 변화 감지. 오버레이(말풍선) 좌표 = 논리 × 배율 / dpr(CSS px). Windows 125%·150%에서 픽셀이 고르게(2단계 조건). 웹(브라우저)에서도 같은 코드.
 - **창 크기**: 기본 2배(기기 픽셀 640×384 → CSS 크기는 dpr로 나눔), 메뉴·단축으로 1·2·3배 프리셋은 4단계 이후(지금은 사용자가 창 크기를 바꾸면 그에 맞는 가장 큰 정수 배율, 남는 공간은 바닥색).
+  - 구현 반영(4단계): 사무실이 480×288로 넓어져 기본 창은 기기 픽셀 **960×576**(2배) + 제목 띠 32, 최소 **480×288** + 띠 32.
 - **앱 창에는 사무실만**: 제목·연결 상태 줄·글 목록을 빼고, 연결 상태는 사무실 구석 작은 표시(연결됨이면 안 보이고, 끊기면 "다시 연결 중" 작은 글자). 글 목록은 개발용 브라우저 화면에만(웹 화면이 "앱 모드"를 브리지 유무로 안다).
 - **창 모양**: 테두리 없음(`frame: false`), 사무실 그림 전체가 끌기 영역(`-webkit-app-region: drag`), Windows 11 둥근 모서리 유지(투명 창 아님). 크기 조절 가능, 최소 320×192 CSS px.
+  - 구현 반영(4단계): `frame: false` 대신 `titleBarStyle: "hidden"` + `titleBarOverlay`로 Windows 기본 창 버튼을 띄운다 — 위 32px이 제목 표시줄 띠(왼쪽 아이콘 + 제목, 끌기 영역은 이 띠만)이고 그 아래가 사무실. 최대화를 켠다(이전엔 막았었다). 버튼 띠와 겹치는 말풍선을 아래로 밀던 방식(Ruling 24, `overlay-titlebar.ts`)은 없앴다 — 창 크기 자체에 띠 몫을 더해 겹치지 않게 했다.
 - **항상 위**: 메뉴 체크, 켜면 `setAlwaysOnTop(true, 'screen-saver')`(Windows에서 `floating`은 테두리 없는 창에서 버그 — [electron#18933](https://github.com/electron/electron/issues/18933)).
 - **위치·크기 기억**: 직접 구현 — Electron 표준 설정 폴더 `app.getPath('userData')`(Windows `%APPDATA%\<앱 이름>`)의 `window-state.json`에 `{x, y, width, height, alwaysOnTop}`, 복원 시 그 영역이 어느 모니터에도 없으면 기본 위치(주 모니터 오른쪽 아래). 설정(알림 2개·로그인 시작)도 같은 폴더 `settings.json`. **에이전트 이벤트·말풍선·폴더 이름은 저장하지 않는다**(S6). 이것은 hook 홈 폴더(`~/.agent-office/`)와 다른 두 번째 디스크 위치이므로 보안 규칙 S6에 "앱 설정 파일(이벤트 없음)"으로 적는다 🔴, NSIS 제거 프로그램이 이 폴더도 지운다(`deleteAppDataOnUninstall`).
   - 구현 반영(Ruling 14): `<앱 이름>`은 §107이 말한 "앱 ID"(`com.agent-office.app`)가 아니라 **productName**(`agent-office`, `%APPDATA%\agent-office`)이다 — 이 §3.7(제거 프로그램이 이 이름의 폴더를 지움)과 맞춘 쪽. §107은 정정 대상.
