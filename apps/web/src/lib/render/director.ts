@@ -1,10 +1,15 @@
 /**
- * 캐릭터 감독 — 설계 §5.2·§5.4·§5.5·§5.6.
+ * 캐릭터 감독 — 설계 §5.2·§5.4·§5.5·§5.6·§3.7.
  *
  * 스토어의 `AgentView[]`를 `setAgents`로 받아 key별 캐릭터(상태 기계:
  * `character-machine.ts`)를 만들고·바꾸고·내보내며, `tick(now)`마다 그릴
  * `CharacterFrame[]`을 낸다. 시간은 인자로만 받는다(같은 입력 → 같은 출력).
  * 그리는 루프가 멈추지 않게 `setAgents`·`tick`은 어떤 입력에도 던지지 않는다.
+ *
+ * 쉬기(설계 §3.7)만 예외로 `wallClock()`(기본 `Date.now`)을 본다 — 그리기
+ * 시각(`now`·`tick(now)`)과 섞지 않는다. 쉼 동기화(`rest.sync`)는 팀 자리를
+ * 다 정한 뒤 `admit`/`receive`/`rejoin`보다 먼저 한 번, 매 `tick`마다 한 번
+ * 돈다.
  */
 
 import type { AgentView } from "@agent-office/shared/screen";
@@ -27,7 +32,9 @@ import {
   isDelegating,
   poseOf,
 } from "./director-frame.ts";
+import { REST_SLOTS } from "./office-layout.ts";
 import { poseFor } from "./pose-for.ts";
+import { createRestSlots, wantsRest } from "./rest.ts";
 import { roleOf } from "./role.ts";
 import { createZoneSlots } from "./zone-slots.ts";
 import type { OfficeBoard, Seat, TeamState } from "./team-seating.ts";
@@ -53,14 +60,34 @@ export interface Director {
   readonly reducedMotion: boolean;
 }
 
+/** 쉬려 하는 보이는(숨지 않은, 나가는 중 아닌) key를 처음 본 순서로. */
+function restWanting(
+  cast: ReadonlyMap<string, Character>,
+  stage: Stage,
+  wallNow: number,
+  freshView: (c: Character) => AgentView,
+): string[] {
+  const wanting: string[] = [];
+  for (const c of cast.values()) {
+    if (c.phase === "leaving") continue;
+    if (stage.seatOf(c.key).kind === "hidden") continue;
+    const view = c.pending ?? freshView(c);
+    if (wantsRest(view, wallNow)) wanting.push(c.key);
+  }
+  return wanting;
+}
+
 export function createDirector(options: {
   now: number;
   reducedMotion: boolean;
+  wallClock?: () => number;
 }): Director {
+  const wallClock = options.wallClock ?? Date.now;
   let teamState: TeamState = EMPTY_TEAM_STATE;
   const stage: Stage = {
     seatOf: (key) => seatOf(teamState, key),
     zones: createZoneSlots(),
+    rest: createRestSlots(REST_SLOTS.length),
     reducedMotion: options.reducedMotion,
   };
   const cast = new Map<string, Character>();
@@ -94,6 +121,7 @@ export function createDirector(options: {
   function dismiss(c: Character, wasHidden: boolean): void {
     if (wasHidden) {
       stage.zones.release(c.key);
+      stage.rest.release(c.key);
       cast.delete(c.key);
     } else {
       startLeaving(c, stage);
@@ -104,7 +132,7 @@ export function createDirector(options: {
     const leaving = c.phase === "leaving";
     const seat: Seat = leaving ? { kind: "hidden" } : stage.seatOf(c.key);
     const spec = poseFor(c.target);
-    const pose = poseOf(c, seat);
+    const pose = poseOf(c, seat, stage);
     const role = roleOf(c.target);
     return {
       key: c.key,
@@ -148,7 +176,8 @@ export function createDirector(options: {
 
       teamState = assignTeams(agents, teamState);
 
-      // 책상에 있던 캐릭터가 팀 통째로 밀려나 hidden이 되면 문으로 되돌린다.
+      // 책상에 있던 캐릭터가 팀 통째로 밀려나 hidden이 되면 문으로 되돌린다
+      // (쉼 칸을 잡고 있었다면 그 칸도 함께 풀린다 — Review Focus 5).
       for (const c of cast.values()) {
         if (c.phase === "leaving") continue;
         const was = seatOf(prevTeamState, c.key);
@@ -158,12 +187,23 @@ export function createDirector(options: {
         }
       }
 
+      // 쉼 동기화 — receive보다 먼저(그래야 쉬다 기다림이 600ms를 안 기다리고
+      // 바로 걷는다). "새 행"을 봐야 이 호출에서 막 바뀐 상태를 바로 반영한다.
+      stage.rest.sync(
+        restWanting(
+          cast,
+          stage,
+          wallClock(),
+          (c) => byKey.get(c.key) ?? c.target,
+        ),
+      );
+
       for (const view of byKey.values()) {
         const c = cast.get(view.key);
         if (c === undefined) {
           admit(view, first);
         } else if (c.phase === "leaving") {
-          rejoin(c, view);
+          rejoin(c, view, stage);
         } else {
           receive(c, view, stage);
         }
@@ -178,6 +218,7 @@ export function createDirector(options: {
       const at = Number.isFinite(now) ? now : lastNow;
       const dt = Math.min(MAX_TICK_MS, Math.max(0, at - lastNow));
       lastNow = at;
+      stage.rest.sync(restWanting(cast, stage, wallClock(), (c) => c.target));
       const frames: CharacterFrame[] = [];
       for (const c of [...cast.values()]) {
         if (step(c, at, dt, stage)) frames.push(frameFor(c, at));

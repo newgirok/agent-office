@@ -1,5 +1,5 @@
 /**
- * 캐릭터 하나의 상태 기계 — 설계 §5.2·§5.4.
+ * 캐릭터 하나의 상태 기계 — 설계 §5.2·§5.4·§3.7.
  *
  * 단계: `entering`(문에서 들어오는 중) → `walking`(목적지로 가는 중) →
  * `showing`(도착해 모습을 보이는 중) → … → `leaving`(문으로 나가는 중, 도착하면 끝).
@@ -40,9 +40,11 @@ export function placeAtDestination(c: Character, stage: Stage): void {
   c.justEntered = false;
 }
 
-/** 팀이 통째로 밀려나 자리가 hidden이 됐다 — 위치를 문으로 되돌린다(설계 §3.6). */
+/** 팀이 통째로 밀려나 자리가 hidden이 됐다 — 위치를 문으로 되돌린다(설계 §3.6).
+ * 쉼 칸을 잡고 있었다면 함께 놓는다. */
 export function hideAtDoor(c: Character, stage: Stage): void {
   dropZone(c, stage);
+  stage.rest.release(c.key);
   c.at = DOOR;
   c.path = [];
   c.phase = "entering";
@@ -100,16 +102,23 @@ export function receive(c: Character, next: AgentView, stage: Stage): void {
   }
 }
 
-/** 나가던 캐릭터의 key가 다시 왔다 — 퇴장 취소. */
-export function rejoin(c: Character, next: AgentView): void {
+/** 나가던 캐릭터의 key가 다시 왔다 — 퇴장 취소. 그 사이 팀이 통째로 숨어
+ * 자리가 hidden이면(컨트롤러 결정 결함 수정) 걷는 대신 문 앞에서 멈춘다. */
+export function rejoin(c: Character, next: AgentView, stage: Stage): void {
   c.target = next;
   c.pending = null;
   c.guide = false;
+  if (stage.seatOf(c.key).kind === "hidden") {
+    hideAtDoor(c, stage);
+    return;
+  }
   walkAgain(c);
 }
 
+/** 나가는 캐릭터 — 쉼 칸을 잡고 있었다면 함께 놓는다. */
 export function startLeaving(c: Character, stage: Stage): void {
   dropZone(c, stage);
+  stage.rest.release(c.key);
   c.phase = "leaving";
   c.path = [];
   c.pending = null;

@@ -8,6 +8,7 @@ import type { AgentView } from "@agent-office/shared/screen";
 import type { CharacterLook } from "./character-look.ts";
 import type { Point, ZoneName } from "./office-layout.ts";
 import { DOOR, TILE } from "./office-layout.ts";
+import type { RestSlots } from "./rest.ts";
 import type { Seat } from "./team-seating.ts";
 import type { ZoneSlots } from "./zone-slots.ts";
 
@@ -42,6 +43,7 @@ export interface Character {
 export interface Stage {
   readonly seatOf: (key: string) => Seat;
   readonly zones: ZoneSlots;
+  readonly rest: RestSlots;
   readonly reducedMotion: boolean;
 }
 

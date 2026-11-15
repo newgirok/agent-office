@@ -15,8 +15,15 @@ const SEAT_0 = DESKS[0]?.seat ?? DOOR;
 const SEAT_1 = DESKS[1]?.seat ?? DOOR;
 const LIBRARY_0 = ZONE_SLOTS.library[0] ?? DOOR;
 
+// 쉬기(설계 §3.7)는 실제 시계(wallClock)를 보는데, 이 파일의 행은 작은
+// updatedAt(기본 0)이라 얼어붙은 가짜 시계로 10분 경계를 건너지 않게 한다 —
+// 쉬기 자체는 rest.test.ts·director-rest.test.ts에서 다룬다.
 function seated(reducedMotion = false): Director {
-  const director = createDirector({ now: 0, reducedMotion });
+  const director = createDirector({
+    now: 0,
+    reducedMotion,
+    wallClock: () => 0,
+  });
   director.setAgents([agent("a", { activity: "edit" })]);
   director.tick(0);
   return director;

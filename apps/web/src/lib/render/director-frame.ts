@@ -1,13 +1,15 @@
 /**
  * 캐릭터 한 명의 프레임 계산 — `director.ts`에서 나눔(250줄 제한). `frameFor`가
  * 쓰는 순수 조각: 자세·프레임 번호·아이콘 튐과 `CharacterFrame` 모양.
+ * 쉬기 자세(설계 §3.7): `showing`이고 자기 쉼 칸 위면 소파 칸 `"sofa-rest"`,
+ * 카운터 칸 `"stand"`. 쉼 칸을 못 받았으면(다 찼으면) 평소 규칙 그대로.
  */
 
 import type { AgentView, Status } from "@agent-office/shared/screen";
-import type { Character } from "./character-core.ts";
+import type { Character, Stage } from "./character-core.ts";
 import type { CharacterLook } from "./character-look.ts";
 import { samePoint, walkPose } from "./movement.ts";
-import { DESKS } from "./office-layout.ts";
+import { DESKS, REST_SLOTS } from "./office-layout.ts";
 import { poseFor } from "./pose-for.ts";
 import type { Icon, Pose } from "./sprites/character-sprites.ts";
 import { POSE_FRAMES } from "./sprites/character-sprites.ts";
@@ -56,8 +58,20 @@ function atOwnDesk(c: Character, seat: Seat): boolean {
   return point !== undefined && samePoint(c.at, point);
 }
 
-export function poseOf(c: Character, seat: Seat): Pose {
+/** 자기 쉼 칸 위(실제로 그 자리에 와 있을 때)면 그 칸 종류의 쉬기 자세,
+ * 아니면 `null`(쉼 칸이 없거나, 칸은 받았지만 아직 걸어가는 중이다). */
+function restPoseOf(c: Character, stage: Stage): Pose | null {
+  const slot = stage.rest.slotOf(c.key);
+  if (slot === null) return null;
+  const point = REST_SLOTS[slot]?.point;
+  if (point === undefined || !samePoint(c.at, point)) return null;
+  return REST_SLOTS[slot]?.seat === "counter" ? "stand" : "sofa-rest";
+}
+
+export function poseOf(c: Character, seat: Seat, stage: Stage): Pose {
   if (c.phase !== "showing") return walkPose(c.at, c.path[0]);
+  const rest = restPoseOf(c, stage);
+  if (rest !== null) return rest;
   const spec = poseFor(c.target);
   if (c.guide) return "stand";
   if (spec.place.kind === "zone" || atOwnDesk(c, seat)) return spec.pose;

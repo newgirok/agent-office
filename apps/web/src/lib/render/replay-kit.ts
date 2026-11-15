@@ -48,7 +48,13 @@ export function replay(steps: readonly Step[], endMs: number): Sample[] {
     WebSocketImpl: FakeWebSocket as unknown as typeof WebSocket,
     schedule: () => () => {},
   });
-  const director = createDirector({ now: 0, reducedMotion: false });
+  // 쉬기(설계 §3.7)는 실제 시계를 보는데, 재생 열의 updatedAt은 재생 시각
+  // (최대 몇 초)이라 얼어붙은 가짜 시계로 10분 경계를 건너지 않게 한다.
+  const director = createDirector({
+    now: 0,
+    reducedMotion: false,
+    wallClock: () => 0,
+  });
   const initial = store.getSnapshot().agents;
   store.subscribe(() => {
     const { agents } = store.getSnapshot();
