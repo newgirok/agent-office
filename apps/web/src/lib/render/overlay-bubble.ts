@@ -1,0 +1,137 @@
+/**
+ * 말풍선·꼬리 한 틀 준비·쓰기 — `overlay.ts`에서 나눔(250줄 제한). 겹침 배치
+ * (`bubble-layout.ts`)는 모든 캐릭터의 요청을 모은 뒤 한 번에 돌아야 하므로,
+ * 여기는 그 전후 — 캐릭터 한 명의 요청을 만들고(`prepareBubble`), 배치 결과를
+ * 받아 DOM에 쓴다(`writeBubbleEntry`). 이름표(`overlay.ts`)는 겹침 배치와
+ * 무관해 여기 두지 않는다.
+ */
+
+import type { Status } from "@agent-office/shared/screen";
+import {
+  bubbleRank,
+  type BubblePlacement,
+  type BubbleRequest,
+} from "./bubble-layout.ts";
+import type { CharacterFrame } from "./director.ts";
+import type { Align, Anchor } from "./overlay-anchor.ts";
+import type { Entry } from "./overlay-tag.ts";
+import { write } from "./overlay-tag.ts";
+import { CHARACTER_FOOT } from "./sprites/character-sprites.ts";
+import styles from "./overlay.module.css";
+
+/** 머리(틀 위끝) 위로 띄우는 논리 px — 머리 위 아이콘(높이 11 + 빈칸)을 가리지 않게. */
+const BUBBLE_GAP = 13;
+/** 기다림 아이콘 위 말풍선만 더 띄우는 논리 px — 아이콘이 2px 튀고 꼬리가 말풍선
+ * 아래로 내려와도(배율 2에서 약 3px) 배지에 닿지 않게. */
+const ALERT_BUBBLE_ROOM = 4;
+/** 기다림은 늘 맨 위 — 나머지 z-index는 발 y(0~192)라 이보다 작다. */
+const WAITING_Z = 1000;
+
+function cls(name: string): string {
+  return styles[name] ?? "";
+}
+
+const ALIGN_CLASS: Readonly<Record<Align, string>> = {
+  start: cls("alignStart"),
+  center: cls("alignCenter"),
+  end: cls("alignEnd"),
+};
+
+function withAlign(base: readonly string[]): Record<Align, readonly string[]> {
+  return {
+    start: [...base, ALIGN_CLASS.start],
+    center: [...base, ALIGN_CLASS.center],
+    end: [...base, ALIGN_CLASS.end],
+  };
+}
+
+const BUBBLE_CLASSES = withAlign([cls("tag"), cls("bubble"), cls("oneLine")]);
+const TAIL_CLASSES = [cls("tail")];
+
+const STATUS_CLASS: Partial<Record<Status, string>> = {
+  waiting: cls("waiting"),
+  failed: cls("failed"),
+  done: cls("done"),
+};
+
+/** 글이 비어도 놓치면 안 되는 상태는 기본 문구를 보인다(그 밖의 빈 글은 숨김). */
+const EMPTY_BUBBLE: Partial<Record<Status, string>> = {
+  failed: "막혔어요",
+  waiting: "기다리는 중",
+};
+
+function classOf(base: readonly string[], status: Status): string {
+  const extra = STATUS_CLASS[status];
+  return (extra === undefined ? base : [...base, extra]).join(" ");
+}
+
+/** 말풍선 한 틀을 쓰기 전까지 들고 있는 값 — 겹침 배치(`layoutBubbles`)는
+ * 모든 말풍선을 모은 뒤 한 번에 돈다. */
+export interface Prepared {
+  readonly f: CharacterFrame;
+  readonly entry: Entry;
+  readonly x: number;
+  readonly text: string;
+  readonly bubbleHidden: boolean;
+  readonly zIndex: string;
+}
+
+/** 겹침 배치용 자료 하나를 만든다. 작은 창 규칙으로 숨을 말풍선은 겹침 배치
+ * 후보에도 넣지 않는다(§3.7 — 기다림·막힘만 후보가 된다). */
+export function prepareBubble(
+  f: CharacterFrame,
+  entry: Entry,
+  scale: number,
+  maxWidth: number,
+  measure: (text: string, status: Status) => number,
+): { prepared: Prepared; request: BubbleRequest | null } {
+  const x = f.x * scale;
+  const text = f.bubble === "" ? (EMPTY_BUBBLE[f.status] ?? "") : f.bubble;
+  const hide = scale < 2 && f.status !== "waiting" && f.status !== "failed";
+  const bubbleHidden = !f.visible || text === "" || hide;
+  const zIndex = String(f.status === "waiting" ? WAITING_Z : f.y);
+  const prepared: Prepared = { f, entry, x, text, bubbleHidden, zIndex };
+  if (bubbleHidden) return { prepared, request: null };
+  const room = f.icon === "alert" ? ALERT_BUBBLE_ROOM : 0;
+  const head = (f.y - CHARACTER_FOOT.y - BUBBLE_GAP - room) * scale;
+  const width = Math.min(measure(text, f.status), maxWidth);
+  const request: BubbleRequest = {
+    key: f.key,
+    rank: bubbleRank(f.status, f.lead),
+    updatedAt: f.updatedAt,
+    x,
+    head,
+    width,
+  };
+  return { prepared, request };
+}
+
+/** 배치 결과(`placement`, 없으면 겹쳐서 숨김)로 말풍선·꼬리를 쓴다. */
+export function writeBubbleEntry(
+  p: Prepared,
+  placement: BubblePlacement | undefined,
+  maxWidth: number,
+): void {
+  const { f, entry, x, text, bubbleHidden, zIndex } = p;
+  const hidden = bubbleHidden || placement === undefined;
+  const at: Anchor = placement?.anchor ?? { x, align: "center" };
+  const head = placement?.head ?? 0;
+  write(entry.bubble, {
+    text,
+    // 정렬 몫(-50%·-100% 등)은 정렬 클래스의 CSS `translate`가 맡는다.
+    transform: `translate(${at.x}px, ${head}px)`,
+    className: classOf(BUBBLE_CLASSES[at.align], f.status),
+    hidden,
+    zIndex,
+    maxWidth,
+  });
+  write(entry.tail, {
+    text: "",
+    // 꼬리는 겹침 배치와 상관없이 늘 주인 x를 가리킨다.
+    transform: `translate(${x}px, ${head}px) translate(-50%, -50%) rotate(45deg)`,
+    className: classOf(TAIL_CLASSES, f.status),
+    hidden,
+    zIndex,
+    maxWidth: null,
+  });
+}

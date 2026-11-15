@@ -1,0 +1,48 @@
+// 말풍선 글 폭 재기 캐시 — 설계 §3.8, Task 8 브리프 Step 1.
+// @vitest-environment jsdom
+import { expect, it, vi } from "vitest";
+import { createTextMeasurer, offscreenMeasure } from "./text-measure.ts";
+
+it("같은 (글, 상태) 10번 — raw는 1번만 불린다", () => {
+  const raw = vi.fn(() => 42);
+  const measure = createTextMeasurer(raw);
+
+  for (let i = 0; i < 10; i++) {
+    expect(measure("auth.ts 읽는 중", "working")).toBe(42);
+  }
+
+  expect(raw).toHaveBeenCalledTimes(1);
+});
+
+it("같은 글이라도 상태가 다르면 따로 잰다", () => {
+  const raw = vi.fn(() => 42);
+  const measure = createTextMeasurer(raw);
+
+  measure("같은 글", "working");
+  measure("같은 글", "waiting");
+
+  expect(raw).toHaveBeenCalledTimes(2);
+});
+
+it("limit 2에서 셋째 (글, 상태)는 비우고 다시 잰다", () => {
+  const raw = vi.fn((text: string) => text.length);
+  const measure = createTextMeasurer(raw, 2);
+
+  measure("첫째", "working");
+  measure("둘째", "working");
+  expect(raw).toHaveBeenCalledTimes(2);
+
+  measure("셋째", "working");
+  expect(raw).toHaveBeenCalledTimes(3);
+
+  // 비워졌으니 "첫째"를 다시 재면 raw가 또 불린다.
+  measure("첫째", "working");
+  expect(raw).toHaveBeenCalledTimes(4);
+});
+
+it("offscreenMeasure — OffscreenCanvas가 없으면(jsdom) 글자 수 × 12 + 16", () => {
+  const measure = offscreenMeasure();
+
+  expect(measure("가나다", "working")).toBe(3 * 12 + 16);
+  expect(measure("", "working")).toBe(16);
+});

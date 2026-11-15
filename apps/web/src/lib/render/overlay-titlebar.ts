@@ -12,8 +12,9 @@
 import type { Anchor } from "./overlay-anchor.ts";
 
 /** `.bubble`·`.label`의 CSS 높이(line-height+padding+border, overlay.module.css) —
- * 창 버튼 띠와 겹치는지 재는 상자 높이로 쓴다. */
-const BUBBLE_BOX_HEIGHT = 22;
+ * 창 버튼 띠와 겹치는지, 말풍선끼리 겹치는지(`bubble-layout.ts`, 설계 §3.8) 재는
+ * 상자 높이로 쓴다. */
+export const BUBBLE_BOX_HEIGHT = 22;
 const LABEL_BOX_HEIGHT = 15;
 
 export interface Rect {

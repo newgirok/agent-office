@@ -4,6 +4,15 @@
  * 이미 250줄이라 여기로 옮겼다.
  */
 
+/** 캐릭터 하나의 말풍선·꼬리·이름표 세 틀 — `overlay.ts`·`overlay-bubble.ts`가
+ * 함께 쓴다. */
+export interface Entry {
+  readonly bubble: Tag;
+  /** 말풍선 아래 꼬리 — 정렬과 상관없이 주인 머리 위를 가리킨다. */
+  readonly tail: Tag;
+  readonly label: Tag;
+}
+
 /** 한 요소와 마지막으로 쓴 값 — 같으면 다시 쓰지 않는다. */
 export interface Tag {
   readonly el: HTMLDivElement;

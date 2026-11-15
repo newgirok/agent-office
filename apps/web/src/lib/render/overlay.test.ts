@@ -90,11 +90,13 @@ it("빈 말풍선은 숨긴다", () => {
 });
 
 it("빈 말풍선이라도 막힘은 '막혔어요', 기다림은 '기다리는 중'을 보인다", () => {
+  // x를 떨어뜨려 둔다 — 같은 자리면 겹침 피하기(Task 8)가 waiting을 남기고
+  // failed를 밀어낸다. 이 테스트는 그 배치가 아니라 기본 문구만 본다.
   overlay.update(
     [
-      frame({ key: "f", status: "failed", bubble: "" }),
-      frame({ key: "w", status: "waiting", bubble: "" }),
-      frame({ key: "d", status: "done", bubble: "" }),
+      frame({ key: "f", status: "failed", bubble: "", x: 50 }),
+      frame({ key: "w", status: "waiting", bubble: "", x: 250 }),
+      frame({ key: "d", status: "done", bubble: "", x: 450 }),
     ],
     2,
   );
