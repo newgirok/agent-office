@@ -39,15 +39,24 @@
   background: #f1e4c8;
 }
 
-/* 팻말·+N·+N팀 — 캔버스에 이미 그린 판 위 글자라 배경·테두리는 없다(overlay-signs.ts). */
+/* 팻말 — 판은 캔버스가 이미 그려서 테두리는 없지만, 배경은 캔버스 크림색(palette.ts C)과
+   똑같은 불투명 색을 줘서 그 아래(캔버스가 그린 머리 위 "!" 배지 등)가 글자 사이로
+   비치지 않게 한다(overlay-signs.ts). 작은 창(<2)은 8px, 그 밖은 .signLarge가 12px로
+   덮어쓴다(말풍선 글자와 같은 크기). */
 .sign {
   padding: 0 1px;
   font-size: 8px;
   line-height: 9px;
-  background: transparent;
+  background: #f1e4c8;
   border: none;
 }
 
+.signLarge {
+  font-size: 12px;
+  line-height: 12px;
+}
+
+/* +N·+N팀 — 그대로 배경 없음(overlay-signs.ts). */
 .count {
   padding: 0;
   font-size: 8px;

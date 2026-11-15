@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { OfficeBoard } from "./team-seating.ts";
 import { createSignOverlay, type SignOverlay } from "./overlay-signs.ts";
+import { WAITING_Z } from "./overlay-bubble.ts";
 
 let container: HTMLDivElement;
 let overlay: SignOverlay;
@@ -117,6 +118,31 @@ it("배율 1에서 팻말 maxWidth 50px(못 점 사이), 배율 2에서 100px·t
   expect(signOf(0).style.transform).toContain("198px");
   expect(signOf(0).style.transform).toContain("320px");
   expect(signOf(0).style.transform).toContain("-50%");
+});
+
+it("팻말 글자 크기 — 배율 1은 작게(signLarge 없음), 배율 2부터는 signLarge(12px)", () => {
+  const withZone0 = board({
+    zones: [{ name: "app", hidden: 0, hiddenWaiting: false }],
+  });
+
+  overlay.update(withZone0, 1);
+  expect(signOf(0).className).not.toContain("signLarge");
+
+  overlay.update(withZone0, 2);
+  expect(signOf(0).className).toContain("signLarge");
+
+  overlay.update(withZone0, 3);
+  expect(signOf(0).className).toContain("signLarge");
+});
+
+it("팻말 글자 z-index는 기다림 말풍선 최대값(WAITING_Z)보다 크다", () => {
+  const withZone0 = board({
+    zones: [{ name: "app", hidden: 0, hiddenWaiting: false }],
+  });
+
+  overlay.update(withZone0, 2);
+
+  expect(Number(signOf(0).style.zIndex)).toBeGreaterThan(WAITING_Z);
 });
 
 it("같은 board로 두 번 update하면 DOM에 다시 쓰지 않는다", () => {

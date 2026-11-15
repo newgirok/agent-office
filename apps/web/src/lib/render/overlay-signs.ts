@@ -16,6 +16,7 @@ import {
   ZONE_SIGNS,
 } from "./office-layout.ts";
 import type { Point, Size } from "./office-layout.ts";
+import { WAITING_Z } from "./overlay-bubble.ts";
 import type { Tag } from "./overlay-tag.ts";
 import { makeTag, write } from "./overlay-tag.ts";
 import styles from "./overlay.module.css";
@@ -39,15 +40,26 @@ const SIGN_TEXT_WIDTH = SIGN_TEXT_END_X - SIGN_TEXT_START_X;
 /** 팻말 글 세로 가운데(논리 px, 판 위 기준) — 판 10px 전체의 가운데이자 크림 안쪽(y: 2~8)의
  * 가운데(둘 다 5)라 테두리·못 점과 안 겹치게 한 번에 맞는다. */
 const SIGN_TEXT_CENTER_Y = SIGN_SIZE.height / 2;
+/** 팻말 글자는 기다림 말풍선(최대 `WAITING_Z`)보다 늘 위 — 안 그러면 아래 구역 리드가
+ * 기다릴 때 그 말풍선이 위 구역 팻말을 덮는다. */
+const SIGN_Z = String(WAITING_Z + 1);
 
 function cls(name: string): string {
   return styles[name] ?? "";
 }
 
 const TAG_CLASS = cls("tag");
-const SIGN_CLASS = `${TAG_CLASS} ${cls("oneLine")} ${cls("sign")}`.trim();
+const SIGN_CLASS_BASE = `${TAG_CLASS} ${cls("oneLine")} ${cls("sign")}`.trim();
+/** 배율 2부터는 말풍선 글자와 같은 12px(`.signLarge`가 font-size·line-height를 덮어씀). */
+const SIGN_CLASS_LARGE = `${SIGN_CLASS_BASE} ${cls("signLarge")}`.trim();
 const COUNT_CLASS = `${TAG_CLASS} ${cls("count")}`.trim();
 const WAITING_CLASS = cls("waiting");
+
+/** 작은 창(<2)은 8px, 그 밖엔 말풍선과 같은 12px(§3.7 작은 창 글자 규칙과는 별개 —
+ * 팻말은 작은 창에서도 보여야 해서 숨기지 않고 크기만 바꾼다). */
+function signClassName(scale: number): string {
+  return scale >= 2 ? SIGN_CLASS_LARGE : SIGN_CLASS_BASE;
+}
 
 function countClass(waiting: boolean): string {
   return waiting ? `${COUNT_CLASS} ${WAITING_CLASS}` : COUNT_CLASS;
@@ -108,9 +120,9 @@ export function createSignOverlay(container: HTMLElement): SignOverlay {
     write(sign, {
       text: zone?.name ?? "",
       transform: signTransform(signOrigin, scale),
-      className: SIGN_CLASS,
+      className: signClassName(scale),
       hidden: zone === null,
-      zIndex: "",
+      zIndex: SIGN_Z,
       maxWidth,
     });
     const hidden = zone?.hidden ?? 0;
