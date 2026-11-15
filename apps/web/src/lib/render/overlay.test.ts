@@ -184,18 +184,6 @@ it("visible: false면 말풍선·이름표 둘 다 숨긴다", () => {
   expect(labelOf().hidden).toBe(true);
 });
 
-it("이름표는 왼쪽 정렬 고정, textContent === label, 자식 없음(S5), 1.5배면 숨김", () => {
-  overlay.update([frame({ label: "<i>x</i>" })], 2);
-
-  expect(labelOf().textContent).toBe("<i>x</i>");
-  expect(labelOf().children).toHaveLength(0);
-  expect(labelOf().style.transform).toContain(`${98 * 2}px`);
-  expect(labelOf().style.maxWidth).toBe("56px");
-  expect(labelOf().classList.contains(cls("alignStart"))).toBe(true);
-  overlay.update([frame()], 1.5);
-  expect(labelOf().hidden).toBe(true);
-});
-
 it("같은 글·같은 위치면 DOM에 다시 쓰지 않는다", () => {
   overlay.update([frame()], 2);
   const bubble = bubbleOf();

@@ -65,7 +65,13 @@ function withAlign(base: readonly string[]): Record<Align, readonly string[]> {
 }
 
 const BUBBLE_CLASSES = withAlign([cls("tag"), cls("bubble"), cls("oneLine")]);
-const LABEL_CLASSES = withAlign([cls("tag"), cls("label"), cls("oneLine")]);
+// 이름표는 늘 왼쪽 정렬(§3.2)이라 start 하나만 쓴다 — center·end는 안 만든다.
+const LABEL_CLASSES = [
+  cls("tag"),
+  cls("label"),
+  cls("oneLine"),
+  ALIGN_CLASS.start,
+];
 const TAIL_CLASSES = [cls("tail")];
 
 const STATUS_CLASS: Partial<Record<Status, string>> = {
@@ -162,7 +168,7 @@ export function createOverlay(container: HTMLElement): Overlay {
     write(entry.label, {
       text: f.label,
       transform: `translate(${labelAt.x}px, ${foot}px)`,
-      className: classOf(LABEL_CLASSES.start, f.status),
+      className: classOf(LABEL_CLASSES, f.status),
       hidden: !f.visible || f.label === "" || scale < 2,
       zIndex,
       maxWidth: labelMaxWidth,
