@@ -34,7 +34,8 @@ export function roleOf(view: Pick<AgentView, "agentId" | "agentType">): Role {
   if (view.agentId === null) return { icon: "crown", text: "리드" };
   const type = view.agentType;
   if (type === null) return SUBAGENT;
-  const known = ROLE_TABLE[lastSegment(type.toLowerCase())];
+  const key = lastSegment(type.toLowerCase());
+  const known = Object.hasOwn(ROLE_TABLE, key) ? ROLE_TABLE[key] : undefined;
   if (known !== undefined) return known;
   const original = lastSegment(type);
   return original === "" ? SUBAGENT : { icon: "ring", text: original };

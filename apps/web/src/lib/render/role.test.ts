@@ -34,6 +34,17 @@ describe("roleOf", () => {
     });
   });
 
+  it("agentType이 __proto__·constructor면 ROLE_TABLE 프로토타입 값이 아니라 ring + 원래 글", () => {
+    expect(roleOf({ agentId: "x", agentType: "__proto__" })).toEqual({
+      icon: "ring",
+      text: "__proto__",
+    });
+    expect(roleOf({ agentId: "x", agentType: "constructor" })).toEqual({
+      icon: "ring",
+      text: "constructor",
+    });
+  });
+
   it("agentType이 null이거나 : 뒤가 빈 글이면 ring + 서브에이전트", () => {
     expect(roleOf({ agentId: "x", agentType: null })).toEqual({
       icon: "ring",
