@@ -49,7 +49,8 @@ describe("assignTeams — 바꾸기(히스테리시스)", () => {
     ];
     const state2 = assignTeams(withQuietC, state1);
 
-    expect(seatOf(state2, "e")).not.toEqual({ kind: "hidden" });
+    // c는 zone 2(머리) — e가 그 자리를 그대로 물려받는다.
+    expect(seatOf(state2, "e")).toEqual({ kind: "desk", deskId: 12 });
     expect(seatOf(state2, "c")).toEqual({ kind: "hidden" });
     expect(boardOf(state2).hiddenTeams).toBe(1);
   });
@@ -78,7 +79,7 @@ describe("assignTeams — 바꾸기(히스테리시스)", () => {
       main("e", "e", "waiting", 5),
     ];
     const state2 = assignTeams(withWaiting, state1);
-    expect(seatOf(state2, "e")).not.toEqual({ kind: "hidden" });
+    expect(seatOf(state2, "e")).toEqual({ kind: "desk", deskId: 12 });
 
     const doneWaiting = [
       main("a", "a", "working", 100),
@@ -121,27 +122,44 @@ describe("assignTeams — 바꾸기(히스테리시스)", () => {
     expect(boardOf(state2).hiddenTeamsWaiting).toBe(true);
   });
 
-  it("숨은 waiting 팀이 둘이고 V가 하나면 먼저 기다린 팀이 들어간다", () => {
+  it("숨은 waiting 팀이 둘이면 처음 본 순서가 아니라 먼저 기다리기 시작한 팀이 들어간다", () => {
+    // 1) a~d 자리를 잡고, 2) a~d를 failed로(V 없음) 만들면서 f를 새로
+    //    들여보낸다 — f의 "처음 본 순서"가 e보다 앞선다. 3) e가 먼저
+    //    waiting이 되고, 4) 그다음 f가 waiting이 된다 — "기다리기 시작한
+    //    순서"는 e가 앞선다. 이 둘이 반대이므로, 바꾸기가 처음 본 순서가
+    //    아니라 기다리기 시작한 순서를 쓰는지를 가른다.
     const state1 = assignTeams(fourQuietTeams(), EMPTY_TEAM_STATE);
-    // a·b·d는 급함 1(failed)로 바뀌어 V 후보에서 빠지고, c만 급함 0으로
-    // 남아 e의 바뀌기 대상이 된다. e가 들어간 뒤로는 급함 0인 보이는 팀이
-    // 하나도 없어, 나중에 기다리는 f는 바뀔 곳이 없다.
-    const round1 = [
+
+    const allFailedWithF = [
       main("a", "a", "failed", 100),
       main("b", "b", "failed", 100),
-      main("c", "c", "working", 1),
+      main("c", "c", "failed", 100),
       main("d", "d", "failed", 100),
-      main("e", "e", "waiting", 5),
+      main("f", "f", "working", 100),
     ];
-    const state2 = assignTeams(round1, state1);
-    expect(seatOf(state2, "e")).not.toEqual({ kind: "hidden" });
-    expect(seatOf(state2, "c")).toEqual({ kind: "hidden" });
+    const state2 = assignTeams(allFailedWithF, state1);
+    expect(seatOf(state2, "f")).toEqual({ kind: "hidden" }); // 구역 4개가 다 차 있다.
 
-    const round2 = [...round1, main("f", "f", "waiting", 5)];
-    const state3 = assignTeams(round2, state2);
+    const eWaitsFirst = [...allFailedWithF, main("e", "e", "waiting", 100)];
+    const state3 = assignTeams(eWaitsFirst, state2);
+    expect(seatOf(state3, "e")).toEqual({ kind: "hidden" }); // 아직 V가 없다.
 
-    expect(seatOf(state3, "e")).not.toEqual({ kind: "hidden" });
-    expect(seatOf(state3, "f")).toEqual({ kind: "hidden" });
+    const bothWaiting = eWaitsFirst.map((agent) =>
+      agent.key === "f" ? main("f", "f", "waiting", 100) : agent,
+    );
+    const state4 = assignTeams(bothWaiting, state3);
+    expect(seatOf(state4, "e")).toEqual({ kind: "hidden" }); // 여전히 V가 없다.
+    expect(seatOf(state4, "f")).toEqual({ kind: "hidden" });
+
+    // c가 조용해져 V가 생긴다 — e가 c의 자리(zone 2, 머리)로 들어간다.
+    const cGoesQuiet = bothWaiting.map((agent) =>
+      agent.key === "c" ? main("c", "c", "working", 1) : agent,
+    );
+    const state5 = assignTeams(cGoesQuiet, state4);
+
+    expect(seatOf(state5, "e")).toEqual({ kind: "desk", deskId: 12 });
+    expect(seatOf(state5, "f")).toEqual({ kind: "hidden" });
+    expect(seatOf(state5, "c")).toEqual({ kind: "hidden" });
   });
 
   it("같은 입력을 100번 넣어도, 순서만 바꿔 넣어도 seatOf·boardOf가 그대로", () => {
