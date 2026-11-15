@@ -47,12 +47,14 @@ export default defineConfig([
     extends: [...tseslint.configs.recommendedTypeChecked],
     languageOptions: {
       parserOptions: {
-        // vite.config*.ts는 apps/web/tsconfig.json(src만 포함)에 안 걸리므로
+        // vite.config*.ts(와 asset-files.test.ts)는 apps/web/tsconfig.json에 안 걸리므로
         // apps/web/tsconfig.node.json을 기본 프로젝트로 빌려 쓴다.
         projectService: {
           allowDefaultProject: [
             "apps/web/vite.config.ts",
             "apps/web/vite.config.test.ts",
+            // Node fs로 에셋 폴더를 읽는 테스트 — tsconfig.node.json이 맡는다.
+            "apps/web/src/lib/render3d/asset-files.test.ts",
           ],
           defaultProject: "apps/web/tsconfig.node.json",
         },

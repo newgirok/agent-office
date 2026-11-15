@@ -95,3 +95,18 @@ it("업그레이드 요청(res가 없음)은 bypass가 false가 아니어서 그
   const fakeOpts = {} as Parameters<NonNullable<typeof bypass>>[2];
   expect(await bypass?.(fakeReq, undefined, fakeOpts)).not.toBe(false);
 });
+
+it("office-3d 에셋은 크기와 상관없이 늘 파일로 내보내고(data: URL 금지), 다른 에셋은 Vite 기본에 맡긴다", async () => {
+  const { default: config } = await import("./vite.config.ts");
+  const limit = config.build?.assetsInlineLimit;
+  if (typeof limit !== "function") {
+    throw new Error("build.assetsInlineLimit이 함수가 아닙니다");
+  }
+  const empty = Buffer.alloc(0);
+  const windowsPath = ["C:", "x", "src", "assets", "office-3d", "a.glb"].join(
+    String.fromCharCode(0x5c), // 역슬래시 — Windows 경로 구분자
+  );
+  expect(limit("/x/src/assets/office-3d/a.png", empty)).toBe(false);
+  expect(limit(windowsPath, empty)).toBe(false);
+  expect(limit("/x/src/assets/other/a.png", empty)).toBeUndefined();
+});

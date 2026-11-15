@@ -31,8 +31,20 @@ function rewriteWsProxyPath(
  */
 export const WS_PROXY_CONTEXT = "^/ws(\\?.*)?$";
 
+/**
+ * 3D 에셋(`src/assets/office-3d/`)은 크기와 상관없이 늘 파일로 — 작은 GLB·PNG가 `data:`
+ * URL로 JS에 박히면 GLTFLoader가 `fetch`하는데 앱 CSP의 `connect-src`가 `data:`를 막는다.
+ * 그 밖은 `undefined`(Vite 기본 4 KiB 규칙).
+ */
+function assetsInlineLimit(filePath: string): false | undefined {
+  return filePath.replaceAll("\\", "/").includes("/assets/office-3d/")
+    ? false
+    : undefined;
+}
+
 export default defineConfig({
   plugins: [react()],
+  build: { assetsInlineLimit },
   server: {
     host: HOST,
     port: ports.web,

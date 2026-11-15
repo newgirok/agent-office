@@ -3,7 +3,11 @@
   "compilerOptions": {
     "module": "esnext",
     "moduleResolution": "bundler",
-    "types": ["node"]
+    "types": ["node", "vite/client"]
   },
-  "include": ["vite.config.ts", "vite.config.test.ts"]
+  "include": [
+    "vite.config.ts",
+    "vite.config.test.ts",
+    "src/lib/render3d/asset-files.test.ts"
+  ]
 }
