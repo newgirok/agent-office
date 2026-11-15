@@ -8,13 +8,7 @@ import {
   manhattan,
   tickUntil,
 } from "./director-test-kit.ts";
-import {
-  DESKS,
-  DOOR,
-  LOUNGE_SLOTS,
-  TILE,
-  ZONE_SLOTS,
-} from "./office-layout.ts";
+import { DESKS, DOOR, REST_SLOTS, TILE, ZONE_SLOTS } from "./office-layout.ts";
 
 const SEAT_0 = DESKS[0]?.seat ?? DOOR;
 const SEAT_1 = DESKS[1]?.seat ?? DOOR;
@@ -76,45 +70,55 @@ describe("createDirector — 퇴장", () => {
 });
 
 describe("createDirector — 휴게 공간", () => {
-  const keys = ["k0", "k1", "k2", "k3", "k4", "k5", "k6"];
+  // DESKS.length(24)개 책상이 다 차야 휴게로 넘친다 — Task 5가 team-seating으로
+  // 바꾸기 전까지의 임시 자리 배정(개인 단위) 기준.
+  const keys = Array.from({ length: DESKS.length + 1 }, (_, i) => `k${i}`);
 
-  it("7번째는 휴게 칸에 stand로 서고, 책상이 비면 그 책상으로 걸어가 앉는다", () => {
+  it("25번째는 휴게 칸에 stand로 서고, 책상이 비면 그 책상으로 걸어가 앉는다", () => {
     const director = createDirector({ now: 0, reducedMotion: false });
     director.setAgents(keys.map((key) => agent(key)));
-    const seventh = frameOf(director.tick(0), "k6");
-    expect(at(seventh)).toEqual(LOUNGE_SLOTS[0]);
-    expect(seventh.pose).toBe("stand");
-    expect(seventh.deskId).toBeNull();
-    expect(seventh.monitor).toBeNull();
+    const last = keys[keys.length - 1] ?? "";
+    const overflow = frameOf(director.tick(0), last);
+    expect(at(overflow)).toEqual(REST_SLOTS[0]?.point);
+    expect(overflow.pose).toBe("stand");
+    expect(overflow.deskId).toBeNull();
+    expect(overflow.monitor).toBeNull();
 
     director.setAgents(keys.slice(1).map((key) => agent(key)));
     const sat = tickUntil(
       director,
       0,
-      (frames) => frameOf(frames, "k6").pose === "sit-type",
+      (frames) => frameOf(frames, last).pose === "sit-type",
     );
-    const frame = frameOf(sat.frames, "k6");
+    const frame = frameOf(sat.frames, last);
     expect(at(frame)).toEqual(SEAT_0);
     expect(frame.deskId).toBe(0);
   });
 
-  it("휴게 칸에서도 waiting 아이콘·말풍선은 그대로, 11번째는 안 보인다", () => {
+  it("휴게 칸에서도 waiting 아이콘·말풍선은 그대로, 책상+쉼 칸을 넘으면 안 보인다", () => {
     const director = createDirector({ now: 0, reducedMotion: false });
-    const many = [...keys, "k7", "k8", "k9", "k10"];
+    const overflowKeys = Array.from(
+      { length: REST_SLOTS.length - 1 },
+      (_, i) => `k${DESKS.length + 1 + i}`,
+    );
+    const hiddenKey = `k${DESKS.length + REST_SLOTS.length}`;
+    const many = [...keys, ...overflowKeys, hiddenKey];
+    const firstLounge = keys[keys.length - 1] ?? "";
+    const lastLounge = overflowKeys[overflowKeys.length - 1] ?? "";
     director.setAgents(
       many.map((key) =>
-        key === "k6"
+        key === firstLounge
           ? agent(key, { status: "waiting", bubble: "승인?" })
           : agent(key),
       ),
     );
     const frames = director.tick(0);
-    const waiting = frameOf(frames, "k6");
+    const waiting = frameOf(frames, firstLounge);
     expect(waiting.pose).toBe("stand");
     expect(waiting.icon).toBe("alert");
     expect(waiting.bubble).toBe("승인?");
-    expect(frameOf(frames, "k9").visible).toBe(true);
-    expect(frameOf(frames, "k10").visible).toBe(false);
+    expect(frameOf(frames, lastLounge).visible).toBe(true);
+    expect(frameOf(frames, hiddenKey).visible).toBe(false);
   });
 });
 

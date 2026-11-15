@@ -1,16 +1,16 @@
 /**
  * 책상·구역 칸 배정 — 설계 §5.5(책상)·§5.2 끝(같은 자리에 여럿).
  *
- * `Seating`: 처음 본 순서로 빈 책상 6개 → 휴게 공간 4칸 → 그 너머는 `hidden`
- * (그리지 않음). 책상 key가 사라지면 휴게 공간에서 가장 먼저 온 key를 그
- * 책상으로 올린다(`promoted()`가 Task 5에 알려 줘서 걷게 한다).
+ * `Seating`: 처음 본 순서로 빈 책상(`DESKS.length`개) → 휴게 공간(`REST_SLOTS.length`칸)
+ * → 그 너머는 `hidden`(그리지 않음). 책상 key가 사라지면 휴게 공간에서 가장
+ * 먼저 온 key를 그 책상으로 올린다(`promoted()`가 Task 5에 알려 줘서 걷게 한다).
  *
  * `ZoneSlots`: 책상 밖 구역(자료실 등)마다 둔 서는 칸을 먼저 온 순서로 쓰고,
  * 칸이 다 차면 첫 칸 옆(반 타일)에 겹쳐 세운다.
  */
 
 import type { Point, ZoneName } from "./office-layout.ts";
-import { DOOR, TILE, ZONE_SLOTS } from "./office-layout.ts";
+import { DESKS, DOOR, REST_SLOTS, TILE, ZONE_SLOTS } from "./office-layout.ts";
 
 export type Seat =
   | { readonly kind: "desk"; readonly deskId: number }
@@ -24,8 +24,8 @@ export interface Seating {
   promoted(): readonly string[];
 }
 
-const DESK_COUNT = 6;
-const LOUNGE_COUNT = 4;
+const DESK_COUNT = DESKS.length;
+const LOUNGE_COUNT = REST_SLOTS.length;
 const HIDDEN_SEAT: Seat = { kind: "hidden" };
 
 function firstFreeIndex(slots: readonly (string | null)[]): number {

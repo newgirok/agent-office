@@ -21,12 +21,8 @@ import {
 } from "pixi.js";
 import { characterFrameKey, composeCharacter } from "./bake-cache.ts";
 import type { CharacterFrame } from "./director.ts";
-import {
-  DESKS,
-  OFFICE_HEIGHT,
-  OFFICE_WIDTH,
-  PLACEMENTS,
-} from "./office-layout.ts";
+import { DESKS, OFFICE_HEIGHT, OFFICE_WIDTH } from "./office-layout.ts";
+import { PLACEMENTS } from "./office-placements.ts";
 import type { ScaleFit } from "./scale.ts";
 import { characterOrigin, iconOrigin, planScene } from "./scene-plan.ts";
 import {
@@ -43,7 +39,7 @@ import { createTextureCache } from "./texture-cache.ts";
 
 export interface OfficeRenderer {
   draw(frames: readonly CharacterFrame[]): void;
-  /** backing store = 320·192·fit.scale 기기 픽셀(resolution 1), CSS 크기는 fit.cssWidth/Height. */
+  /** backing store = 480·288·fit.scale 기기 픽셀(resolution 1), CSS 크기는 fit.cssWidth/Height. */
   setScale(fit: ScaleFit): void;
   readonly ticker: {
     add(fn: () => void): void;

@@ -23,7 +23,7 @@ afterEach(() => {
 function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
   return {
     key: "a",
-    x: 260,
+    x: 404,
     y: 72,
     pose: "stand",
     frame: 0,
@@ -62,9 +62,9 @@ function labelOf(): HTMLElement {
   return el;
 }
 
-// 회의실 슬롯(office-layout.ts meeting: {x:260,y:72}) — CSS 배율 1에서 금지 영역
-// (오른쪽 위, 사무실 폭 320 기준 x 228~320, y 0~28)과 겹친다.
-const FORBIDDEN = { x: 228, y: 0, width: 92, height: 28 };
+// 회의실 슬롯(office-layout.ts meeting: {x:404,y:72}) — CSS 배율 1에서 금지 영역
+// (오른쪽 위, 사무실 폭 480 기준 x 388~480, y 0~28)과 겹친다.
+const FORBIDDEN = { x: 388, y: 0, width: 92, height: 28 };
 const PAST_STRIP = FORBIDDEN.y + FORBIDDEN.height + TITLEBAR_AVOID_MARGIN;
 
 it("겹치면 말풍선이 띠 아래(+ 여백)보다 더 내려간다(상자 높이만큼)", () => {

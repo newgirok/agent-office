@@ -87,20 +87,20 @@ it("1배율 왼쪽 끝(x=17) — 왼쪽 정렬, 왼쪽 끝이 주인 바로 왼�
   expect(alignOf(labelOf())).toBe("alignStart");
   expect(anchorX(labelOf())).toBeGreaterThanOrEqual(0);
   expect(anchorX(labelOf())).toBeLessThanOrEqual(17);
-  // 작은 창 최대 폭 = min(192, 320×0.3) = 96.
-  expect(bubbleOf().style.maxWidth).toBe("96px");
+  // 작은 창 최대 폭 = min(192, 480×0.3) = 144.
+  expect(bubbleOf().style.maxWidth).toBe("144px");
   expect(labelOf().style.maxWidth).toBe(`${LABEL_MAX_WIDTH}px`);
 });
 
-it("1배율 오른쪽 끝(x=300) — 오른쪽 정렬, x ≤ 오른쪽 끝 ≤ 사무실 폭", () => {
-  overlay.update([frame({ x: 300, status: "waiting" })], 1);
+it("1배율 오른쪽 끝(x=460) — 오른쪽 정렬, x ≤ 오른쪽 끝 ≤ 사무실 폭", () => {
+  overlay.update([frame({ x: 460, status: "waiting" })], 1);
 
   expect(alignOf(bubbleOf())).toBe("alignEnd");
   expect(anchorX(bubbleOf())).toBeLessThanOrEqual(OFFICE_WIDTH);
-  expect(anchorX(bubbleOf())).toBeGreaterThanOrEqual(300);
+  expect(anchorX(bubbleOf())).toBeGreaterThanOrEqual(460);
   expect(alignOf(labelOf())).toBe("alignEnd");
   expect(anchorX(labelOf())).toBeLessThanOrEqual(OFFICE_WIDTH);
-  expect(anchorX(labelOf())).toBeGreaterThanOrEqual(300);
+  expect(anchorX(labelOf())).toBeGreaterThanOrEqual(460);
 });
 
 it("1배율 가운데(x=160) — 가운데 정렬, 기준점이 주인 x", () => {

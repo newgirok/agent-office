@@ -219,7 +219,7 @@ it("CSS 배율이 2 미만이면 작은 창 규칙(최대 폭 축소, 기다림�
     1,
   );
   expect(bubbleOf("w").hidden).toBe(false);
-  expect(bubbleOf("w").style.maxWidth).toBe("96px");
+  expect(bubbleOf("w").style.maxWidth).toBe("144px");
   expect(bubbleOf("k").hidden).toBe(true);
   expect(labelOf("k").hidden).toBe(false);
   overlay.update([frame({ key: "k" })], 2);

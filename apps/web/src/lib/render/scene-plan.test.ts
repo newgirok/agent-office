@@ -52,10 +52,15 @@ function names(items: readonly SceneItem[]): string[] {
   );
 }
 
+// 책상이 24개로 늘면서 여러 구역이 같은 y(책상 줄)를 나눠 쓴다 — planScene은
+// y로만 묶음을 줄 세우므로(같은 y면 책상 묶음이 먼저), 그 순서는 id 순서가
+// 아니라 "y로 안정 정렬한 DESKS" 순서다.
+const BY_ROW_Y = [...DESKS].sort((a, b) => a.seat.y - b.seat.y);
+
 describe("planScene", () => {
-  it("빈 입력이면 책상 6개 모니터만 모두 off", () => {
+  it("빈 입력이면 책상 24개 모니터만 모두 off(y로 묶은 순서)", () => {
     expect(names(planScene([]).items)).toEqual(
-      DESKS.map((desk) => `monitor-${desk.id}:off`),
+      BY_ROW_Y.map((desk) => `monitor-${desk.id}:off`),
     );
   });
 
@@ -65,7 +70,11 @@ describe("planScene", () => {
     const screens = plan.items.flatMap((item) =>
       item.kind === "monitor" ? [item.screen] : [],
     );
-    expect(screens).toEqual(["off", "alert", "off", "off", "on", "off"]);
+    expect(screens).toEqual(
+      BY_ROW_Y.map((desk) =>
+        desk.id === 1 ? "alert" : desk.id === 4 ? "on" : "off",
+      ),
+    );
   });
 
   it("앉은 캐릭터 바로 뒤에 그 책상 모니터, 선 캐릭터는 발 y 순서로 책상 사이에 끼운다", () => {
@@ -81,18 +90,44 @@ describe("planScene", () => {
       "monitor-0:text",
       "monitor-1:off",
       "monitor-2:off",
+      "monitor-6:off",
+      "monitor-7:off",
+      "monitor-8:off",
       "walker",
       "monitor-3:off",
       "back",
       "monitor-4:text",
       "monitor-5:off",
+      "monitor-9:off",
+      "monitor-10:off",
+      "monitor-11:off",
+      "monitor-12:off",
+      "monitor-13:off",
+      "monitor-14:off",
+      "monitor-18:off",
+      "monitor-19:off",
+      "monitor-20:off",
+      "monitor-15:off",
+      "monitor-16:off",
+      "monitor-17:off",
+      "monitor-21:off",
+      "monitor-22:off",
+      "monitor-23:off",
     ]);
   });
 
   it("자기 좌석에 막 도착해 아직 걷는 자세면 앉은 캐릭터가 아니라 모니터 앞에 그린다", () => {
     const arriving = seated("arriving", 2, { pose: "walk-down" });
     const order = names(planScene([arriving]).items);
-    expect(order.indexOf("arriving")).toBe(order.indexOf("monitor-2:text") + 1);
+    // 같은 줄(y)의 책상 묶음은 모두 선 캐릭터 묶음보다 먼저 온다(같은 y면
+    // 책상 묶음이 먼저) — 책상이 24개로 늘어 "바로 뒤"가 아니라 그 줄 전체 뒤다.
+    const sameRowCount = DESKS.filter(
+      (desk) => desk.seat.y === DESKS[2]?.seat.y,
+    ).length;
+    expect(order.indexOf("arriving")).toBe(sameRowCount);
+    expect(order.indexOf("monitor-2:text")).toBeLessThan(
+      order.indexOf("arriving"),
+    );
   });
 
   it("visible false·모르는 자세·프레임·아이콘·잘못된 좌표는 그 캐릭터만 건너뛴다", () => {

@@ -10,7 +10,7 @@
 .viewport {
   display: flex;
   height: calc(100vh - 9rem);
-  min-height: 192px;
+  min-height: 288px;
   overflow: auto;
   /* 스크롤바가 생겼다 사라지며 폭이 바뀌어 배율이 오르내리는 고리를 막는다. */
   scrollbar-gutter: stable;
@@ -46,7 +46,7 @@
   display: flex;
   width: 100vw;
   height: 100vh;
-  min-height: 192px;
+  min-height: 288px;
   overflow: hidden;
   background: #c98e57;
   -webkit-app-region: drag;

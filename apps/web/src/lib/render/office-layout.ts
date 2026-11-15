@@ -1,21 +1,18 @@
 /**
- * 사무실 배치 — 설계 §4·§3.4·§5.2·§5.5.
+ * 사무실 배치 좌표 — 설계 §3.4. 길 그래프는 `office-paths.ts`, 그릴 가구
+ * 목록은 `office-placements.ts`에 있다. 이 파일은 크기·자리·칸·팻말 좌표만
+ * 담는다.
  *
- * 논리 크기 320×192(16px 타일 20×12). 위 두 줄(y < 32)은 벽, 나머지는 바닥.
- * 왼쪽 자료실·파쇄기, 가운데 책상 2줄×3과 창가·우편함·문, 오른쪽 위 회의실,
- * 오른쪽 아래 휴게 공간. 모든 좌표는 논리 px.
- *
- * 걷기 길: 가로 복도 두 줄(y=66 벽 앞, y=122 책상 줄 사이)과 세로 통로 두 줄
- * (x=64 자료실 옆, x=215 문 아래), 회의실 앞(y=108)·휴게 공간(y=160) 줄.
- * 좌석·구역 칸·휴게 칸·문은 모두 길 노드 자체이고, 간선은 모두 가로·세로 직선이다.
+ * 논리 크기 480×288(16px 타일 30×18). 팀 구역 4개(Z0~Z3)가 2×2로 놓이고,
+ * 구역마다 책상 2줄×3(머리 자리 1 + 멤버 5) = 24자리. 오른쪽에 문·회의실·
+ * 휴게 공간.
  */
 
-import type { WaypointGraph } from "./waypoint-graph.ts";
-import { buildGraph } from "./waypoint-graph.ts";
-
-export const OFFICE_WIDTH = 320;
-export const OFFICE_HEIGHT = 192;
+export const OFFICE_WIDTH = 480;
+export const OFFICE_HEIGHT = 288;
 export const TILE = 16;
+export const ZONE_COUNT = 4;
+export const SEATS_PER_ZONE = 6;
 
 /** 논리 px. 캐릭터 자리는 발 위치. */
 export interface Point {
@@ -23,47 +20,80 @@ export interface Point {
   readonly y: number;
 }
 
-/** 그릴 가구 — `sprite`는 `OFFICE_SPRITES` 이름, (x, y)는 왼쪽 위. */
-export interface Placement {
-  readonly sprite: string;
-  readonly x: number;
-  readonly y: number;
+export interface Size {
+  readonly width: number;
+  readonly height: number;
 }
 
-/** `seat`은 앉은 캐릭터의 발 기준점, `monitor`는 모니터 그림(12×12)의 왼쪽 위. */
+/** 팀 구역 원점(첫 책상 왼쪽 위) — Z0~Z3, 112×69. */
+export const ZONE_ORIGINS: readonly Point[] = [
+  { x: 84, y: 84 },
+  { x: 224, y: 84 },
+  { x: 84, y: 188 },
+  { x: 224, y: 188 },
+];
+
+/** `seat`은 앉은 캐릭터의 발 기준점, `monitor`는 모니터 그림(12×12)의 왼쪽 위.
+ * `head`는 구역 머리 자리(리드)인지. */
 export interface Desk {
   readonly id: number;
   readonly seat: Point;
   readonly monitor: Point;
+  readonly zone: number;
+  readonly head: boolean;
 }
+
+function buildDesks(): Desk[] {
+  const desks: Desk[] = [];
+  ZONE_ORIGINS.forEach((zoneOrigin, zone) => {
+    for (let r = 0; r < 2; r += 1) {
+      for (let c = 0; c < 3; c += 1) {
+        const origin = { x: zoneOrigin.x + 40 * c, y: zoneOrigin.y + 52 * r };
+        desks.push({
+          id: zone * 6 + r * 3 + c,
+          seat: { x: origin.x + 20, y: origin.y + 7 },
+          monitor: { x: origin.x + 2, y: origin.y - 5 },
+          zone,
+          head: r === 0 && c === 0,
+        });
+      }
+    }
+  });
+  return desks;
+}
+
+/** 책상 24개 — `id = zone × 6 + r × 3 + c`. 머리 자리(리드) = (r, c) = (0, 0). */
+export const DESKS: readonly Desk[] = buildDesks();
+
+/** 팻말(구역 원점 + (8, 71)) — 64×10, 프로젝트 이름 DOM 글자가 위에 올라간다. */
+export const ZONE_SIGNS: readonly Point[] = ZONE_ORIGINS.map((origin) => ({
+  x: origin.x + 8,
+  y: origin.y + 71,
+}));
+
+/** 구역 넘침 `+N`(구역 원점 + (84, 71)) — 24×10 칸, 그림 없이 DOM 글자만. */
+export const ZONE_OVERFLOWS: readonly Point[] = ZONE_ORIGINS.map((origin) => ({
+  x: origin.x + 84,
+  y: origin.y + 71,
+}));
+
+/** 팀 넘침 `+N팀` 판 — 벽, 문 바로 왼쪽. */
+export const TEAM_OVERFLOW: Point = { x: 316, y: 10 };
+
+export const SIGN_SIZE: Size = { width: 64, height: 10 };
+export const ZONE_OVERFLOW_SIZE: Size = { width: 24, height: 10 };
+export const TEAM_OVERFLOW_SIZE: Size = { width: 22, height: 12 };
 
 export type ZoneName =
   "library" | "window" | "shredder" | "mailbox" | "meeting";
 
-const WALK_TOP = 66; // 벽 앞 가로 복도
-const WALK_MIDDLE = 122; // 책상 두 줄 사이 가로 복도
-const WALK_MEETING = 108; // 회의 테이블 앞
-const WALK_LOUNGE = 160; // 소파 앞
-const AISLE_LEFT = 64; // 자료실 옆 세로 통로
-const AISLE_RIGHT = 215; // 문 아래 세로 통로
+const WALK_TOP = 66; // Z0·Z1 앞 가로 복도
+const WALK_MIDDLE = 122; // Z0·Z1 책상 두 줄 사이 가로 복도
 const AT_WALL = 46; // 창가·우편함 앞에 서는 줄
+const MEETING_BACK = 72;
+const MEETING_FRONT = 108;
 
-/** 책상 왼쪽 위(32×17). 위 줄 0~2, 아래 줄 3~5. */
-const DESK_ORIGINS: readonly Point[] = [
-  { x: 84, y: 84 },
-  { x: 124, y: 84 },
-  { x: 164, y: 84 },
-  { x: 84, y: 136 },
-  { x: 124, y: 136 },
-  { x: 164, y: 136 },
-];
-
-export const DESKS: readonly Desk[] = DESK_ORIGINS.map((origin, id) => ({
-  id,
-  seat: { x: origin.x + 20, y: origin.y + 7 },
-  monitor: { x: origin.x + 2, y: origin.y - 5 },
-}));
-
+/** 책상 밖 활동 구역(자료실 등)의 서는 칸. */
 export const ZONE_SLOTS: Readonly<Record<ZoneName, readonly Point[]>> = {
   library: [
     { x: 17, y: WALK_TOP },
@@ -71,9 +101,10 @@ export const ZONE_SLOTS: Readonly<Record<ZoneName, readonly Point[]>> = {
     { x: 49, y: WALK_TOP },
   ],
   window: [
-    { x: 98, y: AT_WALL },
-    { x: 114, y: AT_WALL },
-    { x: 158, y: AT_WALL },
+    { x: 116, y: AT_WALL },
+    { x: 170, y: AT_WALL },
+    { x: 252, y: AT_WALL },
+    { x: 300, y: AT_WALL },
   ],
   shredder: [
     { x: 30, y: WALK_MIDDLE },
@@ -81,148 +112,30 @@ export const ZONE_SLOTS: Readonly<Record<ZoneName, readonly Point[]>> = {
     { x: 58, y: WALK_MIDDLE },
   ],
   mailbox: [
-    { x: 178, y: AT_WALL },
-    { x: 190, y: AT_WALL },
-    { x: 202, y: AT_WALL },
+    { x: 198, y: AT_WALL },
+    { x: 210, y: AT_WALL },
+    { x: 222, y: AT_WALL },
   ],
   meeting: [
-    { x: 260, y: 72 },
-    { x: 284, y: 72 },
-    { x: 260, y: WALK_MEETING },
-    { x: 284, y: WALK_MEETING },
+    { x: 404, y: MEETING_BACK },
+    { x: 428, y: MEETING_BACK },
+    { x: 404, y: MEETING_FRONT },
+    { x: 428, y: MEETING_FRONT },
   ],
 };
 
-export const LOUNGE_SLOTS: readonly Point[] = [
-  { x: 238, y: WALK_LOUNGE },
-  { x: 254, y: WALK_LOUNGE },
-  { x: 270, y: WALK_LOUNGE },
-  { x: 286, y: WALK_LOUNGE },
+/** 휴게(쉼 전용) 칸 4개 — 소파 2 + 카운터 2. */
+export interface RestSlot {
+  readonly point: Point;
+  readonly seat: "sofa" | "counter";
+}
+
+export const REST_SLOTS: readonly RestSlot[] = [
+  { point: { x: 396, y: 170 }, seat: "sofa" },
+  { point: { x: 416, y: 170 }, seat: "sofa" },
+  { point: { x: 436, y: 190 }, seat: "counter" },
+  { point: { x: 452, y: 190 }, seat: "counter" },
 ];
 
 /** 문 바로 앞 바닥 — 등장·퇴장 지점. */
-export const DOOR: Point = { x: AISLE_RIGHT, y: 40 };
-
-function at(x: number, y: number): Point {
-  return { x, y };
-}
-
-/** 이어진 점들의 줄 — 이웃한 두 점을 간선으로 잇는다. */
-const PATH_CHAINS: readonly (readonly Point[])[] = [
-  // 벽 앞 복도(왼쪽 → 오른쪽). 0번 노드는 자료실 첫 칸.
-  [
-    17,
-    33,
-    49,
-    AISLE_LEFT,
-    98,
-    104,
-    114,
-    144,
-    158,
-    178,
-    184,
-    190,
-    202,
-    AISLE_RIGHT,
-    260,
-    284,
-  ].map((x) => at(x, WALK_TOP)),
-  // 책상 줄 사이 복도
-  [30, 44, 58, AISLE_LEFT, 104, 144, 184, AISLE_RIGHT].map((x) =>
-    at(x, WALK_MIDDLE),
-  ),
-  [at(AISLE_LEFT, WALK_TOP), at(AISLE_LEFT, WALK_MIDDLE)],
-  [
-    DOOR,
-    ...[WALK_TOP, WALK_MEETING, WALK_MIDDLE, WALK_LOUNGE].map((y) =>
-      at(AISLE_RIGHT, y),
-    ),
-  ],
-  [AISLE_RIGHT, 260, 284].map((x) => at(x, WALK_MEETING)),
-  [AISLE_RIGHT, 238, 254, 270, 286].map((x) => at(x, WALK_LOUNGE)),
-  // 회의 테이블 뒤 칸
-  [at(260, WALK_TOP), at(260, 72)],
-  [at(284, WALK_TOP), at(284, 72)],
-  // 창가·우편함 칸은 벽 앞 복도에서 위로
-  ...[...ZONE_SLOTS.window, ...ZONE_SLOTS.mailbox].map((slot) => [
-    at(slot.x, WALK_TOP),
-    slot,
-  ]),
-  // 좌석은 책상 뒤 복도에서 아래로
-  ...DESKS.map((desk) => [
-    at(desk.seat.x, desk.id < 3 ? WALK_TOP : WALK_MIDDLE),
-    desk.seat,
-  ]),
-];
-
-export const WAYPOINTS: WaypointGraph = buildGraph(PATH_CHAINS);
-
-function place(sprite: string, x: number, y: number): Placement {
-  return { sprite, x, y };
-}
-
-function tiled(
-  sprite: string,
-  top: number,
-  bottom: number,
-  stepX: number,
-  stepY: number,
-): Placement[] {
-  const out: Placement[] = [];
-  for (let y = top; y < bottom; y += stepY) {
-    for (let x = 0; x < OFFICE_WIDTH; x += stepX) out.push(place(sprite, x, y));
-  }
-  return out;
-}
-
-function deskSet(origin: Point): Placement[] {
-  return [
-    place("chair", origin.x + 10, origin.y - 7),
-    place("desk", origin.x, origin.y),
-    place("keyboard", origin.x + 13, origin.y + 2),
-  ];
-}
-
-/** 그리는 순서 = 뒤에서 앞. 모니터는 상태마다 바뀌므로 여기 없다(`DESKS[].monitor`). */
-export const PLACEMENTS: readonly Placement[] = [
-  ...tiled("floor", 2 * TILE, OFFICE_HEIGHT, 32, 16),
-  ...tiled("wall", 0, 2 * TILE, TILE, 2 * TILE),
-  place("rug-meeting", 228, 50),
-  place("rug-lounge", 226, 120),
-  place("doormat", 204, 33),
-  // 벽
-  place("bulletin-board", 66, 8),
-  place("window", 90, 4),
-  place("clock", 126, 9),
-  place("window", 142, 4),
-  place("mailbox", 178, 8),
-  place("door", 206, 2),
-  place("whiteboard", 244, 4),
-  // 자료실·파쇄기
-  place("shelf-a", 2, 8),
-  place("shelf-b", 34, 8),
-  place("shredder", 6, 106),
-  place("cabinet", 6, 140),
-  place("cabinet", 26, 140),
-  place("papers", 30, 136),
-  place("plant", 46, 166),
-  // 책상 2줄×3
-  ...DESK_ORIGINS.flatMap(deskSet),
-  // 회의실
-  place("chair-front", 252, 64),
-  place("chair-front", 276, 64),
-  place("meeting-table", 246, 74),
-  place("papers", 256, 78),
-  place("mug", 280, 79),
-  place("chair", 250, 94),
-  place("chair", 274, 94),
-  // 휴게 공간
-  place("counter", 290, 132),
-  place("coffee-machine", 295, 117),
-  place("sofa", 232, 124),
-  place("coffee-table", 240, 168),
-  place("mug", 258, 168),
-  place("plant", 300, 166),
-  place("plant", 196, 164),
-];
+export const DOOR: Point = { x: 350, y: 40 };

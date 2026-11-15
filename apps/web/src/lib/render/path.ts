@@ -1,11 +1,11 @@
 /**
- * 길 찾기 — 설계 §3.4. `WAYPOINTS`(office-layout.ts) 위에서 가중치 없는
+ * 길 찾기 — 설계 §3.4. `WAYPOINTS`(office-paths.ts) 위에서 가중치 없는
  * BFS(노드 수 최소)로 최단 경로를 구한다. 시작·끝 점은 가장 가까운 노드로
  * 스냅한다.
  */
 
 import type { Point } from "./office-layout.ts";
-import { WAYPOINTS } from "./office-layout.ts";
+import { WAYPOINTS } from "./office-paths.ts";
 
 function same(a: Point, b: Point): boolean {
   return a.x === b.x && a.y === b.y;

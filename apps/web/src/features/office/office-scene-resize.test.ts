@@ -64,8 +64,8 @@ it("ResizeObserver로 host 부모(스크롤 영역) 크기에 맞춰 배율을 �
   const scene = await start(fake, store);
   expect(fake.setScale).toHaveBeenLastCalledWith({
     scale: 1,
-    cssWidth: 320,
-    cssHeight: 192,
+    cssWidth: 480,
+    cssHeight: 288,
   });
   fake.fire();
 
@@ -73,13 +73,13 @@ it("ResizeObserver로 host 부모(스크롤 영역) 크기에 맞춰 배율을 �
   notify();
 
   expect(fake.setScale).toHaveBeenLastCalledWith({
-    scale: 3,
+    scale: 2,
     cssWidth: 960,
     cssHeight: 576,
   });
   const bubble = overlayHost.querySelector<HTMLElement>('[data-part="bubble"]');
   const seatX = DESKS[0]?.seat.x ?? 0;
-  expect(bubble?.style.transform).toContain(`${seatX * 3}px`);
+  expect(bubble?.style.transform).toContain(`${seatX * 2}px`);
   scene.destroy();
   expect(disconnect).toHaveBeenCalledTimes(1);
 });
@@ -94,21 +94,21 @@ it("ResizeObserver가 없으면 window resize로 배율을 다시 정하고, des
     manualStore({ connection: "open", agents: [] }),
   );
 
-  width = 640;
-  window.dispatchEvent(new Event("resize"));
-  expect(fake.setScale).toHaveBeenLastCalledWith({
-    scale: 2,
-    cssWidth: 640,
-    cssHeight: 384,
-  });
-
-  scene.destroy();
   width = 960;
   window.dispatchEvent(new Event("resize"));
   expect(fake.setScale).toHaveBeenLastCalledWith({
     scale: 2,
-    cssWidth: 640,
-    cssHeight: 384,
+    cssWidth: 960,
+    cssHeight: 576,
+  });
+
+  scene.destroy();
+  width = 1920;
+  window.dispatchEvent(new Event("resize"));
+  expect(fake.setScale).toHaveBeenLastCalledWith({
+    scale: 2,
+    cssWidth: 960,
+    cssHeight: 576,
   });
 });
 
@@ -132,8 +132,8 @@ it("dpr(화면 배율)이 바뀌면 matchMedia change 신호로 배율을 다시
       };
     }),
   );
-  width = 640;
-  height = 384;
+  width = 960;
+  height = 576;
   const fake = fakeRenderer();
   const scene = await start(
     fake,
@@ -141,8 +141,8 @@ it("dpr(화면 배율)이 바뀌면 matchMedia change 신호로 배율을 다시
   );
   expect(fake.setScale).toHaveBeenLastCalledWith({
     scale: 2,
-    cssWidth: 640,
-    cssHeight: 384,
+    cssWidth: 960,
+    cssHeight: 576,
   });
 
   dpr = 1.25;
@@ -154,8 +154,8 @@ it("dpr(화면 배율)이 바뀌면 matchMedia change 신호로 배율을 다시
 
   expect(fake.setScale).toHaveBeenLastCalledWith({
     scale: 2,
-    cssWidth: 512,
-    cssHeight: 307.2,
+    cssWidth: 768,
+    cssHeight: 460.8,
   });
 
   scene.destroy();

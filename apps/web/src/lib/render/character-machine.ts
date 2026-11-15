@@ -15,13 +15,13 @@
 import type { AgentView } from "@agent-office/shared/screen";
 import type { CharacterLook } from "./character-look.ts";
 import type { Point, ZoneName } from "./office-layout.ts";
-import { DESKS, DOOR, LOUNGE_SLOTS, TILE } from "./office-layout.ts";
+import { DESKS, DOOR, REST_SLOTS, TILE } from "./office-layout.ts";
 import { moveAlong, routeTo, samePoint } from "./movement.ts";
 import { poseFor } from "./pose-for.ts";
 import type { Seating, ZoneSlots } from "./seating.ts";
 
 export const MIN_POSE_MS = 600;
-export const WALK_TILES_PER_SEC = 3;
+export const WALK_TILES_PER_SEC = 4.5;
 export const MAX_TICK_MS = 250;
 
 const PX_PER_MS = (WALK_TILES_PER_SEC * TILE) / 1000;
@@ -101,7 +101,7 @@ function destination(c: Character, stage: Stage): Point | null {
   if (place.kind === "zone") return zonePoint(c, stage, place.zone);
   dropZone(c, stage);
   if (seat.kind === "desk") return DESKS[seat.deskId]?.seat ?? null;
-  return LOUNGE_SLOTS[seat.slot] ?? null;
+  return REST_SLOTS[seat.slot]?.point ?? null;
 }
 
 /** 첫 snapshot의 캐릭터 — 걷지 않고 처음부터 자리에 있다. */

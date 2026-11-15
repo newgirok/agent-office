@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { Point } from "./office-layout.ts";
-import { TILE, ZONE_SLOTS } from "./office-layout.ts";
+import { DESKS, REST_SLOTS, TILE, ZONE_SLOTS } from "./office-layout.ts";
 import { createSeating, createZoneSlots } from "./seating.ts";
+
+const DESK_COUNT = DESKS.length;
+const LOUNGE_COUNT = REST_SLOTS.length;
 
 function zoneSlotPoint(zone: "library", index: number): Point {
   const point = ZONE_SLOTS[zone][index];
@@ -10,16 +13,22 @@ function zoneSlotPoint(zone: "library", index: number): Point {
 }
 
 describe("createSeating — 설계 §5.5", () => {
-  it("처음 6명은 책상 0~5(본 순서), 7번째는 휴게 0, 11번째는 숨김", () => {
+  it("처음 24명은 책상 0~23(본 순서), 25번째는 휴게 0, 29번째는 숨김", () => {
     const seating = createSeating();
-    const keys = Array.from({ length: 11 }, (_, i) => `agent-${i}`);
+    const keys = Array.from(
+      { length: DESK_COUNT + LOUNGE_COUNT + 1 },
+      (_, i) => `agent-${i}`,
+    );
     const seats = keys.map((key) => seating.add(key));
 
-    expect(seats.slice(0, 6)).toEqual(
-      Array.from({ length: 6 }, (_, deskId) => ({ kind: "desk", deskId })),
+    expect(seats.slice(0, DESK_COUNT)).toEqual(
+      Array.from({ length: DESK_COUNT }, (_, deskId) => ({
+        kind: "desk",
+        deskId,
+      })),
     );
-    expect(seats[6]).toEqual({ kind: "lounge", slot: 0 });
-    expect(seats[10]).toEqual({ kind: "hidden" });
+    expect(seats[DESK_COUNT]).toEqual({ kind: "lounge", slot: 0 });
+    expect(seats[DESK_COUNT + LOUNGE_COUNT]).toEqual({ kind: "hidden" });
   });
 
   it("같은 key를 두 번 add하면 같은 자리를 돌려준다", () => {
@@ -32,31 +41,34 @@ describe("createSeating — 설계 §5.5", () => {
 
   it("책상 key를 remove하면 휴게 공간에서 가장 먼저 온 key가 그 책상으로 올라간다", () => {
     const seating = createSeating();
-    const keys = Array.from({ length: 7 }, (_, i) => `agent-${i}`);
+    const keys = Array.from({ length: DESK_COUNT + 1 }, (_, i) => `agent-${i}`);
     keys.forEach((key) => seating.add(key));
-    // agent-0..5는 책상 0..5, agent-6은 휴게 0.
+    // agent-0..23은 책상 0..23, agent-24는 휴게 0.
 
     seating.remove("agent-2");
 
-    expect(seating.promoted()).toEqual(["agent-6"]);
-    expect(seating.seatOf("agent-6")).toEqual({ kind: "desk", deskId: 2 });
+    expect(seating.promoted()).toEqual(["agent-24"]);
+    expect(seating.seatOf("agent-24")).toEqual({ kind: "desk", deskId: 2 });
     expect(seating.promoted()).toEqual([]);
   });
 
   it("승격은 휴게 칸 번호가 아니라 도착 순서(FIFO)로 고른다", () => {
     const seating = createSeating();
-    const keys = Array.from({ length: 10 }, (_, i) => `agent-${i}`);
+    const keys = Array.from(
+      { length: DESK_COUNT + LOUNGE_COUNT },
+      (_, i) => `agent-${i}`,
+    );
     keys.forEach((key) => seating.add(key));
-    // agent-0..5는 책상 0..5, agent-6..9는 휴게 0..3.
+    // agent-0..23은 책상 0..23, agent-24..27은 휴게 0..3.
 
-    seating.remove("agent-0"); // 책상 0 → 휴게 0의 agent-6이 올라간다(휴게 0이 빔).
-    expect(seating.promoted()).toEqual(["agent-6"]);
+    seating.remove("agent-0"); // 책상 0 → 휴게 0의 agent-24가 올라간다(휴게 0이 빔).
+    expect(seating.promoted()).toEqual(["agent-24"]);
 
-    seating.add("agent-10"); // 빈 휴게 0을 다시 씀 — 칸 번호만 보면 가장 먼저 온 것처럼 보인다.
-    expect(seating.seatOf("agent-10")).toEqual({ kind: "lounge", slot: 0 });
+    seating.add("agent-28"); // 빈 휴게 0을 다시 씀 — 칸 번호만 보면 가장 먼저 온 것처럼 보인다.
+    expect(seating.seatOf("agent-28")).toEqual({ kind: "lounge", slot: 0 });
 
-    seating.remove("agent-1"); // 책상 1 → 실제로 더 먼저 온 agent-7이 올라가야 한다.
-    expect(seating.promoted()).toEqual(["agent-7"]);
+    seating.remove("agent-1"); // 책상 1 → 실제로 더 먼저 온 agent-25가 올라가야 한다.
+    expect(seating.promoted()).toEqual(["agent-25"]);
   });
 
   it("모르는 key로 seatOf를 부르면 던지지 않고 hidden을 돌려준다", () => {
@@ -66,14 +78,18 @@ describe("createSeating — 설계 §5.5", () => {
 
   it("책상이 비면 휴게 1번이 책상으로, 숨김 1번이 그 휴게 칸으로 올라간다", () => {
     const seating = createSeating();
-    const keys = Array.from({ length: 11 }, (_, i) => `agent-${i}`);
+    const keys = Array.from(
+      { length: DESK_COUNT + LOUNGE_COUNT + 1 },
+      (_, i) => `agent-${i}`,
+    );
     keys.forEach((key) => seating.add(key));
-    expect(seating.seatOf("agent-10")).toEqual({ kind: "hidden" }); // 11번째.
+    const hidden = `agent-${DESK_COUNT + LOUNGE_COUNT}`;
+    expect(seating.seatOf(hidden)).toEqual({ kind: "hidden" }); // 29번째.
 
     seating.remove("agent-2"); // 책상 2.
 
-    expect(seating.seatOf("agent-6")).toEqual({ kind: "desk", deskId: 2 }); // 7번째 → 책상.
-    expect(seating.seatOf("agent-10")).toEqual({ kind: "lounge", slot: 0 }); // 11번째 → 휴게.
+    expect(seating.seatOf("agent-24")).toEqual({ kind: "desk", deskId: 2 }); // 25번째 → 책상.
+    expect(seating.seatOf(hidden)).toEqual({ kind: "lounge", slot: 0 }); // 29번째 → 휴게.
   });
 });
 

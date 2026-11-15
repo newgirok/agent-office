@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { fitDeviceScale } from "./scale.ts";
 
-describe("fitDeviceScale", () => {
+describe("fitDeviceScale — 사무실 480×288 기준", () => {
   it.each([
-    [640, 384, 1, 2, 640, 384],
-    [640, 384, 1.25, 2, 512, 307.2],
-    [800, 480, 1.25, 3, 768, 460.8],
-    [960, 576, 1.5, 4, 853.3333333333334, 512],
-    [100, 100, 2, 1, 160, 96],
+    [960, 576, 1, 2, 960, 576],
+    [960, 576, 1.25, 2, 768, 460.8],
+    [480, 288, 1, 1, 480, 288],
+    [1440, 864, 1, 3, 1440, 864],
+    [100, 100, 2, 1, 240, 144],
   ])(
     "(%i, %i, dpr %p) → 배율 %i, css %p×%p",
     (cssWidth, cssHeight, dpr, scale, outWidth, outHeight) => {
@@ -19,15 +19,15 @@ describe("fitDeviceScale", () => {
   );
 
   it("dpr이 0·NaN이면 1로 다룬다", () => {
-    expect(fitDeviceScale(640, 384, 0)).toEqual({
-      scale: 2,
-      cssWidth: 640,
-      cssHeight: 384,
+    expect(fitDeviceScale(480, 288, 0)).toEqual({
+      scale: 1,
+      cssWidth: 480,
+      cssHeight: 288,
     });
-    expect(fitDeviceScale(640, 384, Number.NaN)).toEqual({
-      scale: 2,
-      cssWidth: 640,
-      cssHeight: 384,
+    expect(fitDeviceScale(480, 288, Number.NaN)).toEqual({
+      scale: 1,
+      cssWidth: 480,
+      cssHeight: 288,
     });
   });
 
