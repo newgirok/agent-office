@@ -14,11 +14,14 @@ const MAX_WALK_LEVELS = 64;
 const MAX_READ_BYTES = 4096;
 const CACHE_TTL_MS = 30_000;
 const MAX_CACHE_ENTRIES = 256;
+/** Windows 최대 경로 길이(32767, `\\?\` 접두 기준)를 넘는 cwd는 fs를 건드리지 않는다. */
+const MAX_CWD_LENGTH = 32_767;
 
 /**
  * UNC 경로(`\\host\share\...`·`//host/share/...`)나 Windows 장치 경로(`\\?\...`·`\\.\...`)는
  * 전부 구분자 두 개로 시작한다. 이 꼴이면 `statSync`가 SMB로 네트워크 접속을 시도해 수십 초
- * 멈출 수 있으므로(S7) `locateGit`이 fs를 아예 건드리지 않고 `null`을 돌려준다.
+ * 멈출 수 있으므로(S7) `locateGit`이 fs를 아예 건드리지 않고 `null`을 돌려준다. `.git` 파일의
+ * `gitdir:` 값이 이 꼴일 때도 같은 이유로 따라가지 않는다.
  */
 const UNC_OR_DEVICE_PATH_PATTERN = /^[\\/]{2}/;
 
@@ -52,7 +55,7 @@ export interface GitLocation {
 
 /** `cwd`에서 위로 올라가며 `.git`을 찾는다. */
 export function locateGit(cwd: string): GitLocation | null {
-  if (UNC_OR_DEVICE_PATH_PATTERN.test(cwd)) {
+  if (UNC_OR_DEVICE_PATH_PATTERN.test(cwd) || cwd.length > MAX_CWD_LENGTH) {
     return null;
   }
   let dir = resolve(cwd);
@@ -82,6 +85,9 @@ export function locateGit(cwd: string): GitLocation | null {
       const gitDir = isAbsolute(rawGitDir)
         ? rawGitDir
         : resolve(dir, rawGitDir);
+      if (UNC_OR_DEVICE_PATH_PATTERN.test(gitDir)) {
+        return null;
+      }
       return { dir, gitDir };
     }
 

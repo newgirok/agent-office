@@ -6,12 +6,13 @@ import { createBranchReader, locateGit, readGitBranch } from "./git-branch.ts";
 
 /**
  * UNC·장치 경로(`\\host\share\x` 꼴)는 `locateGit`이 fs를 아예 건드리지 않아야 한다(S7 —
- * 실제 SMB 접속을 막기 위해). 이를 검증하려면 `statSync` 호출 자체를 가로채야 하는데, 실제
- * 네트워크 호스트에 접근하면 테스트가 느려지거나 걸릴 수 있으므로 UNC 꼴 경로는 절대 실제
- * `fs`로 넘기지 않고 ENOENT로만 흉내 낸다(그 밖의 경로는 실제 `fs`로 그대로 넘겨 기존
- * 테스트 동작은 바꾸지 않는다).
+ * 실제 SMB 접속을 막기 위해). 이를 검증하려면 `statSync`·`openSync` 호출 자체를 가로채야
+ * 하는데, 실제 네트워크 호스트에 접근하면 테스트가 느려지거나 걸릴 수 있으므로 UNC 꼴 경로는
+ * 절대 실제 `fs`로 넘기지 않고 ENOENT로만 흉내 낸다(그 밖의 경로는 실제 `fs`로 그대로 넘겨
+ * 기존 테스트 동작은 바꾸지 않는다).
  */
 const statSyncCalls: string[] = [];
+const openSyncCalls: string[] = [];
 const UNC_LIKE_PATTERN = /^[\\/]{2}/;
 
 vi.mock("node:fs", async (importOriginal) => {
@@ -28,11 +29,22 @@ vi.mock("node:fs", async (importOriginal) => {
       }
       return actual.statSync(...args);
     },
+    openSync: (...args: Parameters<typeof actual.openSync>) => {
+      const target = String(args[0]);
+      openSyncCalls.push(target);
+      if (UNC_LIKE_PATTERN.test(target)) {
+        const error = new Error("ENOENT (test stub)") as NodeJS.ErrnoException;
+        error.code = "ENOENT";
+        throw error;
+      }
+      return actual.openSync(...args);
+    },
   };
 });
 
 beforeEach(() => {
   statSyncCalls.length = 0;
+  openSyncCalls.length = 0;
 });
 
 const dirs: string[] = [];
@@ -156,6 +168,46 @@ describe("locateGit - UNC·장치 경로", () => {
   it("Windows 장치 경로(\\\\.\\C:\\x)도 fs를 건드리지 않고 null", () => {
     expect(locateGit("\\\\.\\C:\\x")).toBeNull();
     expect(statSyncCalls).toEqual([]);
+  });
+
+  it("cwd가 Windows 최대 경로 길이(32767)를 넘으면 fs를 건드리지 않고 null", () => {
+    const longCwd = "C:\\" + "a".repeat(32_767);
+    expect(locateGit(longCwd)).toBeNull();
+    expect(statSyncCalls).toEqual([]);
+  });
+});
+
+describe("locateGit - gitdir:가 UNC·장치 경로", () => {
+  it("gitdir: \\\\host\\share\\x 면 null을 돌려주고 그 경로를 열지 않는다", () => {
+    const worktreeDir = makeTempDir();
+    writeFileSync(join(worktreeDir, ".git"), "gitdir: \\\\host\\share\\x\n");
+
+    expect(locateGit(worktreeDir)).toBeNull();
+    expect(openSyncCalls).not.toContain(join("\\\\host\\share\\x", "HEAD"));
+  });
+
+  it("gitdir: //host/x (슬래시) 면 null을 돌려주고 그 경로를 열지 않는다", () => {
+    const worktreeDir = makeTempDir();
+    writeFileSync(join(worktreeDir, ".git"), "gitdir: //host/x\n");
+
+    expect(locateGit(worktreeDir)).toBeNull();
+    expect(openSyncCalls).not.toContain(join("//host/x", "HEAD"));
+  });
+
+  it("gitdir: \\\\?\\C:\\x (장치 경로) 면 null을 돌려주고 그 경로를 열지 않는다", () => {
+    const worktreeDir = makeTempDir();
+    writeFileSync(join(worktreeDir, ".git"), "gitdir: \\\\?\\C:\\x\n");
+
+    expect(locateGit(worktreeDir)).toBeNull();
+    expect(openSyncCalls).not.toContain(join("\\\\?\\C:\\x", "HEAD"));
+  });
+
+  it("readGitBranch도 gitdir:가 UNC면 null을 돌려주고 그 경로로 HEAD를 읽지 않는다", () => {
+    const worktreeDir = makeTempDir();
+    writeFileSync(join(worktreeDir, ".git"), "gitdir: \\\\host\\share\\x\n");
+
+    expect(readGitBranch(worktreeDir)).toBeNull();
+    expect(openSyncCalls).not.toContain(join("\\\\host\\share\\x", "HEAD"));
   });
 });
 
