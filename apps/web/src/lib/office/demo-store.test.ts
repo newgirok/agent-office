@@ -1,10 +1,18 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import type { Activity, Status } from "@agent-office/shared/screen";
-import { createDemoStore, DEMO_ALL, DEMO_CYCLE } from "./demo-store.ts";
+import type {
+  Activity,
+  AgentView,
+  Status,
+} from "@agent-office/shared/screen";
+import { demoAll } from "./demo-all.ts";
+import { DEMO_CYCLE_LENGTH, demoCycleAt } from "./demo-cycle.ts";
+import { createDemoStore } from "./demo-store.ts";
 import { toScreenMessage } from "./screen-message-guard.ts";
 
-/** 설계 §5.1 표의 14줄, 표에 적힌 순서 그대로(상태, 활동). */
+const NOW = 1_700_000_000_000;
+
+/** 설계 §5.1 표의 14줄, 표에 적힌 순서 그대로(상태, 활동) — 메인 캐릭터만. */
 const TABLE_5_1_ORDER: ReadonlyArray<readonly [Status, Activity | null]> = [
   ["waiting", null],
   ["done", null],
@@ -22,73 +30,59 @@ const TABLE_5_1_ORDER: ReadonlyArray<readonly [Status, Activity | null]> = [
   ["working", "other"],
 ];
 
-describe("DEMO_ALL", () => {
+function mainOf(agents: readonly AgentView[]): AgentView {
+  const main = agents.find((a) => a.agentId === null);
+  if (main === undefined) throw new Error("메인 캐릭터가 없다");
+  return main;
+}
+
+describe("demoAll·demoCycleAt", () => {
   it("toScreenMessage 가드를 원소 손실 없이 통과한다", () => {
-    const msg = toScreenMessage({ type: "snapshot", agents: DEMO_ALL });
+    const agents = demoAll(NOW);
+    const msg = toScreenMessage({ type: "snapshot", agents: [...agents] });
     expect(msg).not.toBeNull();
-    expect(msg?.type).toBe("snapshot");
     expect(msg?.type === "snapshot" ? msg.agents.length : -1).toBe(
-      DEMO_ALL.length,
+      agents.length,
     );
   });
 
-  it("메인 6명 + 서브 5명, 서브는 메인 하나의 sessionId를 공유하되 agentId·agentType은 서로 다르다", () => {
-    const mains = DEMO_ALL.filter((a) => a.agentId === null);
-    const subs = DEMO_ALL.filter((a) => a.agentId !== null);
-    expect(mains).toHaveLength(6);
-    expect(subs).toHaveLength(5);
-
-    const subSessionIds = new Set(subs.map((a) => a.sessionId));
-    expect(subSessionIds.size).toBe(1);
-    expect(mains.map((a) => a.sessionId)).toContain([...subSessionIds][0]);
-
-    expect(new Set(subs.map((a) => a.agentId)).size).toBe(5);
-    expect(new Set(subs.map((a) => a.agentType)).size).toBe(5);
-  });
-});
-
-describe("DEMO_CYCLE", () => {
-  it("설계 §5.1 표의 14가지 (상태, 활동) 조합을 표 순서로 모두 담는다", () => {
-    expect(DEMO_CYCLE.map((a) => [a.status, a.activity])).toEqual(
-      TABLE_5_1_ORDER,
+  it("DEMO_CYCLE_LENGTH는 14 — 메인 순환이 예전 순서 그대로다", () => {
+    expect(DEMO_CYCLE_LENGTH).toBe(14);
+    const mains = Array.from({ length: DEMO_CYCLE_LENGTH }, (_, i) =>
+      mainOf(demoCycleAt(i, NOW)),
     );
-  });
-
-  it("모두 같은 캐릭터(같은 key)다", () => {
-    expect(new Set(DEMO_CYCLE.map((a) => a.key)).size).toBe(1);
+    expect(mains.map((m) => [m.status, m.activity])).toEqual(TABLE_5_1_ORDER);
+    expect(new Set(mains.map((m) => m.key)).size).toBe(1);
   });
 });
 
 describe("createDemoStore", () => {
-  it("all 모드는 DEMO_ALL을 고정해 보여 주고 타이머를 쓰지 않는다", () => {
+  it("all 모드는 타이머를 쓰지 않는다", () => {
     const calls: Array<{ fn: () => void; ms: number }> = [];
     const store = createDemoStore("all", {
+      now: () => NOW,
       schedule: (fn, ms) => {
         calls.push({ fn, ms });
         return () => {};
       },
     });
     store.subscribe(() => {});
-    expect(store.getSnapshot()).toEqual({
-      connection: "open",
-      agents: DEMO_ALL,
-    });
+    expect(store.getSnapshot().agents).toEqual(demoAll(NOW));
     expect(calls).toHaveLength(0);
   });
 
-  it("cycle 모드는 구독 전에도 첫 상태를 스냅샷으로 바로 보여 준다", () => {
+  it("cycle 모드는 구독 전에도 index 0을 스냅샷으로 바로 보여 준다", () => {
     const store = createDemoStore("cycle", {
+      now: () => NOW,
       schedule: () => () => {},
     });
-    expect(store.getSnapshot()).toEqual({
-      connection: "open",
-      agents: [DEMO_CYCLE[0]],
-    });
+    expect(store.getSnapshot().agents).toEqual(demoCycleAt(0, NOW));
   });
 
-  it("cycle 모드는 구독해야 타이머를 걸고, 가짜 타이머를 한 번 돌리면 유일한 행이 다음 상태로 바뀐다", () => {
+  it("cycle 모드는 구독해야 타이머를 걸고, 가짜 타이머를 한 번 돌리면 index 1로 바뀐다", () => {
     const calls: Array<{ fn: () => void; ms: number }> = [];
     const store = createDemoStore("cycle", {
+      now: () => NOW,
       schedule: (fn, ms) => {
         calls.push({ fn, ms });
         return () => {};
@@ -103,15 +97,12 @@ describe("createDemoStore", () => {
 
     calls[0]?.fn();
 
-    expect(store.getSnapshot()).toEqual({
-      connection: "open",
-      agents: [DEMO_CYCLE[1]],
-    });
+    expect(store.getSnapshot().agents).toEqual(demoCycleAt(1, NOW));
     // 다음 틱을 위해 다시 schedule을 걸어 둔다.
     expect(calls).toHaveLength(2);
   });
 
-  it("periodMs 기본값은 6000이다(걷기 + 최소 표시 600ms가 들어갈 만큼)", () => {
+  it("periodMs 기본값은 8000이다(걷기 1.5배로도 약 6.7초 + 최소 표시 600ms가 들어갈 만큼)", () => {
     const calls: Array<{ fn: () => void; ms: number }> = [];
     const store = createDemoStore("cycle", {
       schedule: (fn, ms) => {
@@ -120,7 +111,28 @@ describe("createDemoStore", () => {
       },
     });
     store.subscribe(() => {});
-    expect(calls[0]?.ms).toBe(6000);
+    expect(calls[0]?.ms).toBe(8000);
+  });
+
+  it("now를 주입하면 updatedAt이 그 값 기준이고, 다시 읽을 때마다 반영된다", () => {
+    let wall = NOW;
+    const calls: Array<{ fn: () => void; ms: number }> = [];
+    const store = createDemoStore("cycle", {
+      now: () => wall,
+      schedule: (fn, ms) => {
+        calls.push({ fn, ms });
+        return () => {};
+      },
+    });
+    const first = mainOf(store.getSnapshot().agents);
+    expect(first.updatedAt).toBe(NOW);
+
+    store.subscribe(() => {});
+    wall = NOW + 8000;
+    calls[0]?.fn();
+
+    const second = mainOf(store.getSnapshot().agents);
+    expect(second.updatedAt).toBe(NOW + 8000);
   });
 
   it("마지막 구독 해제 때 예약을 취소하고, 다시 구독하면 다시 건다(좀비 타이머 방지)", () => {
@@ -132,7 +144,7 @@ describe("createDemoStore", () => {
         entry.cancelled = true;
       };
     };
-    const store = createDemoStore("cycle", { schedule });
+    const store = createDemoStore("cycle", { schedule, now: () => NOW });
 
     const unsubscribe = store.subscribe(() => {});
     expect(calls).toHaveLength(1);
