@@ -8,11 +8,34 @@
 import type { Status } from "@agent-office/shared/screen";
 import type { Anchor } from "./overlay-anchor.ts";
 import { TAIL_INSET, anchor } from "./overlay-anchor.ts";
-import {
-  BUBBLE_BOX_HEIGHT,
-  boxFromAnchor,
-  type Rect,
-} from "./overlay-titlebar.ts";
+
+/** `.bubble`의 CSS 높이(line-height+padding+border, overlay.module.css) — 말풍선끼리
+ * 겹치는지 재는 상자 높이. */
+export const BUBBLE_BOX_HEIGHT = 22;
+
+export interface Rect {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** `at`(정렬 기준점·정렬)·고정 폭·높이로 요소의 가로·세로 범위(Rect)를 만든다.
+ * `top`은 요소의 위쪽 끝 y. */
+export function boxFromAnchor(
+  at: Anchor,
+  width: number,
+  top: number,
+  height: number,
+): Rect {
+  const x =
+    at.align === "start"
+      ? at.x
+      : at.align === "end"
+        ? at.x - width
+        : at.x - width / 2;
+  return { x, y: top, width, height };
+}
 
 /** waiting 0, failed 1, 리드 working 2, 멤버 working 3, 그 밖(done·idle) 4. */
 export function bubbleRank(status: Status, lead: boolean): number {
@@ -28,7 +51,7 @@ export interface BubbleRequest {
   readonly updatedAt: number;
   /** 주인(캐릭터) x, 화면(배율 곱) px. */
   readonly x: number;
-  /** 띠 피하기 전 말풍선 아래끝, 화면 px. */
+  /** 말풍선 아래끝, 화면 px. */
   readonly head: number;
   /** 잰 폭을 최대 폭으로 자른 값, CSS px. */
   readonly width: number;
@@ -36,7 +59,7 @@ export interface BubbleRequest {
 
 export interface BubblePlacement {
   readonly anchor: Anchor;
-  /** 띠 피하기까지 거친 최종 말풍선 아래끝. */
+  /** 말풍선 아래끝(요청 그대로). */
   readonly head: number;
 }
 
@@ -79,20 +102,13 @@ function candidatesFor(
   ];
 }
 
-function tryPlace(
-  at: Anchor,
-  req: BubbleRequest,
-  officeWidth: number,
-  avoid: (at: Anchor, width: number, rawHead: number) => number,
-): { readonly head: number; readonly box: Rect } | null {
-  const head = avoid(at, req.width, req.head);
-  const box = boxFromAnchor(
+function bubbleBox(at: Anchor, req: BubbleRequest): Rect {
+  return boxFromAnchor(
     at,
     req.width,
-    head - BUBBLE_BOX_HEIGHT,
+    req.head - BUBBLE_BOX_HEIGHT,
     BUBBLE_BOX_HEIGHT,
   );
-  return inBounds(box, officeWidth) ? { head, box } : null;
 }
 
 export function layoutBubbles(
@@ -101,42 +117,30 @@ export function layoutBubbles(
     officeWidth: number;
     maxWidth: number;
     shownBefore: ReadonlySet<string>;
-    avoid: (at: Anchor, width: number, rawHead: number) => number;
   },
 ): ReadonlyMap<string, BubblePlacement> {
-  const { officeWidth, maxWidth, shownBefore, avoid } = options;
+  const { officeWidth, maxWidth, shownBefore } = options;
   const ordered = [...requests].sort((a, b) => order(a, b, shownBefore));
   const placedBoxes: Rect[] = [];
   const result = new Map<string, BubblePlacement>();
 
   for (const req of ordered) {
     const candidates = candidatesFor(req.x, maxWidth, officeWidth);
-    let picked: {
-      readonly at: Anchor;
-      readonly head: number;
-      readonly box: Rect;
-    } | null = null;
+    let picked: { readonly at: Anchor; readonly box: Rect } | null = null;
     for (const at of candidates) {
-      const tried = tryPlace(at, req, officeWidth, avoid);
-      if (tried === null) continue;
-      if (placedBoxes.some((p) => overlaps(tried.box, p))) continue;
-      picked = { at, ...tried };
+      const box = bubbleBox(at, req);
+      if (!inBounds(box, officeWidth)) continue;
+      if (placedBoxes.some((p) => overlaps(box, p))) continue;
+      picked = { at, box };
       break;
     }
     if (picked === null) {
       if (req.rank !== 0) continue; // waiting이 아니면 숨긴다.
       const at = candidates[0];
-      const head = avoid(at, req.width, req.head);
-      const box = boxFromAnchor(
-        at,
-        req.width,
-        head - BUBBLE_BOX_HEIGHT,
-        BUBBLE_BOX_HEIGHT,
-      );
-      picked = { at, head, box };
+      picked = { at, box: bubbleBox(at, req) };
     }
     placedBoxes.push(picked.box);
-    result.set(req.key, { anchor: picked.at, head: picked.head });
+    result.set(req.key, { anchor: picked.at, head: req.head });
   }
   return result;
 }

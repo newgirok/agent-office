@@ -18,12 +18,10 @@ import {
 import type { Point, Size } from "./office-layout.ts";
 import type { Tag } from "./overlay-tag.ts";
 import { makeTag, write } from "./overlay-tag.ts";
-import { avoidTitlebarOverlay, type Rect } from "./overlay-titlebar.ts";
 import styles from "./overlay.module.css";
 
 export interface SignOverlay {
   update(board: OfficeBoard, scale: number): void;
-  setForbidden(rect: Rect | null): void;
   destroy(): void;
 }
 
@@ -49,43 +47,18 @@ function safeScale(scale: number): number {
   return Number.isFinite(scale) && scale > 0 ? scale : 1;
 }
 
-/** `+N`·`+N팀` 판 가운데(설계 §3.5) — `origin`·`size`(논리 px)로 상자를 만들어
- * 창 버튼 띠를 피한 뒤, 그 상자 가운데에 요소를 둔다. */
-function centeredTransform(
-  origin: Point,
-  size: Size,
-  scale: number,
-  forbidden: Rect | null,
-): string {
-  const box: Rect = {
-    x: origin.x * scale,
-    y: origin.y * scale,
-    width: size.width * scale,
-    height: size.height * scale,
-  };
-  const top = avoidTitlebarOverlay(box, forbidden);
-  const cx = box.x + box.width / 2;
-  const cy = top + box.height / 2;
+/** `+N`·`+N팀` 판 가운데(설계 §3.5) — `origin`·`size`(논리 px)로 만든 상자 가운데에
+ * 요소를 둔다. */
+function centeredTransform(origin: Point, size: Size, scale: number): string {
+  const cx = origin.x * scale + (size.width * scale) / 2;
+  const cy = origin.y * scale + (size.height * scale) / 2;
   return `translate(${cx}px, ${cy}px) translate(-50%, -50%)`;
 }
 
-/** 팻말 왼쪽 위(설계 §3.5) — `(ZONE_SIGNS[z].x + 2) × 배율`, `ZONE_SIGNS[z].y × 배율`,
- * 창 버튼 띠를 피해 아래로 밀 수 있다(x는 그대로). */
-function signTransform(
-  origin: Point,
-  maxWidth: number,
-  scale: number,
-  forbidden: Rect | null,
-): string {
+/** 팻말 왼쪽 위(설계 §3.5) — `(ZONE_SIGNS[z].x + 2) × 배율`, `ZONE_SIGNS[z].y × 배율`. */
+function signTransform(origin: Point, scale: number): string {
   const x = (origin.x + SIGN_INSET) * scale;
-  const box: Rect = {
-    x,
-    y: origin.y * scale,
-    width: maxWidth,
-    height: SIGN_SIZE.height * scale,
-  };
-  const top = avoidTitlebarOverlay(box, forbidden);
-  return `translate(${x}px, ${top}px)`;
+  return `translate(${x}px, ${origin.y * scale}px)`;
 }
 
 function countText(hidden: number, waiting: boolean, suffix: string): string {
@@ -93,7 +66,6 @@ function countText(hidden: number, waiting: boolean, suffix: string): string {
 }
 
 export function createSignOverlay(container: HTMLElement): SignOverlay {
-  let forbidden: Rect | null = null;
   const signs: Tag[] = [];
   const overflows: Tag[] = [];
   for (let z = 0; z < ZONE_COUNT; z += 1) {
@@ -123,7 +95,7 @@ export function createSignOverlay(container: HTMLElement): SignOverlay {
     const maxWidth = SIGN_TEXT_WIDTH * scale;
     write(sign, {
       text: zone?.name ?? "",
-      transform: signTransform(signOrigin, maxWidth, scale, forbidden),
+      transform: signTransform(signOrigin, scale),
       className: SIGN_CLASS,
       hidden: zone === null,
       zIndex: "",
@@ -132,12 +104,7 @@ export function createSignOverlay(container: HTMLElement): SignOverlay {
     const hidden = zone?.hidden ?? 0;
     write(overflow, {
       text: zone === null ? "" : countText(hidden, zone.hiddenWaiting, ""),
-      transform: centeredTransform(
-        overflowOrigin,
-        ZONE_OVERFLOW_SIZE,
-        scale,
-        forbidden,
-      ),
+      transform: centeredTransform(overflowOrigin, ZONE_OVERFLOW_SIZE, scale),
       className: countClass(zone?.hiddenWaiting ?? false),
       hidden: zone === null || hidden === 0,
       zIndex: "",
@@ -151,20 +118,12 @@ export function createSignOverlay(container: HTMLElement): SignOverlay {
       for (let z = 0; z < ZONE_COUNT; z += 1) writeZone(z, board, safe);
       write(teamOverflow, {
         text: countText(board.hiddenTeams, board.hiddenTeamsWaiting, "팀"),
-        transform: centeredTransform(
-          TEAM_OVERFLOW,
-          TEAM_OVERFLOW_SIZE,
-          safe,
-          forbidden,
-        ),
+        transform: centeredTransform(TEAM_OVERFLOW, TEAM_OVERFLOW_SIZE, safe),
         className: countClass(board.hiddenTeamsWaiting),
         hidden: board.hiddenTeams === 0,
         zIndex: "",
         maxWidth: TEAM_OVERFLOW_SIZE.width * safe,
       });
-    },
-    setForbidden(rect) {
-      forbidden = rect;
     },
     destroy() {
       for (const tag of [...signs, ...overflows, teamOverflow]) tag.el.remove();

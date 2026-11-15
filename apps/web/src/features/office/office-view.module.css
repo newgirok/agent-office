@@ -39,17 +39,23 @@
   font-family: monospace;
 }
 
-/* 앱 모드(설계 §3.7) — 사무실이 창 전체(가운데), 남는 공간은 바닥색(palette.ts L).
-   전체가 끌기 영역 — 타입 선언이 없는 속성이라 CSS에만 둔다(TS/lint 밖). */
+/* 앱 모드(설계 §3.7) — 창 전체를 위 제목 표시줄 띠(app-title-bar.module.css)와 그 아래
+   사무실 영역으로 나눈다. 사무실은 남는 영역 가운데, 남는 공간은 바닥색(palette.ts L).
+   끌기 영역은 띠뿐이다(사무실 영역은 끌지 않음). */
+.appWindow {
+  display: flex;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+}
+
 .appViewport {
   position: relative;
   display: flex;
-  width: 100vw;
-  height: 100vh;
+  flex: 1 1 auto;
   min-height: 288px;
   overflow: hidden;
   background: #c98e57;
-  -webkit-app-region: drag;
 }
 
 .reconnecting {

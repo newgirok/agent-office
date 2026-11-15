@@ -24,13 +24,11 @@ import {
 } from "./overlay-bubble.ts";
 import type { Entry } from "./overlay-tag.ts";
 import { makeTag, write } from "./overlay-tag.ts";
-import { createTitlebarAvoider, type Rect } from "./overlay-titlebar.ts";
 import { createTextMeasurer, offscreenMeasure } from "./text-measure.ts";
 import styles from "./overlay.module.css";
 
 export interface Overlay {
   update(frames: readonly CharacterFrame[], scale: number): void;
-  setForbidden(rect: Rect | null): void; // 창 버튼 띠(Ruling 24) — 바뀔 때만.
   destroy(): void;
 }
 
@@ -86,7 +84,6 @@ export function createOverlay(
   options?: { measure?: (text: string, status: Status) => number },
 ): Overlay {
   const entries = new Map<string, Entry>();
-  const titlebar = createTitlebarAvoider();
   const measure = options?.measure ?? createTextMeasurer(offscreenMeasure());
   // 지난 update에 자리를 받은 key — 같은 순위에서 깜빡임(좌우로 튐)을 막는다.
   let shownBefore = new Set<string>();
@@ -112,8 +109,7 @@ export function createOverlay(
   ): void {
     const labelMaxWidth = LABEL_MAX_LOGICAL * scale;
     const labelAt: Anchor = { x: (f.x - 2) * scale, align: "start" };
-    const rawFoot = (f.y + LABEL_GAP) * scale;
-    const foot = titlebar.footY(labelAt, labelMaxWidth, rawFoot);
+    const foot = (f.y + LABEL_GAP) * scale;
     write(entry.label, {
       text: f.label,
       transform: `translate(${labelAt.x}px, ${foot}px)`,
@@ -151,7 +147,6 @@ export function createOverlay(
         officeWidth,
         maxWidth,
         shownBefore,
-        avoid: titlebar.headY,
       });
       for (const p of prepared) {
         writeBubbleEntry(p, placements.get(p.f.key), maxWidth);
@@ -164,7 +159,6 @@ export function createOverlay(
         entries.delete(key);
       }
     },
-    setForbidden: titlebar.setForbidden,
     destroy() {
       for (const entry of entries.values()) removeEntry(entry);
       entries.clear();

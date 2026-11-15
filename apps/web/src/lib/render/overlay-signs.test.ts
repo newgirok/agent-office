@@ -3,7 +3,6 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { OfficeBoard } from "./team-seating.ts";
 import { createSignOverlay, type SignOverlay } from "./overlay-signs.ts";
-import { TITLEBAR_AVOID_MARGIN, type Rect } from "./overlay-titlebar.ts";
 
 let container: HTMLDivElement;
 let overlay: SignOverlay;
@@ -115,20 +114,6 @@ it("배율 1에서 팻말 maxWidth 60px, 배율 2에서 120px·transform에 188p
   overlay.update(withZone0, 2);
   expect(signOf(0).style.maxWidth).toBe("120px");
   expect(signOf(0).style.transform).toContain("188px");
-});
-
-it("setForbidden이 +N팀 상자를 덮으면 그 아래로 내려간다", () => {
-  overlay.update(board({ hiddenTeams: 1 }), 2);
-  const before = teamOverflowOf().style.transform;
-
-  const forbidden: Rect = { x: 0, y: 0, width: 2000, height: 100 };
-  overlay.setForbidden(forbidden);
-  overlay.update(board({ hiddenTeams: 1 }), 2);
-
-  expect(teamOverflowOf().style.transform).not.toBe(before);
-  const match = /, (-?[\d.]+)px\)/.exec(teamOverflowOf().style.transform);
-  const y = match?.[1] === undefined ? Number.NaN : Number(match[1]);
-  expect(y).toBeGreaterThanOrEqual(forbidden.height + TITLEBAR_AVOID_MARGIN);
 });
 
 it("같은 board로 두 번 update하면 DOM에 다시 쓰지 않는다", () => {

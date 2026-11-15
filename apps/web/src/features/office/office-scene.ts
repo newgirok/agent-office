@@ -15,7 +15,6 @@ import { createDirector } from "../../lib/render/director.ts";
 import { OFFICE_WIDTH } from "../../lib/render/office-layout.ts";
 import { createOverlay } from "../../lib/render/overlay.ts";
 import { createSignOverlay } from "../../lib/render/overlay-signs.ts";
-import { controlsOverlayRect } from "../../lib/render/overlay-titlebar.ts";
 import type { OfficeRenderer } from "../../lib/render/pixi-renderer.ts";
 import { fitDeviceScale } from "../../lib/render/scale.ts";
 
@@ -168,19 +167,6 @@ function attach(
   cleanups.push(store.subscribe(() => feed(store.getSnapshot().agents)));
   feed(store.getSnapshot().agents);
 
-  // 앱 모드(Electron titleBarOverlay)에서만 있다 — 브라우저면 금지 영역 없음(Ruling 24).
-  const wco = view?.navigator.windowControlsOverlay;
-  function updateForbidden(): void {
-    const windowWidth = view?.innerWidth ?? host.getBoundingClientRect().right;
-    const rect = controlsOverlayRect(
-      wco,
-      host.getBoundingClientRect(),
-      windowWidth,
-    );
-    overlay.setForbidden(rect);
-    signs.setForbidden(rect);
-  }
-
   function resize(): void {
     // fitDeviceScale과 같은 안전한 dpr(0·NaN → 1)을 alignToDevicePixel에도 넘긴다.
     const rawDpr = view?.devicePixelRatio ?? 1;
@@ -193,16 +179,11 @@ function attach(
     scale = fit.cssWidth / OFFICE_WIDTH;
     renderer.setScale(fit);
     alignToDevicePixel(host, dpr);
-    updateForbidden();
     overlay.update(frames, scale);
     signs.update(director.board(), scale);
   }
   cleanups.push(watchSize(viewport, resize));
   cleanups.push(watchDpr(view, resize));
-  if (wco !== undefined) {
-    wco.addEventListener("geometrychange", resize);
-    cleanups.push(() => wco.removeEventListener("geometrychange", resize));
-  }
   resize();
 
   renderer.ticker.add(() => {

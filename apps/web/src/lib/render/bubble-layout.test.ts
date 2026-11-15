@@ -2,6 +2,7 @@
 import { expect, it } from "vitest";
 import type { Anchor } from "./overlay-anchor.ts";
 import {
+  boxFromAnchor,
   bubbleRank,
   layoutBubbles,
   type BubbleRequest,
@@ -11,11 +12,6 @@ const OFFICE_WIDTH = 960;
 const MAX_WIDTH = 192;
 const WIDTH = 150;
 const NONE = new Set<string>();
-
-/** `avoid`는 그대로 돌려준다 — 창 버튼 띠는 이 테스트의 관심사가 아니다. */
-function passthroughAvoid(...args: [Anchor, number, number]): number {
-  return args[2];
-}
 
 function req(over: Partial<BubbleRequest> = {}): BubbleRequest {
   return {
@@ -31,16 +27,12 @@ function req(over: Partial<BubbleRequest> = {}): BubbleRequest {
 
 function layout(
   requests: readonly BubbleRequest[],
-  options: {
-    shownBefore?: ReadonlySet<string>;
-    avoid?: (at: Anchor, width: number, rawHead: number) => number;
-  } = {},
+  options: { shownBefore?: ReadonlySet<string> } = {},
 ): ReadonlyMap<string, { anchor: Anchor; head: number }> {
   return layoutBubbles(requests, {
     officeWidth: OFFICE_WIDTH,
     maxWidth: MAX_WIDTH,
     shownBefore: options.shownBefore ?? NONE,
-    avoid: options.avoid ?? passthroughAvoid,
   });
 }
 
@@ -129,21 +121,23 @@ it("x 5의 ③ 후보(왼쪽 펼침, end)는 상자가 사무실 밖이라 버�
   expect(result.has("b")).toBe(false);
 });
 
-it("avoid가 아래로 민 상자끼리 겹치면 겹침으로 셈 — 원래 head가 달라도", () => {
-  // a·b는 원래 head(세로 줄)가 멀어 안 겹칠 테지만, avoid(띠 피하기)가 둘 다
-  // 같은 자리로 밀어 버리면 가로가 가까운 이 둘은 겹친 것으로 셈해야 한다.
-  const pushDown = (...args: [Anchor, number, number]): number => {
-    void args;
-    return 100;
-  };
-  const result = layout(
-    [
-      req({ key: "a", x: 200, head: 40, updatedAt: 10 }),
-      req({ key: "b", x: 210, head: 300, updatedAt: 0 }),
-    ],
-    { avoid: pushDown },
-  );
-
-  expect(result.has("a")).toBe(true);
-  expect(result.has("b")).toBe(false);
+it("boxFromAnchor — start·center·end 정렬로 가로 범위를 만든다", () => {
+  expect(boxFromAnchor({ x: 100, align: "start" }, 40, 5, 22)).toEqual({
+    x: 100,
+    y: 5,
+    width: 40,
+    height: 22,
+  });
+  expect(boxFromAnchor({ x: 100, align: "end" }, 40, 5, 22)).toEqual({
+    x: 60,
+    y: 5,
+    width: 40,
+    height: 22,
+  });
+  expect(boxFromAnchor({ x: 100, align: "center" }, 40, 5, 22)).toEqual({
+    x: 80,
+    y: 5,
+    width: 40,
+    height: 22,
+  });
 });
