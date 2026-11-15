@@ -25,10 +25,20 @@ export interface SignOverlay {
   destroy(): void;
 }
 
-/** 팻말 글 왼쪽 안쪽 여백(논리 px) — 판 64px 안에 좌우 2px씩 남긴다(설계 §3.5). */
-const SIGN_INSET = 2;
-/** 팻말 글 최대 폭(논리 px) — 판 64px에서 안쪽 여백 4px(좌우 2px씩)을 뺀 값. */
-const SIGN_TEXT_WIDTH = SIGN_SIZE.width - 4;
+/**
+ * 팻말 글 왼쪽 시작 x(논리 px, 판 왼쪽 위 기준) — `team-signs.ts`의 zone-sign 그림에서 왼쪽
+ * 못 점이 x: 4~6에 있어(크림 안쪽은 x: 2~62), 그 바로 뒤(1px 틈)인 7에서 글이 시작한다.
+ * 전역 제약의 "판 글자 최대 폭 (64 − 4) × 배율"은 못 점을 고려하지 않은 값이라 여기선 쓰지
+ * 않는다 — 글자가 못 점·테두리 밖으로 나가지 않는 쪽을 우선한다.
+ */
+const SIGN_TEXT_START_X = 7;
+/** 팻말 글 오른쪽 한계 x(논리 px) — 오른쪽 못 점(x: 58~60) 앞 1px 틈인 57까지. */
+const SIGN_TEXT_END_X = 57;
+/** 팻말 글 최대 폭(논리 px) — 왼쪽 못 점 뒤부터 오른쪽 못 점 앞까지. */
+const SIGN_TEXT_WIDTH = SIGN_TEXT_END_X - SIGN_TEXT_START_X;
+/** 팻말 글 세로 가운데(논리 px, 판 위 기준) — 판 10px 전체의 가운데이자 크림 안쪽(y: 2~8)의
+ * 가운데(둘 다 5)라 테두리·못 점과 안 겹치게 한 번에 맞는다. */
+const SIGN_TEXT_CENTER_Y = SIGN_SIZE.height / 2;
 
 function cls(name: string): string {
   return styles[name] ?? "";
@@ -55,10 +65,12 @@ function centeredTransform(origin: Point, size: Size, scale: number): string {
   return `translate(${cx}px, ${cy}px) translate(-50%, -50%)`;
 }
 
-/** 팻말 왼쪽 위(설계 §3.5) — `(ZONE_SIGNS[z].x + 2) × 배율`, `ZONE_SIGNS[z].y × 배율`. */
+/** 팻말 글 자리(설계 §3.5) — x는 왼쪽 못 점 뒤(`ZONE_SIGNS[z].x + 7`), y는 판 세로 가운데에
+ * 자신의 세로 가운데를 맞춘다(`translate(…, -50%)`). */
 function signTransform(origin: Point, scale: number): string {
-  const x = (origin.x + SIGN_INSET) * scale;
-  return `translate(${x}px, ${origin.y * scale}px)`;
+  const x = (origin.x + SIGN_TEXT_START_X) * scale;
+  const y = (origin.y + SIGN_TEXT_CENTER_Y) * scale;
+  return `translate(${x}px, ${y}px) translate(0, -50%)`;
 }
 
 function countText(hidden: number, waiting: boolean, suffix: string): string {

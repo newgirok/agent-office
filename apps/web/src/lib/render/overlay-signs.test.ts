@@ -103,17 +103,20 @@ it("+N팀이 0이면 숨는다", () => {
   expect(teamOverflowOf().hidden).toBe(true);
 });
 
-it("배율 1에서 팻말 maxWidth 60px, 배율 2에서 120px·transform에 188px", () => {
+it("배율 1에서 팻말 maxWidth 50px(못 점 사이), 배율 2에서 100px·transform에 x 198px·세로 가운데", () => {
   const withZone0 = board({
     zones: [{ name: "app", hidden: 0, hiddenWaiting: false }],
   });
 
   overlay.update(withZone0, 1);
-  expect(signOf(0).style.maxWidth).toBe("60px");
+  expect(signOf(0).style.maxWidth).toBe("50px");
 
   overlay.update(withZone0, 2);
-  expect(signOf(0).style.maxWidth).toBe("120px");
-  expect(signOf(0).style.transform).toContain("188px");
+  expect(signOf(0).style.maxWidth).toBe("100px");
+  // ZONE_SIGNS[0] = (92, 155) — x: (92 + 7) × 2 = 198, y: (155 + 5) × 2 = 320.
+  expect(signOf(0).style.transform).toContain("198px");
+  expect(signOf(0).style.transform).toContain("320px");
+  expect(signOf(0).style.transform).toContain("-50%");
 });
 
 it("같은 board로 두 번 update하면 DOM에 다시 쓰지 않는다", () => {
