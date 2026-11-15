@@ -5,7 +5,7 @@
  * `showing`(도착해 모습을 보이는 중) → … → `leaving`(문으로 나가는 중, 도착하면 끝).
  *
  * - 캐릭터는 언제나 `target`(지금 보여 줄 모습)의 자리로 간다. 자리는 매 틱
- *   `seatOf`·구역 칸으로 다시 읽는다.
+ *   `seatOf`·구역 칸·쉼 칸(`character-destination.ts`)으로 다시 읽는다.
  * - `showing`은 도착 뒤 `MIN_POSE_MS` 동안 유지하고, 그 사이 온 상태는 마지막
  *   하나만 `pending`에 둔다. 걷는 중 온 상태는 바로 `target`이 된다.
  * - `waiting`은 언제든 바로 `target`이 되고 안내 들르기도 취소한다.
@@ -15,96 +15,20 @@
  */
 
 import type { AgentView } from "@agent-office/shared/screen";
-import type { CharacterLook } from "./character-look.ts";
-import type { Point, ZoneName } from "./office-layout.ts";
-import { DESKS, DOOR, TILE } from "./office-layout.ts";
+import type { Character, Stage } from "./character-core.ts";
+import { MIN_POSE_MS, PX_PER_MS } from "./character-core.ts";
+import { destination, dropZone } from "./character-destination.ts";
 import { moveAlong, routeTo, samePoint } from "./movement.ts";
+import { DOOR } from "./office-layout.ts";
 import { poseFor } from "./pose-for.ts";
-import type { Seat } from "./team-seating.ts";
-import type { ZoneSlots } from "./zone-slots.ts";
 
-export const MIN_POSE_MS = 600;
-export const WALK_TILES_PER_SEC = 4.5;
-export const MAX_TICK_MS = 250;
-
-const PX_PER_MS = (WALK_TILES_PER_SEC * TILE) / 1000;
-
-export type Phase = "entering" | "walking" | "showing" | "leaving";
-
-export interface Character {
-  readonly key: string;
-  readonly look: CharacterLook;
-  /** 지금 보여 주는(걷는 중이면 향하는) 모습. */
-  target: AgentView;
-  /** `showing` 중 온 상태 중 마지막 하나. */
-  pending: AgentView | null;
-  phase: Phase;
-  at: Point;
-  path: Point[];
-  /** `showing`을 시작한 시각. `null`이면 다음 tick 시각으로 찍는다. */
-  since: number | null;
-  /** 회의실 안내 칸에 들르는 중. */
-  guide: boolean;
-  /** 문에서 막 나타났다 — 첫 tick은 문 위치 그대로 보인다. */
-  justEntered: boolean;
-  /** 지금 잡고 있는 구역 칸. */
-  zone: { readonly name: ZoneName; readonly point: Point } | null;
-}
-
-export interface Stage {
-  readonly seatOf: (key: string) => Seat;
-  readonly zones: ZoneSlots;
-  readonly reducedMotion: boolean;
-}
-
-export function createCharacter(
-  target: AgentView,
-  look: CharacterLook,
-  guide: boolean,
-): Character {
-  return {
-    key: target.key,
-    look,
-    target,
-    pending: null,
-    phase: "entering",
-    at: DOOR,
-    path: [],
-    since: null,
-    guide,
-    justEntered: true,
-    zone: null,
-  };
-}
-
-function zonePoint(c: Character, stage: Stage, name: ZoneName): Point {
-  if (c.zone?.name === name) return c.zone.point;
-  stage.zones.release(c.key);
-  const point = stage.zones.claim(name, c.key);
-  c.zone = { name, point };
-  return point;
-}
-
-export function dropZone(c: Character, stage: Stage): void {
-  if (c.zone === null) return;
-  stage.zones.release(c.key);
-  c.zone = null;
-}
-
-/** 지금 가야 할 곳. 안 보이는(hidden) 자리면 `null` — 움직이지 않는다. */
-function destination(c: Character, stage: Stage): Point | null {
-  if (c.phase === "leaving") return DOOR;
-  const seat = stage.seatOf(c.key);
-  if (seat.kind === "hidden") {
-    dropZone(c, stage);
-    return null;
-  }
-  const place = poseFor(c.target).place;
-  if (c.guide) return zonePoint(c, stage, "meeting");
-  if (place.kind === "zone") return zonePoint(c, stage, place.zone);
-  dropZone(c, stage);
-  return DESKS[seat.deskId]?.seat ?? null;
-}
+export {
+  MAX_TICK_MS,
+  MIN_POSE_MS,
+  WALK_TILES_PER_SEC,
+  createCharacter,
+} from "./character-core.ts";
+export type { Character, Phase, Stage } from "./character-core.ts";
 
 /** 첫 snapshot의 캐릭터 — hidden이면 들어온 모습(entering, 문) 그대로. */
 export function placeAtDestination(c: Character, stage: Stage): void {
