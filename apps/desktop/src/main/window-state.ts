@@ -19,10 +19,10 @@ export interface Rect {
   height: number;
 }
 
-/** 기본 2배(320×192 사무실의 두 배) — **기기 픽셀**. CSS 크기는 주 모니터 배율로 나눈다(§3.7). */
-export const DEFAULT_DEVICE_SIZE = Object.freeze({ width: 640, height: 384 });
-/** 1배 사무실보다 작아지지 않게. */
-export const MIN_SIZE = Object.freeze({ width: 320, height: 192 });
+/** 기본 2배(480×288 사무실의 두 배) — **기기 픽셀**. CSS 크기는 주 모니터 배율로 나눈다(§3.7). */
+export const DEFAULT_DEVICE_SIZE = Object.freeze({ width: 960, height: 576 });
+/** 1배 사무실(480×288)보다 작아지지 않게. */
+export const MIN_SIZE = Object.freeze({ width: 480, height: 288 });
 /** 기본 위치에서 작업 영역 가장자리와 띄우는 거리. */
 export const WINDOW_MARGIN = 16;
 /** 이만큼(가로·세로 모두)은 어느 모니터에 보여야 "그 자리에 있다"고 본다 — 끌어올 수 있게. */

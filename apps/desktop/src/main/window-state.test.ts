@@ -13,17 +13,17 @@ const PRIMARY_WORK_AREA = { x: 0, y: 0, width: 1920, height: 1040 };
 const PRIMARY_INFO = { workArea: PRIMARY_WORK_AREA, scaleFactor: 1 };
 
 const DEFAULT_STATE: WindowState = {
-  x: 1920 - 640 - WINDOW_MARGIN,
-  y: 1040 - 384 - WINDOW_MARGIN,
-  width: 640,
-  height: 384,
+  x: 1920 - 960 - WINDOW_MARGIN,
+  y: 1040 - 576 - WINDOW_MARGIN,
+  width: 960,
+  height: 576,
   alwaysOnTop: false,
 };
 
 describe("restoreBounds", () => {
-  it("기본 크기 기기 픽셀 640×384, 최소 320×192", () => {
-    expect(DEFAULT_DEVICE_SIZE).toEqual({ width: 640, height: 384 });
-    expect(MIN_SIZE).toEqual({ width: 320, height: 192 });
+  it("기본 크기 기기 픽셀 960×576, 최소 480×288", () => {
+    expect(DEFAULT_DEVICE_SIZE).toEqual({ width: 960, height: 576 });
+    expect(MIN_SIZE).toEqual({ width: 480, height: 288 });
   });
 
   it("저장값이 없으면 주 작업 영역 오른쪽 아래에 기본 크기", () => {
@@ -35,10 +35,10 @@ describe("restoreBounds", () => {
     expect(
       restoreBounds(null, [workArea], { workArea, scaleFactor: 1 }),
     ).toEqual({
-      x: 100 + 1000 - 640 - WINDOW_MARGIN,
-      y: 50 + 700 - 384 - WINDOW_MARGIN,
-      width: 640,
-      height: 384,
+      x: 100 + 1000 - 960 - WINDOW_MARGIN,
+      y: 50 + 700 - 576 - WINDOW_MARGIN,
+      width: 960,
+      height: 576,
       alwaysOnTop: false,
     });
   });
@@ -85,7 +85,7 @@ describe("restoreBounds", () => {
     });
   });
 
-  it("모니터 가장자리에 몇 픽셀만 걸쳐 있으면 사라진 것으로 본다", () => {
+  it("모니터 가장자리에 몇 픽셀만 걸쳐 있으면 사라진 것으로 본다(크기는 3단계 기본 640×384 그대로)", () => {
     const saved: WindowState = {
       x: 1915,
       y: 1075,
@@ -93,23 +93,27 @@ describe("restoreBounds", () => {
       height: 384,
       alwaysOnTop: false,
     };
-    expect(restoreBounds(saved, [PRIMARY], PRIMARY_INFO)).toEqual(
-      DEFAULT_STATE,
-    );
+    expect(restoreBounds(saved, [PRIMARY], PRIMARY_INFO)).toEqual({
+      x: 1920 - 640 - WINDOW_MARGIN,
+      y: 1040 - 384 - WINDOW_MARGIN,
+      width: 640,
+      height: 384,
+      alwaysOnTop: false,
+    });
   });
 
-  it("너무 작은 저장값은 320×192로 키운다", () => {
+  it("3단계 최소였던 저장값 320×192는 같은 x·y에 480×288로 키운다", () => {
     const saved: WindowState = {
       x: 200,
       y: 100,
-      width: 100,
-      height: 50,
+      width: 320,
+      height: 192,
       alwaysOnTop: false,
     };
     expect(restoreBounds(saved, [PRIMARY], PRIMARY_INFO)).toEqual({
       ...saved,
-      width: 320,
-      height: 192,
+      width: 480,
+      height: 288,
     });
   });
 
@@ -128,14 +132,14 @@ describe("restoreBounds", () => {
     expect(
       restoreBounds(null, [tiny], { workArea: tiny, scaleFactor: 1 }),
     ).toMatchObject({
-      width: 320,
-      height: 192,
+      width: 480,
+      height: 288,
     });
   });
 });
 
 describe("restoreBounds — 배율·보조 모니터", () => {
-  it("기본 크기는 기기 픽셀 640×384를 주 모니터 배율로 나눈 CSS 크기(최소 320×192)", () => {
+  it("기본 크기는 기기 픽셀 960×576를 주 모니터 배율로 나눈 CSS 크기(최소 480×288)", () => {
     const sizeAt = (scaleFactor: number) => {
       const state = restoreBounds(null, [PRIMARY], {
         workArea: PRIMARY_WORK_AREA,
@@ -143,9 +147,10 @@ describe("restoreBounds — 배율·보조 모니터", () => {
       });
       return { width: state.width, height: state.height };
     };
-    expect(sizeAt(1)).toEqual({ width: 640, height: 384 });
-    expect(sizeAt(1.5)).toEqual({ width: 427, height: 256 });
-    expect(sizeAt(2.5)).toEqual({ width: 320, height: 192 });
+    expect(sizeAt(1)).toEqual({ width: 960, height: 576 });
+    expect(sizeAt(1.25)).toEqual({ width: 768, height: 461 });
+    expect(sizeAt(1.5)).toEqual({ width: 640, height: 384 });
+    expect(sizeAt(2.5)).toEqual({ width: 480, height: 288 });
   });
 
   it("기본 위치로 되돌릴 때 저장 크기가 주 작업 영역보다 크면 작업 영역에 맞춘다", () => {
@@ -178,7 +183,7 @@ describe("restoreBounds — 배율·보조 모니터", () => {
     expect(restoreBounds(saved, [PRIMARY, LEFT], PRIMARY_INFO)).toEqual(saved);
   });
 
-  it("음수 좌표 보조 모니터가 사라지면 기본 위치", () => {
+  it("음수 좌표 보조 모니터가 사라지면 기본 위치(크기는 3단계 기본 640×384 그대로)", () => {
     const saved: WindowState = {
       x: -1000,
       y: -100,
@@ -186,9 +191,13 @@ describe("restoreBounds — 배율·보조 모니터", () => {
       height: 384,
       alwaysOnTop: false,
     };
-    expect(restoreBounds(saved, [PRIMARY], PRIMARY_INFO)).toEqual(
-      DEFAULT_STATE,
-    );
+    expect(restoreBounds(saved, [PRIMARY], PRIMARY_INFO)).toEqual({
+      x: 1920 - 640 - WINDOW_MARGIN,
+      y: 1040 - 384 - WINDOW_MARGIN,
+      width: 640,
+      height: 384,
+      alwaysOnTop: false,
+    });
   });
 });
 
