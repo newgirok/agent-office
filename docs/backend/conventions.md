@@ -44,11 +44,21 @@ packages/shared/  ← 이벤트 계약 (hook 원본 이벤트 → 화면용 이�
 - 상태는 메모리에만 둔다(보안 S6). 세션·에이전트가 일정 시간 조용하면 정리한다 — **30분**(working·idle만 있는 세션). 세션의 행 중 하나라도 `waiting`·`done`·`failed`(사용자가 봐야 하는 상태)면 그 세션은 **12시간**(마지막 이벤트 기준)으로 늘려서, 터미널을 그냥 닫은 경우에도 승인 대기·끝난 표시가 쉽게 안 사라지게 한다.
 - **승인 순서 가드**: `PermissionRequest`·`Notification(permission_prompt)`이 도구 시작(`PreToolUse`)보다 먼저 오면, 그 뒤 **2초** 안에 오는 같은 도구의 `PreToolUse`가 "기다림" 상태를 덮지 못하게 막는다. `Notification(permission_prompt)`은 이벤트에 도구 이름이 없어 **이름 없는 가드**(어떤 `PreToolUse`든 막음)를 건다. 가드는 같은 도구의 `PostToolUse`(또는 이름 없는 가드면 아무 `PostToolUse`)·`UserPromptSubmit`·`Stop`에서 풀린다.
 - **늦게 오는 이벤트 방어**: `SubagentStop`으로 지운 key, `SessionEnd`로 지운 세션은 그 뒤 **60초** 동안 늦게 온 이벤트가 행을 다시 만들지 못하게 기억한다. `SessionStart`는 사람이 다시 실행해야 오므로(`/clear`·`--resume`이 같은 `session_id`를 재사용해도) 이 기억을 바로 푼다 — 끝난 세션인데 새로 시작한 세션이 최대 60초 안 보이는 일이 없게.
-- **상태 뜻**: `Notification(idle_prompt)`(응답을 끝낸 지 60초, 입력 없음)은 `done`으로 본다 — 이미 `done`·`failed`면 덮지 않는다. `PermissionRequest(ExitPlanMode)`는 말풍선 "계획 승인 기다림"(다른 도구는 "승인 기다림: <도구>"). `done`·`failed` 뒤 늦게 온 `PostToolUse`·`PostToolUseFailure`는 "끝남" 기억만 남기고 상태를 바꾸지 않는다(새 차례는 항상 `UserPromptSubmit`으로 시작해 안전하다).
+- **상태 뜻**: `Notification(idle_prompt)`(응답을 끝낸 지 60초, 입력 없음)은 `done`으로 본다 — 이미 `done`·`failed`면 덮지 않는다. `PermissionRequest(ExitPlanMode)`는 말풍선 "계획 승인 기다림"(다른 도구는 "승인 기다림: <도구>"). `done`·`failed` 뒤 늦게 온 `PostToolUse`·`PostToolUseFailure`는 "끝남" 기억만 남기고 상태를 바꾸지 않는다(새 차례는 항상 `UserPromptSubmit`으로 시작해 안전하다). 끝남 말풍선은 `Stop`·`Notification(idle_prompt)` 둘 다 같은 문구 **"다 했어요, 다음은?"**(`BUBBLE.done`, 4단계 — 이전엔 "끝났어요").
 - `/ws`는 Origin·Host 검사를 통과한 **뒤에만** 읽기 토큰을 본다(남의 웹사이트가 보낸 요청은 토큰 이유로 세지 않는다) — 틀리거나 없으면 403, 버린 횟수는 `DropReason`의 `ws-token`으로 센다(토큰 값은 세지도 남기지도 않는다).
 - 화면이 새로 연결하면 지금 상태(에이전트 목록·마지막 말풍선)를 먼저 보내고, 그 뒤 이벤트를 이어 보낸다.
 - 받는 쪽이 느려도 서버가 쌓아 두지 않는다 — 화면별 대기열 상한을 두고, 넘치면 오래된 것부터 버린다.
-- 화면으로 나가는 표시 필드(`branch`·`agentId`·`agentType`·`sessionId`·말풍선·폴더 이름)는 모두 `redactAndTruncate`(가린 뒤 자르기)를 거친다. 다만 `key`(내부 맵 색인)는 **원래 값**으로 계산한다 — 표시용 가리기가 같은 세션·에이전트를 다른 행으로 쪼개면 안 된다.
+- 화면으로 나가는 표시 필드(`branch`·`agentId`·`agentType`·`sessionId`·말풍선·`folder`)는 모두 `redactAndTruncate`(가린 뒤 자르기)를 거친다. 다만 `key`(내부 맵 색인)는 **원래 값**으로 계산한다 — 표시용 가리기가 같은 세션·에이전트를 다른 행으로 쪼개면 안 된다.
+
+### 프로젝트 이름(`folder`, 4단계)
+
+`AgentView.folder`는 폴더 하나가 아니라 **프로젝트**(저장소) 이름이다 — worktree·하위 폴더에서 돈 세션도 같은 이름으로 묶여 화면에서 같은 팀 구역에 앉는다(`apps/server/src/project-name.ts`). 계약 타입(`folder: string`)은 그대로이고 값만 바뀌었다. `cwd`에서 처음 맞는 것을 쓴다:
+
+1. 이 저장소가 쓰는 worktree 구조 — 경로 조각에 `<저장소>/.claude/worktrees/<이름>` 꼴(`.claude`는 대소문자 무시)이 끼어 있으면 `<저장소>` 이름.
+2. `.git`을 위로 찾은 저장소 이름(`locateGit`, `git-branch.ts`) — worktree(`gitdir: <X>/.git/worktrees/<이름>`, 구분자 `/`·`\` 섞여도 됨)는 `<X>` 이름, 서브모듈(`gitdir: ../.git/modules/x`)처럼 다른 꼴이면 `.git`이 있는 폴더 이름.
+3. `cwd`의 마지막 조각(`.git`도 없을 때, 지금까지의 동작).
+
+`locateGit`은 UNC 경로(`\\host\share\...`)·Windows 장치 경로(`\\?\...`)나 `gitdir:`이 그 꼴이면 **fs를 건드리지 않고 `null`**을 돌려준다(SMB 네트워크 접속으로 멈추는 것을 막음 — S7) — 그런 cwd는 ③(마지막 조각)으로 떨어진다. `cwd` 길이가 Windows 최대 경로(**32767**)를 넘어도 같다. 결과는 `redactAndTruncate`를 거쳐 화면으로 나간다(S4). ②는 브랜치 읽기와 **같은 30초 캐시 판**(`createBranchReader`, 상한 **256**개)을 공유해서 쓴다(`server.ts`가 한 번 만들어 넘김) — 화면 행마다 `.git`을 다시 읽지 않는다.
 
 ## hook 스크립트
 
