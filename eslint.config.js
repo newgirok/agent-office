@@ -4,6 +4,8 @@ import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
 
 const THREE_ONLY = "three는 lib/render3d/ 안에서만";
+const RENDER3D_DYNAMIC_ONLY =
+  "render3d는 동적 import()로만 — 타입은 lib/render/office-renderer.ts에서";
 
 export default defineConfig([
   {
@@ -79,14 +81,20 @@ export default defineConfig([
   },
   // 렌더러 경계 — three는 lib/render3d/ 안에서만. lib/render/(감독·배치·투영
   // 계산)는 렌더러를 모르므로 render3d도 import하지 않는다. 화면은
-  // render3d/three-renderer.ts를 동적 import()로만 부른다(이 규칙은 정적 import만 본다).
+  // render3d/three-renderer.ts를 동적 import()로만 부른다 — render3d 밖의 정적
+  // import(타입 포함)는 막고, 동적 import()는 이 규칙이 보지 않아 그대로 통과한다.
   {
     files: ["apps/web/src/**/*.{ts,tsx}"],
     ignores: ["apps/web/src/lib/render3d/**"],
     rules: {
       "no-restricted-imports": [
         "error",
-        { patterns: [{ group: ["three", "three/*"], message: THREE_ONLY }] },
+        {
+          patterns: [
+            { group: ["three", "three/*"], message: THREE_ONLY },
+            { group: ["**/render3d/**"], message: RENDER3D_DYNAMIC_ONLY },
+          ],
+        },
       ],
     },
   },
