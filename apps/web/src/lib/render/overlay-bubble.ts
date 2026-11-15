@@ -24,7 +24,7 @@ const BUBBLE_GAP = 13;
 /** 기다림 아이콘 위 말풍선만 더 띄우는 논리 px — 아이콘이 2px 튀고 꼬리가 말풍선
  * 아래로 내려와도(배율 2에서 약 3px) 배지에 닿지 않게. */
 const ALERT_BUBBLE_ROOM = 4;
-/** 기다림은 늘 맨 위 — 나머지 z-index는 발 y(0~192)라 이보다 작다. */
+/** 기다림은 늘 맨 위 — 나머지 z-index는 발 y(0~288)라 이보다 작다. */
 const WAITING_Z = 1000;
 
 function cls(name: string): string {
