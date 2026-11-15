@@ -149,3 +149,14 @@ describe("MARK_SPRITES", () => {
     expect(MARK_SPRITES["role-ring"]).toBeDefined();
   });
 });
+
+describe("sofa-rest 다리 이어짐", () => {
+  it("몸통 첫 줄(13)부터 다리 끝 줄(21)까지 가운데 열에 빈 줄이 없다", () => {
+    const frame = POSE_FRAMES["sofa-rest"][0];
+    if (frame === undefined) throw new Error("sofa-rest 프레임 없음");
+    for (let row = 13; row <= 21; row += 1) {
+      const center = frame.rows[row]?.slice(6, 14) ?? "";
+      expect(center).toMatch(/[^.]/u);
+    }
+  });
+});
