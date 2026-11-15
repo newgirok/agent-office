@@ -41,6 +41,9 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     status: "working",
     label: "app",
     visible: true,
+    roleIcon: "ring",
+    lead: false,
+    updatedAt: 0,
     ...over,
   };
 }
@@ -181,13 +184,16 @@ it("visible: false면 말풍선·이름표 둘 다 숨긴다", () => {
   expect(labelOf().hidden).toBe(true);
 });
 
-it("이름표는 textContent === label, 발밑 가운데", () => {
-  overlay.update([frame({ label: "<i>reviewer</i>" })], 2);
+it("이름표는 왼쪽 정렬 고정, textContent === label, 자식 없음(S5), 1.5배면 숨김", () => {
+  overlay.update([frame({ label: "<i>x</i>" })], 2);
 
-  const label = labelOf();
-  expect(label.textContent).toBe("<i>reviewer</i>");
-  expect(label.children).toHaveLength(0);
-  expect(label.style.transform).toContain(`${100 * 2}px`);
+  expect(labelOf().textContent).toBe("<i>x</i>");
+  expect(labelOf().children).toHaveLength(0);
+  expect(labelOf().style.transform).toContain(`${98 * 2}px`);
+  expect(labelOf().style.maxWidth).toBe("56px");
+  expect(labelOf().classList.contains(cls("alignStart"))).toBe(true);
+  overlay.update([frame()], 1.5);
+  expect(labelOf().hidden).toBe(true);
 });
 
 it("같은 글·같은 위치면 DOM에 다시 쓰지 않는다", () => {
@@ -221,7 +227,7 @@ it("CSS 배율이 2 미만이면 작은 창 규칙(최대 폭 축소, 기다림�
   expect(bubbleOf("w").hidden).toBe(false);
   expect(bubbleOf("w").style.maxWidth).toBe("144px");
   expect(bubbleOf("k").hidden).toBe(true);
-  expect(labelOf("k").hidden).toBe(false);
+  expect(labelOf("k").hidden).toBe(true);
   overlay.update([frame({ key: "k" })], 2);
   expect(bubbleOf("k").hidden).toBe(false);
   expect(bubbleOf("k").style.maxWidth).toBe("192px");

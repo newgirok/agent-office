@@ -195,16 +195,23 @@ describe("createDirector — 프레임·라벨·움직임 줄이기", () => {
     expect(frameOf(director.tick(683), "a").frame).toBe(0);
   });
 
-  it("라벨: 메인은 folder, 서브는 agentType, 없으면 '서브에이전트'", () => {
+  it("이름표: 메인은 리드, 서브는 역할, 모르면 '서브에이전트'(roleIcon·lead·updatedAt도 행 값)", () => {
     const director = createDirector({ now: 0, reducedMotion: false });
     director.setAgents([
-      agent("m", { folder: "app" }),
-      agent("m:r", { agentId: "r", agentType: "reviewer" }),
-      agent("m:x", { agentId: "x", agentType: null }),
+      agent("m", { updatedAt: 10 }),
+      agent("m:r", { agentId: "r", agentType: "reviewer", updatedAt: 20 }),
+      agent("m:x", { agentId: "x", agentType: null, updatedAt: 30 }),
     ]);
     const frames = director.tick(0);
-    expect(frameOf(frames, "m").label).toBe("app");
-    expect(frameOf(frames, "m:r").label).toBe("reviewer");
+    const m = frameOf(frames, "m");
+    expect(m.label).toBe("리드");
+    expect(m.roleIcon).toBe("crown");
+    expect(m.lead).toBe(true);
+    expect(m.updatedAt).toBe(10);
+    const r = frameOf(frames, "m:r");
+    expect(r.label).toBe("리뷰");
+    expect(r.roleIcon).toBe("glasses");
+    expect(r.lead).toBe(false);
     expect(frameOf(frames, "m:x").label).toBe("서브에이전트");
   });
 

@@ -42,11 +42,12 @@ function start(fake: FakeRenderer, store: ManualStore) {
   });
 }
 
-// 말풍선은 CSS 배율 1(작은 창 규칙, §3.7)에서 기다림·막힘이 아니면 숨어 transform을
-// 안 쓴다 — 이름표는 항상 보이므로 이걸로 민 자리를 확인한다(둘 다 같은 avoid 경로).
-function labelTransform(): string {
+// 말풍선·이름표 모두 CSS 배율 1(작은 창 규칙, §3.7)에서는 기다림·막힘이 아니면
+// 숨어 transform을 안 쓴다(이름표는 배율과 상관없이 글자 자체를 숨김) — status를
+// waiting으로 두어 말풍선은 늘 보이게 하고 이걸로 민 자리를 확인한다.
+function bubbleTransform(): string {
   return (
-    overlayHost.querySelector<HTMLElement>('[data-part="label"]')?.style
+    overlayHost.querySelector<HTMLElement>('[data-part="bubble"]')?.style
       .transform ?? ""
   );
 }
@@ -68,16 +69,16 @@ it("navigator.windowControlsOverlay가 보이면 말풍선을 그 아래로 민�
   const fake = fakeRenderer();
   const store = manualStore({
     connection: "open",
-    agents: [agent("a", { bubble: "글" })],
+    agents: [agent("a", { status: "waiting", bubble: "글" })],
   });
 
   const scene = await start(fake, store);
   fake.fire();
-  const withOverlay = labelTransform();
+  const withOverlay = bubbleTransform();
 
   visible = false;
   window.dispatchEvent(new Event("resize"));
-  const withoutOverlay = labelTransform();
+  const withoutOverlay = bubbleTransform();
 
   expect(withOverlay).not.toBe(withoutOverlay);
   scene.destroy();

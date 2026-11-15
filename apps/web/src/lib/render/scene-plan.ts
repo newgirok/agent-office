@@ -1,16 +1,18 @@
 /**
- * 한 틱의 그리는 순서 — 설계 §3.1·§5.3, Task 3 그리기 순서.
+ * 한 틱의 그리는 순서 — 설계 §3.1·§3.2·§5.3, Task 3 그리기 순서.
  *
  * 바닥·가구는 렌더러가 시작 때 한 번 그린다. 그 위에 그리는 것은 "책상 묶음"
  * (앉은 캐릭터 → 그 책상 모니터, 고정 순서)과 선·걷는 캐릭터이며, 이 둘을
  * y 기준(아래가 앞)으로 섞는다. 모니터 아래끝 y가 좌석 y와 같아 y 정렬만으로는
  * 순서가 갈리지 않으므로 묶음 안 순서는 고정하고, 같은 y면 책상 묶음이 먼저다.
- * 아이콘은 모든 캐릭터 위. 순수 함수라 jsdom에서 테스트한다.
+ * 표시(`marks`)는 모든 캐릭터 위 — 역할 아이콘이 먼저, 그 뒤 머리 위 아이콘.
+ * 순수 함수라 jsdom에서 테스트한다.
  */
 
 import type { CharacterFrame } from "./director.ts";
 import type { Point } from "./office-layout.ts";
 import { DESKS } from "./office-layout.ts";
+import type { Icon } from "./sprites/character-sprites.ts";
 import {
   CHARACTER_FOOT,
   HAIR_STYLES,
@@ -31,11 +33,19 @@ export type SceneItem =
       readonly screen: MonitorScreen;
     };
 
+/** 역할 아이콘·머리 위 아이콘 한 장 — `sprite`는 `MARK_SPRITES`의 key. */
+export interface Mark {
+  readonly frame: CharacterFrame;
+  readonly sprite: string;
+  readonly at: Point;
+}
+
 export interface ScenePlan {
   /** 뒤에서 앞 순서. */
   readonly items: readonly SceneItem[];
-  /** 아이콘이 있는 캐릭터 — `items`와 같은 순서, 모든 캐릭터 위에 그린다. */
-  readonly icons: readonly CharacterFrame[];
+  /** 역할 표시가 `items`의 캐릭터 순서로 먼저, 그 뒤 머리 위 아이콘 — 모든
+   * 캐릭터 위에 그린다. */
+  readonly marks: readonly Mark[];
 }
 
 interface Group {
@@ -103,10 +113,27 @@ export function planScene(frames: readonly CharacterFrame[]): ScenePlan {
   // Array.prototype.sort는 안정 정렬 — 같은 (y, rank)면 들어온 순서.
   groups.sort((a, b) => a.y - b.y || a.rank - b.rank);
   const items = groups.flatMap((group) => group.items);
-  const icons = items.flatMap((item) =>
-    item.kind === "character" && item.frame.icon !== null ? [item.frame] : [],
+  const characters = items.flatMap((item) =>
+    item.kind === "character" ? [item.frame] : [],
   );
-  return { items, icons };
+  const roleMarks = characters.map((f) => roleMarkOf(f));
+  const iconMarks = characters.flatMap((f) =>
+    f.icon === null ? [] : [iconMarkOf(f, f.icon)],
+  );
+  return { items, marks: [...roleMarks, ...iconMarks] };
+}
+
+/** 역할 아이콘 왼쪽 위 — 발 기준 (−10, +2), 앉아 있으면 책상 앞판(9px) 안. */
+function roleIconOrigin(f: CharacterFrame): Point {
+  return { x: f.x - 10, y: f.y + 2 };
+}
+
+function roleMarkOf(f: CharacterFrame): Mark {
+  return { frame: f, sprite: `role-${f.roleIcon}`, at: roleIconOrigin(f) };
+}
+
+function iconMarkOf(f: CharacterFrame, icon: Icon): Mark {
+  return { frame: f, sprite: icon, at: iconOrigin(f, ICON_SPRITES[icon]) };
 }
 
 /** 캐릭터 틀(20×26)의 왼쪽 위. */

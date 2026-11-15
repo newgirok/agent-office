@@ -1,15 +1,11 @@
 // @vitest-environment jsdom
-// 가장자리 정렬·꼬리 — 말풍선·이름표가 사무실 밖으로 나가지 않으면서 주인 바로 위에.
+// 가장자리 정렬·꼬리 — 말풍선이 사무실 밖으로 나가지 않으면서 주인 바로 위에.
+// 이름표는 늘 왼쪽 정렬(§3.2)이라 가장자리 고리가 필요 없다 — overlay.test.ts.
 import { afterEach, beforeEach, expect, it } from "vitest";
 import { lookFor } from "./character-look.ts";
 import type { CharacterFrame } from "./director.ts";
 import { OFFICE_WIDTH } from "./office-layout.ts";
-import {
-  BUBBLE_MAX_WIDTH,
-  LABEL_MAX_WIDTH,
-  createOverlay,
-  type Overlay,
-} from "./overlay.ts";
+import { BUBBLE_MAX_WIDTH, createOverlay, type Overlay } from "./overlay.ts";
 import styles from "./overlay.module.css";
 
 function cls(name: string): string {
@@ -46,6 +42,9 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     status: "working",
     label: "Explore",
     visible: true,
+    roleIcon: "compass",
+    lead: false,
+    updatedAt: 0,
     ...over,
   };
 }
@@ -59,7 +58,6 @@ function part(name: string, key = "a"): HTMLElement {
 }
 
 const bubbleOf = (key = "a"): HTMLElement => part("bubble", key);
-const labelOf = (key = "a"): HTMLElement => part("label", key);
 const tailOf = (key = "a"): HTMLElement => part("tail", key);
 
 /** transform의 첫 translate x(px) — 정렬에 따라 왼쪽 끝·가운데·오른쪽 끝. */
@@ -84,12 +82,8 @@ it("1배율 왼쪽 끝(x=17) — 왼쪽 정렬, 왼쪽 끝이 주인 바로 왼�
   expect(anchorX(bubbleOf())).toBeGreaterThanOrEqual(0);
   expect(anchorX(bubbleOf())).toBeLessThanOrEqual(17);
   expect(17 - anchorX(bubbleOf())).toBeLessThan(BUBBLE_MAX_WIDTH / 2);
-  expect(alignOf(labelOf())).toBe("alignStart");
-  expect(anchorX(labelOf())).toBeGreaterThanOrEqual(0);
-  expect(anchorX(labelOf())).toBeLessThanOrEqual(17);
   // 작은 창 최대 폭 = min(192, 480×0.3) = 144.
   expect(bubbleOf().style.maxWidth).toBe("144px");
-  expect(labelOf().style.maxWidth).toBe(`${LABEL_MAX_WIDTH}px`);
 });
 
 it("1배율 오른쪽 끝(x=460) — 오른쪽 정렬, x ≤ 오른쪽 끝 ≤ 사무실 폭", () => {
@@ -98,9 +92,6 @@ it("1배율 오른쪽 끝(x=460) — 오른쪽 정렬, x ≤ 오른쪽 끝 ≤ �
   expect(alignOf(bubbleOf())).toBe("alignEnd");
   expect(anchorX(bubbleOf())).toBeLessThanOrEqual(OFFICE_WIDTH);
   expect(anchorX(bubbleOf())).toBeGreaterThanOrEqual(460);
-  expect(alignOf(labelOf())).toBe("alignEnd");
-  expect(anchorX(labelOf())).toBeLessThanOrEqual(OFFICE_WIDTH);
-  expect(anchorX(labelOf())).toBeGreaterThanOrEqual(460);
 });
 
 it("1배율 가운데(x=160) — 가운데 정렬, 기준점이 주인 x", () => {
@@ -108,18 +99,14 @@ it("1배율 가운데(x=160) — 가운데 정렬, 기준점이 주인 x", () =>
 
   expect(alignOf(bubbleOf())).toBe("alignCenter");
   expect(anchorX(bubbleOf())).toBe(160);
-  expect(alignOf(labelOf())).toBe("alignCenter");
-  expect(anchorX(labelOf())).toBe(160);
 });
 
-it("3배율 x=17 — 화면 x 51: 말풍선(반폭 96)은 왼쪽, 이름표(반폭 50)는 가운데", () => {
+it("3배율 x=17 — 화면 x 51: 말풍선(반폭 96)은 왼쪽 정렬", () => {
   overlay.update([frame({ x: 17 })], 3);
 
   expect(51 < BUBBLE_MAX_WIDTH / 2).toBe(true);
   expect(alignOf(bubbleOf())).toBe("alignStart");
   expect(anchorX(bubbleOf())).toBeLessThanOrEqual(51);
-  expect(alignOf(labelOf())).toBe("alignCenter");
-  expect(anchorX(labelOf())).toBe(51);
 });
 
 it("꼬리는 정렬과 상관없이 주인 머리 위(화면 x)에 있고, 말풍선과 함께 숨는다", () => {

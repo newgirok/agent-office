@@ -36,6 +36,9 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     status: "waiting",
     label: "reviewer",
     visible: true,
+    roleIcon: "glasses",
+    lead: false,
+    updatedAt: 0,
     ...over,
   };
 }
@@ -81,8 +84,9 @@ it("겹치면 말풍선이 띠 아래(+ 여백)보다 더 내려간다(상자 �
 });
 
 it("겹치면 이름표 위끝(발밑)이 정확히 띠 아래(+ 여백)로 내려간다", () => {
+  // 이름표 글자는 배율 2 미만이면 숨는다(작은 창 규칙) — 배율 2로 겹치는 x를 고른다.
   overlay.setForbidden(FORBIDDEN);
-  overlay.update([frame({ y: 10 })], 1);
+  overlay.update([frame({ x: 200, y: 10 })], 2);
 
   expect(transformY(labelOf())).toBe(PAST_STRIP);
 });

@@ -23,10 +23,12 @@ import { lookFor } from "./character-look.ts";
 import { samePoint, walkPose } from "./movement.ts";
 import { DESKS } from "./office-layout.ts";
 import { poseFor } from "./pose-for.ts";
+import { roleOf } from "./role.ts";
 import type { Seat } from "./seating.ts";
 import { createSeating, createZoneSlots } from "./seating.ts";
 import type { Icon, Pose } from "./sprites/character-sprites.ts";
 import { POSE_FRAMES } from "./sprites/character-sprites.ts";
+import type { RoleIcon } from "./sprites/character/role-icons.ts";
 import type { MonitorScreen } from "./sprites/office-sprites.ts";
 
 export {
@@ -58,18 +60,17 @@ export interface CharacterFrame {
   readonly status: Status;
   readonly label: string;
   readonly visible: boolean;
+  /** 역할 아이콘(설계 §3.2) — `roleOf(...).icon`. */
+  readonly roleIcon: RoleIcon;
+  /** 메인 세션(`agentId === null`)인가. */
+  readonly lead: boolean;
+  readonly updatedAt: number;
 }
 
 export interface Director {
   setAgents(agents: readonly AgentView[]): void;
   tick(now: number): readonly CharacterFrame[];
   readonly reducedMotion: boolean;
-}
-
-function labelOf(view: AgentView): string {
-  return view.agentId === null
-    ? view.folder
-    : (view.agentType ?? "서브에이전트");
 }
 
 function isDelegating(view: AgentView): boolean {
@@ -159,6 +160,7 @@ export function createDirector(options: {
     const seat: Seat = leaving ? { kind: "hidden" } : seating.seatOf(c.key);
     const spec = poseFor(c.target);
     const pose = poseOf(c, seat);
+    const role = roleOf(c.target);
     return {
       key: c.key,
       x: Math.round(c.at.x),
@@ -173,8 +175,11 @@ export function createDirector(options: {
       monitor: seat.kind === "desk" ? spec.monitor : null,
       bubble: c.target.bubble,
       status: c.target.status,
-      label: labelOf(c.target),
+      label: role.text,
       visible: leaving || seat.kind !== "hidden",
+      roleIcon: role.icon,
+      lead: c.target.agentId === null,
+      updatedAt: c.target.updatedAt,
     };
   }
 

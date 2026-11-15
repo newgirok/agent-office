@@ -1,18 +1,21 @@
 /**
- * 말풍선·이름표 오버레이 — 설계 §3.3·§5.6·§5.7.
+ * 말풍선·이름표 오버레이 — 설계 §3.2·§3.3·§5.6·§5.7.
  *
  * 캔버스 위 DOM 요소에 글을 **`textContent`로만** 적는다(S5 — `innerHTML` 금지).
  * key마다 말풍선·이름표 요소를 하나씩 만들어 재사용하고, 위치는
  * (논리 좌표 × 배율)을 캔버스 왼쪽 위 기준 `transform`으로 준다. 글자 크기는
  * 배율과 상관없이 CSS에서 고정. 매 틱 불리지만 바뀐 값만 DOM에 쓴다
  * (같은 글·위치를 다시 쓰면 12fps × 여러 명에서 레이아웃이 쓸데없이 돈다).
+ * 한 요소의 상태 보관(`Tag`)·DOM 쓰기(`write`)는 `overlay-tag.ts`에 있다.
  */
 
 import type { Status } from "@agent-office/shared/screen";
 import type { CharacterFrame } from "./director.ts";
 import { OFFICE_WIDTH } from "./office-layout.ts";
-import type { Align } from "./overlay-anchor.ts";
+import type { Align, Anchor } from "./overlay-anchor.ts";
 import { anchor } from "./overlay-anchor.ts";
+import type { Tag } from "./overlay-tag.ts";
+import { makeTag, write } from "./overlay-tag.ts";
 import { createTitlebarAvoider, type Rect } from "./overlay-titlebar.ts";
 import { CHARACTER_FOOT } from "./sprites/character-sprites.ts";
 import styles from "./overlay.module.css";
@@ -31,12 +34,14 @@ const ALERT_BUBBLE_ROOM = 4;
 /** 발밑에서 이름표 위끝까지 논리 px. */
 const LABEL_GAP = 1;
 /**
- * 최대 폭(CSS px) — 요소에 직접 넣어 이 값 하나만 쓴다. 가장자리에서는 정렬
- * 기준을 바꿔(`overlay-anchor.ts`) 사무실 밖으로 나가지 않게 한다(왼쪽은
+ * 말풍선 최대 폭(CSS px) — 요소에 직접 넣어 이 값 하나만 쓴다. 가장자리에서는
+ * 정렬 기준을 바꿔(`overlay-anchor.ts`) 사무실 밖으로 나가지 않게 한다(왼쪽은
  * 잘리고, 오른쪽은 스크롤바를 만들어 배율이 오르내리는 고리를 막음).
  */
 export const BUBBLE_MAX_WIDTH = 192;
-export const LABEL_MAX_WIDTH = 100;
+/** 이름표 최대 폭(논리 px, 설계 §3.2) — 배율을 곱해서 쓴다. 이름표는 늘
+ * 왼쪽 정렬이라 가장자리 고리가 필요 없다. */
+export const LABEL_MAX_LOGICAL = 28;
 /** 기다림은 늘 맨 위 — 나머지 z-index는 발 y(0~192)라 이보다 작다. */
 const WAITING_Z = 1000;
 
@@ -75,76 +80,11 @@ const EMPTY_BUBBLE: Partial<Record<Status, string>> = {
   waiting: "기다리는 중",
 };
 
-/** 한 요소와 마지막으로 쓴 값 — 같으면 다시 쓰지 않는다. */
-interface Tag {
-  readonly el: HTMLDivElement;
-  text: string | null;
-  transform: string;
-  className: string;
-  hidden: boolean | null;
-  zIndex: string;
-  maxWidth: number | null;
-}
-
-interface TagState {
-  readonly text: string;
-  readonly transform: string;
-  readonly className: string;
-  readonly hidden: boolean;
-  readonly zIndex: string;
-  readonly maxWidth: number | null;
-}
-
 interface Entry {
   readonly bubble: Tag;
   /** 말풍선 아래 꼬리 — 정렬과 상관없이 주인 머리 위를 가리킨다. */
   readonly tail: Tag;
   readonly label: Tag;
-}
-
-function makeTag(container: HTMLElement, key: string, part: string): Tag {
-  const el = container.ownerDocument.createElement("div");
-  el.dataset.key = key;
-  el.dataset.part = part;
-  container.appendChild(el);
-  return {
-    el,
-    text: null,
-    transform: "",
-    className: "",
-    hidden: null,
-    zIndex: "",
-    maxWidth: null,
-  };
-}
-
-function write(tag: Tag, next: TagState): void {
-  if (tag.hidden !== next.hidden) {
-    tag.el.hidden = next.hidden;
-    tag.hidden = next.hidden;
-  }
-  // 숨긴 요소는 글·위치를 미뤄 둔다 — 다시 보일 때 쓴다.
-  if (next.hidden) return;
-  if (tag.text !== next.text) {
-    tag.el.textContent = next.text;
-    tag.text = next.text;
-  }
-  if (tag.transform !== next.transform) {
-    tag.el.style.transform = next.transform;
-    tag.transform = next.transform;
-  }
-  if (tag.className !== next.className) {
-    tag.el.className = next.className;
-    tag.className = next.className;
-  }
-  if (tag.zIndex !== next.zIndex) {
-    tag.el.style.zIndex = next.zIndex;
-    tag.zIndex = next.zIndex;
-  }
-  if (tag.maxWidth !== next.maxWidth) {
-    tag.el.style.maxWidth = next.maxWidth === null ? "" : `${next.maxWidth}px`;
-    tag.maxWidth = next.maxWidth;
-  }
 }
 
 function classOf(base: readonly string[], status: Status): string {
@@ -188,16 +128,19 @@ export function createOverlay(container: HTMLElement): Overlay {
     const maxWidth =
       scale < 2 ? Math.min(BUBBLE_MAX_WIDTH, width * 0.3) : BUBBLE_MAX_WIDTH;
     const bubbleAt = anchor(x, maxWidth, width);
-    const labelAt = anchor(x, LABEL_MAX_WIDTH, width);
     const text = f.bubble === "" ? (EMPTY_BUBBLE[f.status] ?? "") : f.bubble;
-    // 같은 기준에서는 기다림·막힘만 보인다 — 이름표는 그대로.
+    // 같은 기준에서는 기다림·막힘만 보인다 — 이름표는 글자만 따로 숨긴다.
     const hide = scale < 2 && f.status !== "waiting" && f.status !== "failed";
     const bubbleHidden = !f.visible || text === "" || hide;
     const room = f.icon === "alert" ? ALERT_BUBBLE_ROOM : 0;
     const rawHead = (f.y - CHARACTER_FOOT.y - BUBBLE_GAP - room) * scale;
     const head = titlebar.headY(bubbleAt, maxWidth, rawHead);
+    // 이름표는 늘 왼쪽 정렬(§3.2), 작은 창(배율 2 미만)은 글자를 숨긴다
+    // (역할 아이콘은 캔버스 쪽에서 그대로 그린다).
+    const labelMaxWidth = LABEL_MAX_LOGICAL * scale;
+    const labelAt: Anchor = { x: (f.x - 2) * scale, align: "start" };
     const rawFoot = (f.y + LABEL_GAP) * scale;
-    const foot = titlebar.footY(labelAt, LABEL_MAX_WIDTH, rawFoot);
+    const foot = titlebar.footY(labelAt, labelMaxWidth, rawFoot);
     const zIndex = String(f.status === "waiting" ? WAITING_Z : f.y);
     write(entry.bubble, {
       text,
@@ -219,10 +162,10 @@ export function createOverlay(container: HTMLElement): Overlay {
     write(entry.label, {
       text: f.label,
       transform: `translate(${labelAt.x}px, ${foot}px)`,
-      className: classOf(LABEL_CLASSES[labelAt.align], f.status),
-      hidden: !f.visible || f.label === "",
+      className: classOf(LABEL_CLASSES.start, f.status),
+      hidden: !f.visible || f.label === "" || scale < 2,
       zIndex,
-      maxWidth: LABEL_MAX_WIDTH,
+      maxWidth: labelMaxWidth,
     });
   }
 

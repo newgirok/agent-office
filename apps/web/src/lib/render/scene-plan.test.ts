@@ -25,6 +25,9 @@ function frame(
     status: "working",
     label: key,
     visible: true,
+    roleIcon: "ring",
+    lead: false,
+    updatedAt: 0,
     ...overrides,
   };
 }
@@ -144,15 +147,34 @@ describe("planScene", () => {
       item.kind === "character" ? [item.frame.key] : [],
     );
     expect(keys).toEqual(["ok"]);
-    expect(plan.icons.map((f) => f.key)).toEqual(["ok"]);
+    expect(plan.marks.map((m) => m.frame.key)).toEqual(["ok", "ok"]);
   });
 
-  it("아이콘은 그리는 순서대로(아래 캐릭터가 뒤에) 모은다", () => {
+  it("역할 표시는 items의 캐릭터 순서로 먼저, 그 뒤 머리 위 아이콘(아래가 뒤)", () => {
     const plan = planScene([
       seated("low", 3, { icon: "alert", pose: "sit-raise-hand" }),
       frame("high", { y: 46, icon: "check" }),
     ]);
-    expect(plan.icons.map((f) => f.key)).toEqual(["high", "low"]);
+    expect(plan.marks.map((m) => `${m.frame.key}:${m.sprite}`)).toEqual([
+      "high:role-ring",
+      "low:role-ring",
+      "high:check",
+      "low:alert",
+    ]);
+  });
+
+  it("앉은 캐릭터의 역할 표시 at = (좌석 x − 10, 좌석 y + 2) = (94, 93), sprite는 role-<아이콘>", () => {
+    const plan = planScene([
+      seated("lead", 0, { roleIcon: "crown", lead: true }),
+    ]);
+    const mark = plan.marks.find((m) => m.frame.key === "lead");
+    expect(mark?.sprite).toBe("role-crown");
+    expect(mark?.at).toEqual({ x: 94, y: 93 });
+  });
+
+  it("visible: false 프레임은 역할 표시도 없다", () => {
+    const plan = planScene([frame("hidden", { visible: false })]);
+    expect(plan.marks).toEqual([]);
   });
 });
 

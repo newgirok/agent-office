@@ -24,11 +24,11 @@ import type { CharacterFrame } from "./director.ts";
 import { DESKS, OFFICE_HEIGHT, OFFICE_WIDTH } from "./office-layout.ts";
 import { PLACEMENTS } from "./office-placements.ts";
 import type { ScaleFit } from "./scale.ts";
-import { characterOrigin, iconOrigin, planScene } from "./scene-plan.ts";
+import { characterOrigin, planScene } from "./scene-plan.ts";
 import {
   CHARACTER_HEIGHT,
   CHARACTER_WIDTH,
-  ICON_SPRITES,
+  MARK_SPRITES,
 } from "./sprites/character-sprites.ts";
 import { MONITOR_SCREENS, OFFICE_SPRITES } from "./sprites/office-sprites.ts";
 import type { MonitorScreen } from "./sprites/office-sprites.ts";
@@ -137,7 +137,7 @@ export async function mountPixiRenderer(
 
   const office = bakeAll(OFFICE_SPRITES);
   const screens = bakeAll<MonitorScreen>(MONITOR_SCREENS);
-  const icons = bakeAll(ICON_SPRITES);
+  const marks = bakeAll(MARK_SPRITES);
   const dispose = (texture: Texture) => texture.destroy(true);
   const characters = createTextureCache<Texture>({ max: 512, dispose }); // 상한(§3.8)
 
@@ -147,7 +147,7 @@ export async function mountPixiRenderer(
   scene.addChild(buildBackground(office), actors);
 
   const characterPool = createPool();
-  const iconPool = createPool();
+  const markPool = createPool();
   const monitorSprites = DESKS.map(
     (desk) => new Sprite({ position: desk.monitor }),
   );
@@ -173,7 +173,7 @@ export async function mountPixiRenderer(
   function draw(frames: readonly CharacterFrame[]): void {
     actors.removeChildren();
     characterPool.reset();
-    iconPool.reset();
+    markPool.reset();
     const plan = planScene(frames);
     const [skipped, liveKeys] = [new Set<CharacterFrame>(), new Set<string>()];
     for (const item of plan.items) {
@@ -194,13 +194,10 @@ export async function mountPixiRenderer(
       }
       place(characterPool.take(texture), characterOrigin(item.frame));
     }
-    for (const f of plan.icons) {
-      const texture = f.icon === null ? undefined : icons.get(f.icon);
-      const def = f.icon === null ? undefined : ICON_SPRITES[f.icon];
-      if (skipped.has(f) || texture === undefined || def === undefined) {
-        continue;
-      }
-      place(iconPool.take(texture), iconOrigin(f, def));
+    for (const mark of plan.marks) {
+      const texture = marks.get(mark.sprite);
+      if (skipped.has(mark.frame) || texture === undefined) continue;
+      place(markPool.take(texture), mark.at);
     }
     characters.retain(liveKeys); // 배치 뒤 — 지금 쓰는 텍스처는 liveKeys에 있다.
   }
@@ -237,7 +234,7 @@ export async function mountPixiRenderer(
       const owned = [
         ...office.values(),
         ...screens.values(),
-        ...icons.values(),
+        ...marks.values(),
       ];
       for (const texture of owned) texture.destroy(true);
       characters.retain(new Set()); // 아무 key도 살려 두지 않음 — 전부 dispose.
