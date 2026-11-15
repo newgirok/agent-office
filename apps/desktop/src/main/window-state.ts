@@ -22,8 +22,9 @@ export interface Rect {
 
 /**
  * 제목 표시줄 띠 높이(CSS px = DIP) — Windows 표준 32px(Microsoft Learn "Windows app title
- * bar"). web `app-title-bar.module.css`의 띠 높이와 같은 값을 숫자로 복사해 둔다(web 코드를
- * main에 번들하지 않으려고 — `window-scale-seam.test.ts`가 둘을 이어 본다).
+ * bar"). web `app-title-bar.module.css`의 띠 높이와 같은 값이어야 한다(테스트로 묶이지
+ * 않음 — web 코드를 main에 번들하지 않으려고 숫자로 복사해 둔 값이라, 둘 중 하나만 바꾸면
+ * 어긋난다. 바꿀 때는 양쪽을 함께 고친다).
  */
 export const TITLE_BAR_HEIGHT = 32;
 /** 기본 사무실 영역 2배(480×288 사무실의 두 배) — **기기 픽셀**. CSS 크기는 주 모니터 배율로
