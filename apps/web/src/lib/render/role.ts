@@ -1,7 +1,7 @@
 /**
  * 역할 — 구역 안 이름표(설계 §3.2). `agentType`을 아이콘·짧은 글자로 바꾼다.
  * 메인(`agentId === null`)은 리드, 서브는 종류별 표에서 찾고 모르면 원래 이름
- * (`:` 뒤 부분), 그마저 없으면 "서브에이전트". 순수 함수.
+ * (`:` 뒤 부분), 그마저 없으면 "서브". 순수 함수.
  */
 
 import type { AgentView } from "@agent-office/shared/screen";
@@ -12,7 +12,7 @@ export interface Role {
   readonly text: string;
 }
 
-const SUBAGENT: Role = { icon: "ring", text: "서브에이전트" };
+const SUBAGENT: Role = { icon: "ring", text: "서브" };
 
 /** 설계 §3.2 표 — key는 소문자, 플러그인 접두사(`plugin:x`)는 마지막 `:` 뒤만. */
 const ROLE_TABLE: Readonly<Record<string, Role>> = {

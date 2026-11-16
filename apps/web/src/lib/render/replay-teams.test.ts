@@ -58,10 +58,11 @@ describe("재생 — 팀 배정", () => {
     const s1Frame = frameAt(samples, "s1", END);
     expect(s1Frame.x).toBe(zone0Head?.x);
     expect(s1Frame.y).toBe(zone0Head?.y);
-    expect(s1Frame.label).toBe("리드");
+    // 같은 구역 리드 둘(s1·s2)은 브랜치 꼬리로 구분한다(Task 14 lead-label.ts).
+    expect(s1Frame.label).toBe("b1");
 
     for (const [key, label] of [
-      ["s2", "리드"],
+      ["s2", "b2"],
       ["s1:a1", "구현"],
       ["s1:a2", "리뷰"],
       ["s2:a3", "탐색"],

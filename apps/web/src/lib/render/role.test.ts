@@ -45,14 +45,14 @@ describe("roleOf", () => {
     });
   });
 
-  it("agentType이 null이거나 : 뒤가 빈 글이면 ring + 서브에이전트", () => {
+  it("agentType이 null이거나 : 뒤가 빈 글이면 ring + 서브", () => {
     expect(roleOf({ agentId: "x", agentType: null })).toEqual({
       icon: "ring",
-      text: "서브에이전트",
+      text: "서브",
     });
     expect(roleOf({ agentId: "x", agentType: "x:" })).toEqual({
       icon: "ring",
-      text: "서브에이전트",
+      text: "서브",
     });
   });
 });

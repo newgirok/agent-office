@@ -27,6 +27,7 @@ import {
 import { lookSeed } from "./character-look.ts";
 import type { CharacterFrame } from "./director-frame.ts";
 import { iconLift, isDelegating, poseOf } from "./director-frame.ts";
+import { labelLeads } from "./lead-label.ts";
 import { REST_SLOTS } from "./office-layout.ts";
 import { poseFor } from "./pose-for.ts";
 import { createRestSlots, wantsRest } from "./rest.ts";
@@ -218,7 +219,7 @@ export function createDirector(options: {
         if (step(c, at, dt, stage)) frames.push(frameFor(c, at));
         else cast.delete(c.key);
       }
-      return frames;
+      return labelLeads(frames, (key) => cast.get(key)?.target.branch ?? null);
     },
   };
 }

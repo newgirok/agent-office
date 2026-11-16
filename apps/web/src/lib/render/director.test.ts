@@ -202,7 +202,7 @@ describe("createDirector — 프레임·라벨·움직임 줄이기", () => {
     expect(read.look).toBe(lookSeed("a"));
   });
 
-  it("이름표: 메인은 리드, 서브는 역할, 모르면 '서브에이전트'(roleIcon·lead·updatedAt도 행 값)", () => {
+  it("이름표: 메인은 리드, 서브는 역할, 모르면 '서브'(roleIcon·lead·updatedAt도 행 값)", () => {
     const director = createDirector({ now: 0, reducedMotion: false });
     director.setAgents([
       agent("m", { updatedAt: 10 }),
@@ -219,7 +219,7 @@ describe("createDirector — 프레임·라벨·움직임 줄이기", () => {
     expect(r.label).toBe("리뷰");
     expect(r.roleIcon).toBe("glasses");
     expect(r.lead).toBe(false);
-    expect(frameOf(frames, "m:x").label).toBe("서브에이전트");
+    expect(frameOf(frames, "m:x").label).toBe("서브");
   });
 
   it("reducedMotion이면 걷지 않고 바로 자리를 바꾼다", () => {
