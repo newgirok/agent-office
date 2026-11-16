@@ -2,8 +2,10 @@
 // 오버레이가 3D 투영 기준점(overlay-points.ts)에 붙는지 — task-7-brief.md Step 1.
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { CharacterFrame } from "./director.ts";
+import { HEAD_ICON_ART } from "./head-icon-art.ts";
 import { DESKS, DOOR } from "./office-layout.ts";
 import { createOverlay, type Overlay } from "./overlay.ts";
+import { ICON_CSS_PIXEL } from "./overlay-icon.ts";
 import { footPoint, headPoint } from "./overlay-points.ts";
 import { fitView } from "./view-fit.ts";
 
@@ -105,20 +107,26 @@ it("이름표 <i>x</i>는 글자 그대로, 자식 요소 없음(S5)", () => {
   expect(container.querySelector("i")).toBeNull();
 });
 
-it("waiting — 아이콘 칸에 svg·rect, iconLift 2는 0보다 round(2 × 배율) 위", () => {
+// 튐은 아이콘 칸 단위 — 창이 커져도 꼬리(8px 네모를 45° 돌려 아래로 4√2 px)에 닿지 않는다.
+it.each([
+  [960, 576],
+  [1920, 1009],
+  [3840, 2100],
+])("%i×%i waiting — svg, 튐 2칸, 꼬리에 안 닿음", (w, h) => {
+  const fit = fitView(w, h);
   const waiting = frame({ status: "waiting", icon: "alert" });
-  overlay.update([waiting], big);
+  overlay.update([waiting], fit);
   const icon = part("icon");
   expect(icon.hidden).toBe(false);
-  expect(icon.querySelector("svg")).not.toBeNull();
   expect(icon.querySelectorAll("svg rect").length).toBeGreaterThan(0);
   const [, rest] = translateOf(icon);
 
-  overlay.update([{ ...waiting, iconLift: 2 }], big);
+  overlay.update([{ ...waiting, iconLift: 2 }], fit);
   const [, lifted] = translateOf(part("icon"));
-  expect(
-    Math.abs(rest - lifted - Math.round(2 * big.logicalScale)),
-  ).toBeLessThanOrEqual(1);
+  expect(rest - lifted).toBe(2 * ICON_CSS_PIXEL);
+  const iconTop = lifted - HEAD_ICON_ART.alert.rows.length * ICON_CSS_PIXEL;
+  const [, bubbleBottom] = translateOf(part("bubble"));
+  expect(iconTop - (bubbleBottom + 4 * Math.SQRT2)).toBeGreaterThanOrEqual(1);
 });
 
 it("아이콘이 없으면 아이콘 칸은 숨는다", () => {

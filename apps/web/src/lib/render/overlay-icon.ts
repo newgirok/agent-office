@@ -9,7 +9,7 @@ import type { CharacterFrame } from "./director.ts";
 import { HEAD_ICON_ART, type IconArt } from "./head-icon-art.ts";
 import type { IconCell, TagState } from "./overlay-tag.ts";
 import { makeTag, write } from "./overlay-tag.ts";
-import type { ScreenPoint, ViewFit } from "./view-fit.ts";
+import type { ScreenPoint } from "./view-fit.ts";
 import { ROLE_ICON_ART } from "./role-icon-art.ts";
 import styles from "./overlay.module.css";
 
@@ -97,17 +97,18 @@ function writeIcon(
 }
 
 /**
- * 머리 위 아이콘 — 머리 위 점 가운데 아래끝, `iconLift`(논리 px)만큼 위. z-index는 주지 않아
- * 모든 말풍선·이름표 아래(4단계 캔버스 아이콘과 같음) — 기다림 아이콘이 이웃 말풍선 글을 덮지 않게.
+ * 머리 위 아이콘 — 머리 위 점 가운데 아래끝, `iconLift`(그림 칸)만큼 위. 아이콘 크기가 창과
+ * 무관하게 고정(칸 = `ICON_CSS_PIXEL`)이라 튐도 칸 단위 — 창 배율을 곱하면 큰 창에서 꼬리와 겹친다.
+ * z-index는 주지 않아 모든 말풍선·이름표 아래(4단계 캔버스 아이콘과 같음) — 기다림 아이콘이
+ * 이웃 말풍선 글을 덮지 않게.
  */
 export function writeHeadIcon(
   f: CharacterFrame,
   cell: IconCell,
   head: ScreenPoint,
-  fit: ViewFit,
   stamp: IconStamp,
 ): void {
-  const y = head.y - Math.round(f.iconLift * fit.logicalScale);
+  const y = head.y - Math.round(f.iconLift * ICON_CSS_PIXEL);
   writeIcon(
     cell,
     f.icon === null ? null : HEAD_ICON_ART[f.icon],

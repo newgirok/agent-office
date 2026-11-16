@@ -23,7 +23,7 @@ export interface CharacterFrame {
   readonly y: number;
   readonly pose: Pose;
   readonly icon: Icon | null;
-  /** 아이콘을 제자리보다 몇 논리 px 위에 그릴지 — 기다림만 0↔2, 나머지·reducedMotion은 늘 0. */
+  /** 아이콘을 제자리보다 그림 몇 칸 위에 그릴지 — 기다림만 0↔2, 나머지·reducedMotion은 늘 0. */
   readonly iconLift: number;
   /** 외형 씨앗 — `lookSeed(key)`(렌더러가 모델을 고른다). */
   readonly look: number;

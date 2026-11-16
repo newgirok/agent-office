@@ -161,7 +161,7 @@ export function createOverlay(
         if (next.request !== null) requests.push(next.request);
         const zIndex = next.prepared.zIndex;
         writeLabel(f, entry, footPoint(f, fit), fit, zIndex);
-        writeHeadIcon(f, entry.icon, head, fit, stamp);
+        writeHeadIcon(f, entry.icon, head, stamp);
       }
 
       const placements = layoutBubbles(requests, {
