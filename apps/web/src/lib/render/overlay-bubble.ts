@@ -59,15 +59,17 @@ const STATUS_CLASS: Partial<Record<Status, string>> = {
   done: cls("done"),
 };
 
-/** 글이 비어도 놓치면 안 되는 상태는 기본 문구를 보인다(그 밖의 빈 글은 숨김).
- * 막힘의 기본 문구·사람 말은 `failureText`가 맡는다. */
-const EMPTY_BUBBLE: Partial<Record<Status, string>> = {
-  waiting: "기다리는 중",
-};
+/** 보이는 말풍선 글 — 막힘은 항상 `failureText`, 글이 비어도 놓치면 안 되는
+ * 기다림만 기본 문구를 보인다(그 밖의 빈 글은 ""). 기록 모으기(`agent-history.ts`)도
+ * 같은 규칙을 쓰려고 내보낸다. */
+export function visibleBubbleText(status: Status, bubble: string): string {
+  if (status === "failed") return failureText(bubble);
+  if (bubble !== "") return bubble;
+  return status === "waiting" ? "기다리는 중" : "";
+}
 
 function bubbleText(f: CharacterFrame): string {
-  if (f.status === "failed") return failureText(f.bubble);
-  return f.bubble === "" ? (EMPTY_BUBBLE[f.status] ?? "") : f.bubble;
+  return visibleBubbleText(f.status, f.bubble);
 }
 
 function classOf(base: readonly string[], status: Status): string {
