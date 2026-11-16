@@ -43,7 +43,7 @@ export interface OfficeState {
 
 const BUBBLE = {
   idle: "쉬는 중",
-  think: "생각 중",
+  think: "",
   question: "답을 기다림",
   done: "다 했어요, 다음은?",
   planApproval: "계획 승인 기다림",

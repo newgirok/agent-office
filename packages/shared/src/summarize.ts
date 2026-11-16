@@ -48,6 +48,12 @@ export function summarizeTool(
   }
 
   if (toolName === "Bash" || toolName === "PowerShell") {
+    const description = input.description
+      ? firstLine(input.description).trim()
+      : "";
+    if (description) {
+      return description;
+    }
     if (input.command) {
       return `${firstLine(input.command)} 실행 중`;
     }

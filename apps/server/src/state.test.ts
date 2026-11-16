@@ -42,7 +42,7 @@ describe("createOfficeState — 상태 규칙 표", () => {
     });
   });
 
-  it("UserPromptSubmit → working/think, 말풍선 생각 중", () => {
+  it("UserPromptSubmit → working/think, 말풍선 없음", () => {
     const state = createOfficeState({ branchOf: noBranch });
     const input: HookInput = {
       hook_event_name: "UserPromptSubmit",
@@ -57,7 +57,7 @@ describe("createOfficeState — 상태 규칙 표", () => {
         status: "working",
         activity: "think",
         waitingReason: null,
-        bubble: "생각 중",
+        bubble: "",
       },
     });
   });
@@ -109,7 +109,7 @@ describe("createOfficeState — 상태 규칙 표", () => {
   });
 
   it.each(["PostToolUse", "PostToolUseFailure"] as const)(
-    "%s → working/think, 기다림 풀림",
+    "%s → working/think, 기다림 풀림, 말풍선 없음",
     (eventName) => {
       const state = createOfficeState({ branchOf: noBranch });
       state.apply(
@@ -137,7 +137,7 @@ describe("createOfficeState — 상태 규칙 표", () => {
           status: "working",
           activity: "think",
           waitingReason: null,
-          bubble: "생각 중",
+          bubble: "",
         },
       });
     },

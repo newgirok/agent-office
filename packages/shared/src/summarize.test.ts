@@ -29,6 +29,36 @@ describe("summarizeTool", () => {
     );
   });
 
+  it("Bash는 description 첫 줄을 그대로", () => {
+    expect(
+      summarizeTool("Bash", {
+        command: "git status",
+        description: "작업 트리 상태 확인",
+      }),
+    ).toBe("작업 트리 상태 확인");
+    expect(
+      summarizeTool("PowerShell", {
+        command: "ls",
+        description: "Show files\nmore",
+      }),
+    ).toBe("Show files");
+  });
+
+  it("description이 비었거나 공백·빈 첫 줄이면 명령 첫 줄", () => {
+    expect(
+      summarizeTool("Bash", { command: "pnpm test", description: "   " }),
+    ).toBe("pnpm test 실행 중");
+    expect(
+      summarizeTool("Bash", {
+        command: "pnpm test",
+        description: "\n둘째 줄",
+      }),
+    ).toBe("pnpm test 실행 중");
+    expect(summarizeTool("Bash", { command: "pnpm test" })).toBe(
+      "pnpm test 실행 중",
+    );
+  });
+
   it("summarizes WebSearch by query", () => {
     expect(summarizeTool("WebSearch", { query: "foo" })).toBe("웹 검색: foo");
   });
