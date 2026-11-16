@@ -17,11 +17,20 @@ import type {
   OfficeSnapshot,
   OfficeStore,
 } from "../../lib/office/office-store.ts";
-import { waitingTitle } from "../../lib/office/waiting-title.ts";
+import type {
+  HiddenTeams,
+  StatusCounts,
+} from "../../lib/office/office-summary.ts";
+import {
+  countStatuses,
+  NO_HIDDEN_TEAMS,
+  summaryParts,
+  windowTitle,
+} from "../../lib/office/office-summary.ts";
 import type { OfficeRenderer } from "../../lib/render/office-renderer.ts";
 import { EventListErrorBoundary } from "../event-list/event-list-error-boundary.tsx";
 import { EventList } from "../event-list/event-list.tsx";
-import { AppTitleBar } from "./app-title-bar.tsx";
+import { APP_TITLE, AppTitleBar } from "./app-title-bar.tsx";
 import { OfficeErrorBoundary } from "./office-error-boundary.tsx";
 import type { OfficeScene } from "./office-scene.ts";
 import { startOfficeScene } from "./office-scene.ts";
@@ -77,12 +86,17 @@ function OfficeStage(props: {
   mountRenderer: MountRenderer;
   badge: string | undefined;
   mode: OfficeMode;
+  counts: StatusCounts;
 }): JSX.Element {
   const hostRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
   // 렌더러는 처음 받은 것만 쓴다 — 렌더마다 새 함수가 와도 렌더러를 다시 붙이지 않게.
   const mountRef = useRef(props.mountRenderer);
   const [failure, setFailure] = useState<Error | null>(null);
+  const [hidden, setHidden] = useState<HiddenTeams>(NO_HIDDEN_TEAMS);
+  // 장면에 넘기는 콜백도 렌더러처럼 처음 것만 — setHidden은 useState라 이미 안정적이지만
+  // 같은 방식으로 ref에 담아 둔다.
+  const onHiddenTeamsRef = useRef(setHidden);
   const { store, mode } = props;
   useNoBodyMargin(mode === "app");
 
@@ -101,6 +115,9 @@ function OfficeStage(props: {
       now: () => performance.now(),
       document,
       signal: controller.signal,
+      onHiddenTeams: (next) => {
+        onHiddenTeamsRef.current(next);
+      },
       ...(window.agentOffice === undefined
         ? {}
         : { bridge: window.agentOffice }),
@@ -122,11 +139,13 @@ function OfficeStage(props: {
 
   if (failure !== null) throw failure;
 
+  const summary = summaryParts(props.counts, hidden);
+
   if (mode === "app") {
     // 위 제목 표시줄 띠 + 그 아래 남는 영역 전체가 사무실 영역(배율은 그 크기로 정해진다).
     return (
       <div className={styles.appWindow}>
-        <AppTitleBar />
+        <AppTitleBar summary={summary} />
         <div className={styles.appViewport} aria-label="에이전트 사무실">
           <div ref={hostRef} className={styles.stage}>
             <div ref={overlayRef} className={styles.overlay} />
@@ -141,11 +160,17 @@ function OfficeStage(props: {
     );
   }
 
+  const summaryText =
+    summary.length === 0
+      ? ""
+      : ` · ${summary.map((part) => part.text).join(" · ")}`;
+
   return (
     <>
       <p className={styles.connection} role="status">
         {CONNECTION_LABEL[props.connection]}
         {props.badge !== undefined ? ` · ${props.badge}` : ""}
+        {summaryText}
       </p>
       <div className={styles.viewport}>
         <div ref={hostRef} className={styles.stage}>
@@ -172,10 +197,15 @@ export function OfficeView(props: {
     props.store.subscribe,
     props.store.getSnapshot,
   );
+  const mode = props.mode ?? "browser";
+  const counts = countStatuses(snapshot.agents);
 
   useEffect(() => {
-    document.title = waitingTitle(TITLE_BASE, snapshot.agents);
-  }, [snapshot.agents]);
+    document.title = windowTitle(
+      mode === "app" ? APP_TITLE : TITLE_BASE,
+      countStatuses(snapshot.agents),
+    );
+  }, [snapshot.agents, mode]);
 
   return (
     <OfficeErrorBoundary store={props.store}>
@@ -184,7 +214,8 @@ export function OfficeView(props: {
         connection={snapshot.connection}
         mountRenderer={props.mountRenderer ?? mountThree}
         badge={props.badge}
-        mode={props.mode ?? "browser"}
+        mode={mode}
+        counts={counts}
       />
     </OfficeErrorBoundary>
   );

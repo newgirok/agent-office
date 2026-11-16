@@ -10,6 +10,8 @@
 
 import type { AgentView } from "@agent-office/shared/screen";
 import type { OfficeStore } from "../../lib/office/office-store.ts";
+import type { HiddenTeams } from "../../lib/office/office-summary.ts";
+import { NO_HIDDEN_TEAMS } from "../../lib/office/office-summary.ts";
 import type { CharacterFrame } from "../../lib/render/director.ts";
 import { createDirector } from "../../lib/render/director.ts";
 import { createOverlay } from "../../lib/render/overlay.ts";
@@ -34,6 +36,8 @@ export interface OfficeSceneOptions {
   bridge?: AgentOfficeBridge;
   /** 마운트가 끝나기 전에 취소되면 끝난 렌더러를 바로 치우고 아무것도 붙이지 않는다. */
   signal?: AbortSignal;
+  /** 숨은 팀 수·기다림 여부 — 보드 값이 바뀔 때만(제목 띠 칩용). */
+  onHiddenTeams?: (hidden: HiddenTeams) => void;
 }
 
 const NOOP_SCENE: OfficeScene = { destroy: () => {} };
@@ -129,7 +133,14 @@ function attach(
   initialAgents: readonly AgentView[],
   cleanups: (() => void)[],
 ): void {
-  const { host, overlayHost, store, document: doc, bridge } = options;
+  const {
+    host,
+    overlayHost,
+    store,
+    document: doc,
+    bridge,
+    onHiddenTeams,
+  } = options;
   const director = createDirector({
     now: options.now(),
     reducedMotion: options.reducedMotion,
@@ -142,6 +153,7 @@ function attach(
   let fit: ViewFit = fitView(viewport.clientWidth, viewport.clientHeight);
   let frames: readonly CharacterFrame[] = [];
   let reported = false;
+  let lastHidden: HiddenTeams = NO_HIDDEN_TEAMS;
 
   const feed = agentFeed(initialAgents, (agents) => director.setAgents(agents));
   cleanups.push(store.subscribe(() => feed(store.getSnapshot().agents)));
@@ -161,9 +173,23 @@ function attach(
   renderer.ticker.add(() => {
     try {
       frames = director.tick(options.now());
-      renderer.setBoard(director.board());
+      const board = director.board();
+      renderer.setBoard(board);
       renderer.draw(frames, options.now());
       overlay.update(frames, fit);
+      if (onHiddenTeams !== undefined) {
+        const hidden: HiddenTeams = {
+          count: board.hiddenTeams,
+          waiting: board.hiddenTeamsWaiting,
+        };
+        if (
+          hidden.count !== lastHidden.count ||
+          hidden.waiting !== lastHidden.waiting
+        ) {
+          lastHidden = hidden;
+          onHiddenTeams(hidden);
+        }
+      }
     } catch {
       // 그리는 경로는 던지지 않는다 — 이 프레임만 건너뛴다. 글(말풍선 등)이
       // 섞일 수 있는 오류 내용은 남기지 않고, 같은 줄이 프레임마다 쌓이지 않게 한 번만.

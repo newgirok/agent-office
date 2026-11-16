@@ -91,7 +91,9 @@ it("브리지(window.agentOffice)가 있으면 앱 모드 — h1·연결 줄·�
   await act(async () => {});
 
   expect(screen.queryByText("agent-office")).toBeNull();
-  expect(screen.queryByRole("status")).toBeNull();
+  // 브라우저 모드의 연결 줄(<p role="status">)은 없다 — 제목 띠 칩 영역(<span
+  // role="status">)과는 다른 자리(office-view.test.tsx 참고).
+  expect(document.querySelector('p[role="status"]')).toBeNull();
   expect(document.querySelector("details")).toBeNull();
 });
 

@@ -44,8 +44,47 @@
   white-space: nowrap;
 }
 
+/* 제목 뒤 칩들 — 기다림·막힘·숨은 팀. 칩은 클릭 없는 글이라 띠 끌기 영역 그대로. */
+.summary {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.chip {
+  flex: none;
+  padding: 0 6px;
+  border-radius: 4px;
+  font:
+    12px/20px "Segoe UI Variable Text",
+    "Segoe UI",
+    system-ui;
+}
+
+.chipWaiting {
+  background: #ffd23f;
+  color: #2b1d1a;
+  font-weight: 600;
+}
+
+.chipFailed {
+  background: #c2413a;
+  color: #fbf6ea;
+  font-weight: 600;
+}
+
+.chipHidden {
+  box-shadow: inset 0 0 0 1px #f1e4c8;
+}
+
+.chipHiddenWaiting {
+  box-shadow: inset 0 0 0 1px #ffd23f;
+}
+
 /* 창이 비활성이면 띠 요소를 흐리게(지침 — 비활성 창의 제목 표시줄). */
 .inactive .icon,
-.inactive .title {
+.inactive .title,
+.inactive .summary {
   opacity: 0.6;
 }

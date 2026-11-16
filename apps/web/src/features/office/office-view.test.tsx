@@ -53,7 +53,7 @@ it("badge를 주면 연결 상태 한 줄에 같이 보인다(데모 표시)", a
   expect(screen.getByRole("status").textContent).toBe("연결됨 · 데모");
 });
 
-it("waiting 행이 있으면 document.title이 (기다림 1)로 시작한다", async () => {
+it("waiting 행이 있으면 document.title이 (기다림 1)로 시작하고, 연결 줄에도 기다림 1", async () => {
   const fake = fakeRenderer();
   const store = manualStore({
     connection: "open",
@@ -68,11 +68,35 @@ it("waiting 행이 있으면 document.title이 (기다림 1)로 시작한다", a
   await act(async () => {});
 
   expect(document.title).toBe("(기다림 1) agent-office");
+  expect(screen.getByRole("status").textContent).toBe("연결됨 · 기다림 1");
 
   act(() => {
     store.set({ connection: "open", agents: [agent("a")] });
   });
   expect(document.title).toBe("agent-office");
+});
+
+it("앱 모드 waiting 1·failed 1 — document.title과 제목 띠에 칩 둘", async () => {
+  const fake = fakeRenderer();
+  const store = manualStore({
+    connection: "open",
+    agents: [
+      agent("a", { status: "waiting", waitingReason: "permission" }),
+      agent("b", { status: "failed" }),
+    ],
+  });
+  render(
+    <OfficeView
+      store={store}
+      mountRenderer={() => Promise.resolve(fake.renderer)}
+      mode="app"
+    />,
+  );
+  await act(async () => {});
+
+  expect(document.title).toBe("(기다림 1 · 막힘 1) 에이전트 사무실");
+  const titleBar = document.querySelector("header");
+  expect(titleBar?.querySelectorAll('[role="status"] > span')).toHaveLength(2);
 });
 
 it("mode='app'이면 연결 줄·글 목록 없이 사무실만, aria-label을 갖는다", async () => {
@@ -87,7 +111,9 @@ it("mode='app'이면 연결 줄·글 목록 없이 사무실만, aria-label을 �
   );
   await act(async () => {});
 
-  expect(screen.queryByRole("status")).toBeNull();
+  // 브라우저 모드의 연결 줄(<p role="status">)은 없다 — 제목 띠 칩 영역(<span
+  // role="status">, 빈 배열이라 칩 0개)과는 다른 자리.
+  expect(document.querySelector('p[role="status"]')).toBeNull();
   expect(document.querySelector("details")).toBeNull();
   expect(screen.getByLabelText("에이전트 사무실")).toBeDefined();
   expect(screen.queryByText("다시 연결 중")).toBeNull();
@@ -105,7 +131,7 @@ it("mode='app'에서 연결이 끊기면 '다시 연결 중' 글자, 연결되�
   );
   await act(async () => {});
 
-  expect(screen.getByRole("status").textContent).toBe("다시 연결 중");
+  expect(screen.getByText("다시 연결 중").textContent).toBe("다시 연결 중");
 
   act(() => {
     store.set({ connection: "open", agents: [] });

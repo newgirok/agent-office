@@ -7,9 +7,20 @@
  */
 
 import { useSyncExternalStore, type JSX } from "react";
+import type {
+  SummaryKind,
+  SummaryPart,
+} from "../../lib/office/office-summary.ts";
 import styles from "./app-title-bar.module.css";
 
 export const APP_TITLE = "에이전트 사무실";
+
+const CHIP_CLASS: Record<SummaryKind, string | undefined> = {
+  waiting: styles.chipWaiting,
+  failed: styles.chipFailed,
+  hidden: styles.chipHidden,
+  "hidden-waiting": styles.chipHiddenWaiting,
+};
 
 /**
  * 아이콘 — 트레이 아이콘 "none"(빈 책상) 글자 배열(`apps/desktop/src/main/tray-icons.ts`)을
@@ -68,7 +79,9 @@ function useWindowFocused(): boolean {
   return useSyncExternalStore(subscribeFocus, () => document.hasFocus());
 }
 
-export function AppTitleBar(): JSX.Element {
+export function AppTitleBar(props: {
+  summary: readonly SummaryPart[];
+}): JSX.Element {
   const focused = useWindowFocused();
   const className = focused
     ? styles.bar
@@ -95,6 +108,16 @@ export function AppTitleBar(): JSX.Element {
           ))}
         </svg>
         <span className={styles.title}>{APP_TITLE}</span>
+        <span className={styles.summary} role="status">
+          {props.summary.map((part) => (
+            <span
+              key={part.kind}
+              className={`${styles.chip ?? ""} ${CHIP_CLASS[part.kind] ?? ""}`}
+            >
+              {part.text}
+            </span>
+          ))}
+        </span>
       </div>
     </header>
   );

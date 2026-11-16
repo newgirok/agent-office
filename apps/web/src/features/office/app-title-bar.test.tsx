@@ -51,7 +51,7 @@ it("브라우저 모드에는 제목 표시줄이 없다(지금 그대로)", asy
 });
 
 it("아이콘은 트레이 'none'(빈 책상) 16×16 그림 그대로 — 채운 픽셀 36개", () => {
-  render(<AppTitleBar />);
+  render(<AppTitleBar summary={[]} />);
 
   const svg = titleBar().querySelector("svg");
   expect(svg?.getAttribute("viewBox")).toBe("0 0 16 16");
@@ -65,7 +65,7 @@ it("아이콘은 트레이 'none'(빈 책상) 16×16 그림 그대로 — 채운
 
 it("창이 포커스를 잃으면(blur) 비활성 클래스, 다시 얻으면(focus) 해제", () => {
   const hasFocus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
-  render(<AppTitleBar />);
+  render(<AppTitleBar summary={[]} />);
   const inactive = styles.inactive ?? "";
   expect(inactive).not.toBe("");
   expect(titleBar().classList.contains(inactive)).toBe(false);
@@ -87,7 +87,7 @@ it("첫 렌더 땐 포커스가 없었어도 리스너를 붙일 때 포커스�
   vi.spyOn(document, "hasFocus")
     .mockReturnValueOnce(false)
     .mockReturnValue(true);
-  render(<AppTitleBar />);
+  render(<AppTitleBar summary={[]} />);
 
   expect(titleBar().classList.contains(styles.inactive ?? "")).toBe(false);
 });
