@@ -186,7 +186,6 @@ it("마운트가 끝나기 전에 취소되면 끝난 렌더러를 바로 destro
   const started = startOfficeScene(
     options(store, () => mounting, controller.signal),
   );
-
   controller.abort();
   resolveMount(fake.renderer);
   const scene = await started;
