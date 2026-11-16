@@ -23,6 +23,16 @@
  * 회귀가 생긴다), 비밀번호 쪽은 글자 하나씩 "다음이 `://`로 시작하지 않는지"만 보고 먹다가 다음 스킴의
  * `://`를 만나면 멈춘다(`(?:(?!:\/\/)[^\s@'"\`])*`) — 그래서 스킴이 반복되는 적대적 입력에서도
  * 한 자리에서 되짚는 범위가 다음 `://`까지로 짧게 끊겨 선형이다.
+ *
+ * 6단계 A2(가리기 누수 넷) 뒤 가려짐 / 안 가려짐:
+ *   가려짐    `DB_PASSWORD="fake"pass9`·`API_TOKEN=$(cat t)tail7` — 대입 값 끝은 다음 공백·`;`·`&`·`|`
+ *             (인용·`$(…)`·`${…}` 안은 건너뛰고, 그 뒤에 붙은 꼬리까지 값)
+ *   가려짐    `mysql -u root '-phunter2'`·`"-phunter2"` — 따옴표로 감싼 `-p<값>`(mysql·mariadb·sshpass 뒤)
+ *   가려짐    `-phunter2 mysql -u root` — 줄 맨 앞 `-p<값>`, 같은 줄에 mysql·mariadb·sshpass가 있을 때만
+ *   안 가려짐 `ssh -p 2222 host`(값이 붙지 않은 `-p`·문맥 밖), `-phunter2 ssh host`(같은 줄에 명령 없음),
+ *             `mysql '-p'`(값 없는 비밀번호 묻기), `'-p$PW'`(placeholder)
+ *   과잉 가림 대입 값 꼬리가 공백까지라 `{"password":"x","user":"bob"}`는 `{"password":[가림]`이 된다
+ *   빈 일치  `replaceMatches`·`maskAttachedP`는 빈 일치면 한 칸 전진한다(지금 정규식은 빈 일치가 없다)
  */
 
 export const BUBBLE_MAX = 80;
@@ -94,7 +104,13 @@ const CODE_SPACE = 0x20,
   CODE_EQ = 0x3d,
   CODE_COLON = 0x3a,
   CODE_QMARK = 0x3f,
-  CODE_GT = 0x3e;
+  CODE_GT = 0x3e,
+  CODE_PIPE = 0x7c,
+  CODE_DOLLAR = 0x24,
+  CODE_LPAREN = 0x28,
+  CODE_RPAREN = 0x29,
+  CODE_LBRACE = 0x7b,
+  CODE_RBRACE = 0x7d;
 
 // 구분자 앞뒤의 "빈 자리"는 줄바꿈도 포함한다 — `password=`로 줄이 끝나고 다음 줄에 값이
 // 오는 경우도 값을 찾아 가린다.
@@ -119,8 +135,31 @@ function isSeparatorStartCode(code: number): boolean {
   );
 }
 
-/** 공백·탭·줄바꿈·`&`·`;`를 만나거나 문자열이 끝날 때까지(상한 없음) 값의 끝을 찾는다. */
-function scanBareValueEnd(text: string, start: number): number {
+/** `$(`·`${` 다음 자리부터 닫는 글자(`close`)를 찾아 그 다음 자리를 준다 — 없으면 줄 끝까지. */
+function scanDollarEnd(text: string, start: number, close: number): number {
+  let j = start;
+  while (j < text.length) {
+    const c = text.charCodeAt(j);
+    if (c === close) {
+      return j + 1;
+    }
+    if (c === CODE_LF || c === CODE_CR) {
+      break;
+    }
+    j++;
+  }
+  return j;
+}
+
+/**
+ * 6단계 A2: 값 하나(셸 낱말 하나)의 끝 — 공백·탭·줄바꿈·`&`·`;`·`|`를 만나거나 문자열이 끝날
+ * 때까지(상한 없음). 그 사이의 인용(`"…"`·`'…'`)·`$(…)`·`${…}`는 안의 공백까지 한 덩이로 건너뛰고
+ * 그 뒤에 바로 붙은 꼬리(`"fake"pass9`·`$(cat t)tail7`)도 값에 넣는다. 인용이 안 닫히면 줄 끝까지
+ * (N-1 3회차와 같은 원칙), `$(`·`${`가 안 닫히면 줄 끝까지. 커서가 앞으로만 가서 선형이다 — 인용
+ * 닫는 글자 찾기(`indexOf`)가 끝까지 못 찾는 일은 따옴표 종류마다 한 번뿐이다(못 찾았다면 그
+ * 뒤로 그 따옴표가 없으므로 다시 열릴 수 없다).
+ */
+function scanValueEnd(text: string, start: number): number {
   let j = start;
   while (j < text.length) {
     const c = text.charCodeAt(j);
@@ -130,11 +169,24 @@ function scanBareValueEnd(text: string, start: number): number {
       c === CODE_LF ||
       c === CODE_CR ||
       c === CODE_AMP ||
-      c === CODE_SEMI
+      c === CODE_SEMI ||
+      c === CODE_PIPE
     ) {
       break;
     }
-    j++;
+    if (c === CODE_DQUOTE || c === CODE_SQUOTE) {
+      const close = text.indexOf(String.fromCharCode(c), j + 1);
+      if (close === -1) {
+        return scanToLineEnd(text, j);
+      }
+      j = close + 1;
+    } else if (c === CODE_DOLLAR && text.charCodeAt(j + 1) === CODE_LPAREN) {
+      j = scanDollarEnd(text, j + 2, CODE_RPAREN);
+    } else if (c === CODE_DOLLAR && text.charCodeAt(j + 1) === CODE_LBRACE) {
+      j = scanDollarEnd(text, j + 2, CODE_RBRACE);
+    } else {
+      j++;
+    }
   }
   return j;
 }
@@ -195,7 +247,7 @@ function redactSecretAssignment(text: string): string {
     // (Makefile), `'password' => 'hunter2'`(PHP·Ruby), `password=: hunter2`,
     // `password === 'hunter2'`·`password == "hunter2"`까지 잡는다.)
     let i = nameEnd;
-    let code = text.charCodeAt(i);
+    const code = text.charCodeAt(i);
     if (code === CODE_DQUOTE || code === CODE_SQUOTE) {
       i++;
     }
@@ -232,15 +284,9 @@ function redactSecretAssignment(text: string): string {
 
     // 값: 따옴표로 감쌌으면 따옴표 안 전체, 닫는 따옴표가 없으면(예: `password="hunter2`로
     // 글이 끊김) 그 줄 끝까지(줄바꿈 전까지, 없으면 문자열 끝까지) 통째로 가린다 — 공백에서
-    // 멈추면 "비밀번호 뒤에 공백 섞인 글"이 남는다.
-    let valueEnd: number;
-    code = text.charCodeAt(i);
-    if (code === CODE_DQUOTE || code === CODE_SQUOTE) {
-      const close = text.indexOf(String.fromCharCode(code), i + 1);
-      valueEnd = close === -1 ? scanToLineEnd(text, i) : close + 1;
-    } else {
-      valueEnd = scanBareValueEnd(text, i);
-    }
+    // 멈추면 "비밀번호 뒤에 공백 섞인 글"이 남는다. 6단계 A2: 닫는 따옴표·`$(…)` 뒤에 바로 붙은
+    // 꼬리(`"fake"pass9`)까지 값이다(`scanValueEnd`).
+    const valueEnd = scanValueEnd(text, i);
     if (valueEnd === i) {
       continue; // 값이 없다.
     }
@@ -413,29 +459,79 @@ function maskAfterOpenQuote(
   return closed ? tag(ruleName) + String.fromCharCode(quote) : tag(ruleName);
 }
 
+// attached-password 규칙들이 문맥으로 보는 명령 이름(mysql·mariadb 계열은 F5 꼬리 20자까지).
+const MYSQL_COMMAND_SOURCE = String.raw`(?:[Mm][Yy][Ss][Qq][Ll]|[Mm][Aa][Rr][Ii][Aa][Dd][Bb])[A-Za-z-]{0,20}`;
+const SSHPASS_COMMAND_SOURCE = "[Ss][Ss][Hh][Pp][Aa][Ss][Ss]";
+
 // 최종 리뷰: attached-password 안쪽 정규식 — 명령 이름 뒤 같은 줄(`rest`)에서 공백 뒤 소문자
 // `-p` 값을 모두 찾는다(`i` 플래그 없음 — `-P`는 mysql 포트·sshpass 프롬프트). mysql 계열은 값이
 // `-p`에 붙어 있을 때만(단독 `-p`는 비밀번호 묻기), sshpass는 공백으로 떨어져도 받는다. 값은
 // `FLAG_VALUE_SOURCE`라 정규식 맨 끝이다(L3).
 // Perf fix: `-p` 앞 공백은 뒤돌아보기(`(?<=\s)`) 대신 일치에 넣는다 — 앞 일치의 값은 끝의 공백을
 // 먹지 않으므로 그 공백은 언제나 다음 일치가 쓸 수 있어 결과가 같고, 측정상 약 2배 빠르다. 캡처
-// 그룹도 두지 않는다(일치마다 캡처 문자열을 만드는 비용이 컸다) — 일치는 언제나 공백 한 글자 +
-// `-p`(3글자)로 시작하므로 `maskAttachedP`가 그 뒤를 잘라 값을 얻는다.
-const MYSQL_P_RE = new RegExp(String.raw`\s-p(?:${FLAG_VALUE_SOURCE})`, "g");
+// 그룹도 두지 않는다(일치마다 캡처 문자열을 만드는 비용이 컸다) — 일치는 언제나 공백 한 글자로
+// 시작하므로 `maskAttachedP`가 그 뒤를 `maskAttachedToken`에 넘긴다.
+// 6단계 A2: 따옴표로 감싼 플래그(`'-phunter2'`·`"-phunter2"`)도 받는다. 여는 따옴표 갈래는
+// curl-auth-user 통째 인용(A)과 같은 꼴 — 인용 안(닫는 따옴표는 선택, N1 교훈) 뒤에 꼬리를
+// `MIXED_VALUE_SOURCE`로 한 번 더 붙인다. 세 갈래가 첫 글자(`-`·`'`·`"`)로 바로 갈리고 모두
+// `MIXED_VALUE_SOURCE`로 끝나 정규식 맨 끝이다(L3).
+const attachedTokenSource = (gap: string): string =>
+  String.raw`(?:-p${gap}(?:${FLAG_VALUE_SOURCE})|'-p[^'\r\n]*'?(?:${MIXED_VALUE_SOURCE})?|"-p${DQ_INNER_SOURCE}"?(?:${MIXED_VALUE_SOURCE})?)`;
+const MYSQL_P_RE = new RegExp(String.raw`\s${attachedTokenSource("")}`, "g");
 const SSHPASS_P_RE = new RegExp(
-  String.raw`\s-p\s*(?:${FLAG_VALUE_SOURCE})`,
+  String.raw`\s${attachedTokenSource(String.raw`\s*`)}`,
   "g",
 );
 const WHITESPACE_RE = /\s/;
-// 공백 한 글자 + `-p`.
-const ATTACHED_FLAG_LENGTH = 3;
+// 여는 따옴표 + `-p`.
+const QUOTED_FLAG_LENGTH = 3;
+// `-p`.
+const FLAG_LENGTH = 2;
+
+/**
+ * `token`의 `start` 자리부터 시작하는 `-p<값>`·`'-p<값>'`·`"-p<값>"` 하나를 가린 모양을 준다
+ * (`token`의 `start` 앞은 그대로 둔다). placeholder거나 따옴표 안에 값이 없으면(`'-p'` — 단독
+ * `-p`처럼 비밀번호 묻기) `null`. `spacedValue`는 sshpass처럼 `-p`와 값 사이에 공백이 올 수 있을
+ * 때 — 정규식의 `\s*`와 같은 글자(`\s`)만 건너뛴다.
+ */
+function maskAttachedToken(
+  token: string,
+  start: number,
+  spacedValue: boolean,
+): string | null {
+  const quote = token.charCodeAt(start);
+  if (quote === CODE_SQUOTE || quote === CODE_DQUOTE) {
+    const valueStart = start + QUOTED_FLAG_LENGTH;
+    const rest = token.slice(valueStart);
+    if (rest === "" || rest === token.charAt(start)) {
+      return null;
+    }
+    const masked = maskAfterOpenQuote(
+      token,
+      valueStart,
+      quote,
+      "attached-password",
+    );
+    return masked === null ? null : token.slice(0, valueStart) + masked;
+  }
+  let valueStart = start + FLAG_LENGTH;
+  if (spacedValue) {
+    while (
+      valueStart < token.length &&
+      WHITESPACE_RE.test(token.charAt(valueStart))
+    ) {
+      valueStart++;
+    }
+  }
+  const masked = maskFlagValue(token.slice(valueStart), "attached-password");
+  return masked === null ? null : token.slice(0, valueStart) + masked;
+}
 
 /**
  * `rest`(명령 이름 뒤 같은 줄) 안의 `-p<값>`을 모두 가린다. Perf fix: `rest.replace(re, 함수)`는
  * 일치마다 캡처 인자를 만들어 함수를 불러서, 한 줄에 `-p<값>`이 수만 개인 입력에서 그 비용이
- * 가장 컸다. 같은 결과를 `exec` 반복과 문자열 이어 붙이기로 만든다. 값은 1자 이상이라 빈 일치로
- * 제자리를 맴돌 일이 없다. placeholder면 원문을 그대로 둔다. `spacedValue`는 sshpass처럼 `-p`와
- * 값 사이에 공백이 올 수 있을 때 — 정규식의 `\s*`와 같은 글자(`\s`)만 건너뛴다.
+ * 가장 컸다. 같은 결과를 `exec` 반복과 문자열 이어 붙이기로 만든다. placeholder면 원문을 그대로
+ * 둔다.
  */
 function maskAttachedP(rest: string, re: RegExp, spacedValue: boolean): string {
   let out = "";
@@ -443,18 +539,14 @@ function maskAttachedP(rest: string, re: RegExp, spacedValue: boolean): string {
   re.lastIndex = 0;
   for (let m = re.exec(rest); m !== null; m = re.exec(rest)) {
     const whole = m[0];
-    let valueStart = ATTACHED_FLAG_LENGTH;
-    if (spacedValue) {
-      while (
-        valueStart < whole.length &&
-        WHITESPACE_RE.test(whole.charAt(valueStart))
-      ) {
-        valueStart++;
-      }
+    // 6단계 A2: 빈 일치면 한 칸 전진(지금 정규식은 최소 4글자라 안 나지만, 나면 제자리를 맴돈다).
+    if (whole === "") {
+      re.lastIndex++;
+      continue;
     }
-    const masked = maskFlagValue(whole.slice(valueStart), "attached-password");
+    const masked = maskAttachedToken(whole, 1, spacedValue);
     if (masked !== null) {
-      out += rest.slice(last, m.index) + whole.slice(0, valueStart) + masked;
+      out += rest.slice(last, m.index) + masked;
       last = m.index + whole.length;
     }
   }
@@ -464,8 +556,7 @@ function maskAttachedP(rest: string, re: RegExp, spacedValue: boolean): string {
 /**
  * `text.replace(re, 함수)`와 같은 결과를 `exec` 반복과 문자열 이어 붙이기로 만든다. Perf fix:
  * 캡처가 많은 정규식(curl-auth-user는 10개)은 일치마다 캡처를 함수 인자로 넘기는 비용이 컸다
- * (측정상 절반). `re`는 `g` 플래그여야 하고, 일치는 언제나 비어 있지 않아야 한다(빈 일치면
- * 제자리를 맴돈다 — curl-auth-user 일치는 플래그부터 최소 3글자).
+ * (측정상 절반). `re`는 `g` 플래그여야 한다.
  */
 function replaceMatches(
   text: string,
@@ -476,6 +567,12 @@ function replaceMatches(
   let last = 0;
   re.lastIndex = 0;
   for (let m = re.exec(text); m !== null; m = re.exec(text)) {
+    // 6단계 A2: 빈 일치면 한 칸 전진 — curl-auth-user 일치는 최소 4글자라 `redact` 입력으로는
+    // 빈 일치를 만들 수 없어(테스트 불가) 방어만 둔다. 빈 일치는 원문을 그대로 남긴다.
+    if (m[0] === "") {
+      re.lastIndex++;
+      continue;
+    }
     out += text.slice(last, m.index) + replace(m);
     last = m.index + m[0].length;
   }
@@ -747,8 +844,7 @@ const rules: readonly Rule[] = [
     // `MYSQL_P_RE`(sshpass는 `SSHPASS_P_RE`)로 가린다(200자 창은 없앴다 — 같은 줄이면 더 가리는 쪽). 바깥은 이름 뒤
     // 줄 끝까지 읽고 끝나며(되짚을 뒤 조건 없음), 안쪽은 값마다 앞으로만 나아가서 둘 다 선형이다.
     name: "attached-password",
-    regex:
-      /\b((?:[Mm][Yy][Ss][Qq][Ll]|[Mm][Aa][Rr][Ii][Aa][Dd][Bb])[A-Za-z-]{0,20})\b([^\n]*)/g,
+    regex: new RegExp(String.raw`\b(${MYSQL_COMMAND_SOURCE})\b([^\n]*)`, "g"),
     replace: (_m, command, rest) =>
       `${command}${maskAttachedP(rest, MYSQL_P_RE, false)}`,
   },
@@ -760,9 +856,24 @@ const rules: readonly Rule[] = [
     // 구조·선형성 근거는 바로 위 mysql 규칙과 같다. 최종 리뷰: sshpass의 `-P`(프롬프트)도 mysql
     // 포트와 같은 이유로 소문자 `-p`만 보고, 이름 뒤 같은 줄의 `-p`를 모두 가린다(50자 창 없앰).
     name: "attached-password",
-    regex: /\b([Ss][Ss][Hh][Pp][Aa][Ss][Ss])\b([^\n]*)/g,
+    regex: new RegExp(String.raw`\b(${SSHPASS_COMMAND_SOURCE})\b([^\n]*)`, "g"),
     replace: (_m, command, rest) =>
       `${command}${maskAttachedP(rest, SSHPASS_P_RE, true)}`,
+  },
+  {
+    // 6단계 A2: 줄 맨 앞(들여쓰기 공백·탭 뒤) `-p<값>`은 명령 이름보다 앞이라 위 두 규칙(이름
+    // 뒤만 본다)이 못 봤다. 같은 줄에 위 두 규칙의 명령 이름(mysql·mariadb 계열·sshpass)이
+    // 있을 때만 그 첫 토큰을 가린다 — 같은 문맥 조건이다(`-phunter2 ssh host`는 그대로). 값은
+    // mysql처럼 붙은 꼴만(`'-p…'`·`"-p…"` 포함), 가리는 일은 `maskAttachedToken`이 한다.
+    // 선형: `^`(`m`)는 줄 시작에서만 서고, 앞보기 둘은 `-p`를 먼저 싸게 확인한 뒤 그 줄을 한 번만
+    // 훑으며(이름 쪽 반복은 상한 20자), 토큰은 정규식 맨 끝이다(L3).
+    name: "attached-password",
+    regex: new RegExp(
+      String.raw`^([ \t]*)(?=['"]?-p)(?=[^\n]*?\b(?:${MYSQL_COMMAND_SOURCE}|${SSHPASS_COMMAND_SOURCE})\b)(${attachedTokenSource("")})`,
+      "gm",
+    ),
+    replace: (_m, indent, token) =>
+      `${indent}${maskAttachedToken(token, 0, false) ?? token}`,
   },
   {
     // gitleaks에 별도 규칙 없음(Authorization 헤더 값, 설계 §4.5 표 5행). 값은 상한 없음(단일 클래스)

@@ -1033,6 +1033,76 @@ describe("redact", () => {
     expect(redact(input)).toBe(input);
   });
 
+  // 6단계 A2(설계 §2.3): 가리기 누수 넷 — 따옴표·$() 뒤 꼬리, 따옴표 플래그, 줄 맨 앞 -p.
+  it.each([
+    ['DB_PASSWORD="fake"pass9', ["fake", "pass9"]],
+    ["API_TOKEN=$(cat t)tail7", ["tail7"]],
+    ["mysql -u root '-phunter2'", ["hunter2"]],
+    ['mysql -u root "-phunter2"', ["hunter2"]],
+    ["-phunter2 mysql -u root", ["hunter2"]], // 줄 맨 앞 — mysql 문맥 규칙과 같은 조건
+  ] as const)("A2 %s 의 비밀 조각을 가린다", (input, secrets) => {
+    const out = redact(input);
+    for (const s of secrets) expect(out).not.toContain(s);
+  });
+
+  // A2: 가린 모양은 기존 태그 그대로, 값 뒤의 다음 인자·명령은 남는다.
+  it.each([
+    ['DB_PASSWORD="fake"pass9', "DB_PASSWORD=[가림:secret-assignment]"],
+    ["API_TOKEN=$(cat t)tail7", "API_TOKEN=[가림:secret-assignment]"],
+    [
+      "API_TOKEN=$(cat t)tail7; echo ok",
+      "API_TOKEN=[가림:secret-assignment]; echo ok",
+    ],
+    [
+      'DB_PASSWORD="fake"pass9|grep x',
+      "DB_PASSWORD=[가림:secret-assignment]|grep x",
+    ],
+    ["TOKEN=${A B}tail7 x", "TOKEN=[가림:secret-assignment] x"],
+    ["password=abc'd e'f g", "password=[가림:secret-assignment] g"],
+    [
+      "mysql -u root '-phunter2' db",
+      "mysql -u root '-p[가림:attached-password]' db",
+    ],
+    [
+      'mysql -u root "-phunter2" db',
+      'mysql -u root "-p[가림:attached-password]" db',
+    ],
+    [
+      "sshpass '-phunter2' ssh host",
+      "sshpass '-p[가림:attached-password]' ssh host",
+    ],
+    ["-phunter2 mysql -u root", "-p[가림:attached-password] mysql -u root"],
+    [
+      "  -phunter2 mariadb -u root",
+      "  -p[가림:attached-password] mariadb -u root",
+    ],
+    ["'-phunter2' mysql -u root", "'-p[가림:attached-password]' mysql -u root"],
+    [
+      "echo hi\n-phunter2 sshpass ssh host",
+      "echo hi\n-p[가림:attached-password] sshpass ssh host",
+    ],
+  ] as const)("A2 모양: %s", (input, expected) => {
+    expect(redact(input)).toBe(expected);
+  });
+
+  it("A2 일반 -p 포트 플래그는 그대로", () => {
+    expect(redact("ssh -p 2222 host")).toContain("-p 2222");
+  });
+
+  // A2: 줄 맨 앞 -p는 같은 줄에 mysql·mariadb·sshpass가 있을 때만, 값 없는 따옴표 `-p`(비밀번호
+  // 묻기)와 placeholder는 그대로.
+  it.each([
+    "ssh -p 2222 host",
+    "-phunter2 ssh host",
+    "-phunter2\nmysql -u root",
+    "mysql -u root '-p' db",
+    'mysql -u root "-p"',
+    "mysql -u root '-p$PW' db",
+    '-p"$PW" mysql -u root',
+  ] as const)("A2 가리면 안 됨: %s", (input) => {
+    expect(redact(input)).toBe(input);
+  });
+
   it("redacts before truncating", () => {
     const s = "x".repeat(70) + " ghp_" + "a".repeat(36);
     expect(redactAndTruncate(s)).not.toMatch(/ghp_|aaaa/);
@@ -1357,6 +1427,20 @@ describe("redactAndTruncate", () => {
         "Final sshpass -P x *40000+-p hunter2":
           "sshpass " + "-P x ".repeat(40000) + "-p hunter2",
         "Final mysql -P3306 *15385": "mysql -P3306 ".repeat(15385),
+        // 6단계 A2: 인용·`$(…)` 뒤 꼬리, 따옴표 플래그, 줄 맨 앞 `-p`(같은 줄 명령 찾기).
+        'A2 DB_PASSWORD="x"*13334': 'DB_PASSWORD="x"'.repeat(13334),
+        'A2 TOKEN=a"*25000': 'TOKEN=a"'.repeat(25000),
+        "A2 TOKEN=$(*25000": "TOKEN=$(".repeat(25000),
+        "A2 TOKEN=$( *22222": "TOKEN=$( ".repeat(22222),
+        "A2 TOKEN=${*25000": "TOKEN=${".repeat(25000),
+        "A2 mysql '-p*22222": "mysql '-p".repeat(22222),
+        'A2 mysql "-p\\*18182': 'mysql "-p\\'.repeat(18182),
+        "A2 sshpass '-p *16667": "sshpass '-p ".repeat(16667),
+        "A2 -px mysql\\n*20000": "-px mysql\n".repeat(20000),
+        "A2 -p+x*200000": "-p" + "x".repeat(200000),
+        "A2 \\n-p*66666": "\n-p".repeat(66666),
+        "A2 \\n-px*50000+mysql": "\n-px".repeat(50000) + " mysql",
+        "A2 공백20만+-px mysql": " ".repeat(200000) + "-px mysql",
         // Task2: 지우는 정규식도 단일 문자 클래스라 선형이어야 한다 — 글 방향·서식 제어 문자
         // 20만 개짜리 적대적 입력.
         "Task2 U+202E*200000": "\u202e".repeat(200000),
