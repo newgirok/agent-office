@@ -37,13 +37,12 @@ import { buildFurniture } from "./furniture.ts";
 import { pickLook } from "./look.ts";
 import { createMonitorScreens } from "./monitor-screens.ts";
 import { PROPS } from "./office-props.ts";
+import { renderPixelRatio } from "./pixel-budget.ts";
 import { buildRoom, ROOM_BACKGROUND } from "./room.ts";
 import { createSignBoards, domSignCanvas } from "./sign-boards.ts";
 import { buildWallBoards } from "./wall-boards.ts";
 import { buildZoneRugs } from "./zone-rugs.ts";
 
-/** 기기 픽셀 비율 상한 — 고배율 화면에서 GPU 부담을 묶는다. */
-const MAX_PIXEL_RATIO = 2;
 /** 그리기 사이 시간 상한(ms) — 숨김에서 돌아와도 애니메이션이 한꺼번에 튀지 않게. */
 const MAX_DRAW_GAP_MS = 250;
 
@@ -181,8 +180,9 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
       if (signs.update(board)) renderer.shadowMap.needsUpdate = true;
     },
     setViewport(fit: ViewFit, dpr: number) {
-      const ratio = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
-      renderer.setPixelRatio(Math.min(ratio, MAX_PIXEL_RATIO));
+      renderer.setPixelRatio(
+        renderPixelRatio(fit.cssWidth, fit.cssHeight, dpr),
+      );
       renderer.setSize(fit.cssWidth, fit.cssHeight);
       applyViewFit(camera, fit);
       render(); // 크기를 바꾸면 버퍼가 비므로 — 멈춘 동안에도 빈 화면이 남지 않게.
