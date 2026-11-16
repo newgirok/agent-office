@@ -27,9 +27,13 @@ export interface Rect {
  * 어긋난다. 바꿀 때는 양쪽을 함께 고친다).
  */
 export const TITLE_BAR_HEIGHT = 32;
-/** 기본 사무실 영역 2배(480×288 사무실의 두 배) — **기기 픽셀**. CSS 크기는 주 모니터 배율로
- * 나누고 띠 높이를 더한다(§3.7). */
-export const DEFAULT_DEVICE_SIZE = Object.freeze({ width: 960, height: 576 });
+/** 저장 파일의 모양 판(version) — 이 값과 다르거나 아예 없으면 이전 판으로 본다. */
+export const WINDOW_STATE_VERSION = 2;
+/** 기본 사무실 영역 2배(480×288 사무실의 두 배) + 띠 — **CSS px**, OS 배율과 무관. */
+export const DEFAULT_SIZE = Object.freeze({
+  width: 960,
+  height: 576 + TITLE_BAR_HEIGHT,
+});
 /** 1배 사무실(480×288) + 띠보다 작아지지 않게. */
 export const MIN_SIZE = Object.freeze({
   width: 480,
@@ -68,10 +72,9 @@ function isVisibleOn(bounds: Rect, display: Rect): boolean {
   );
 }
 
-/** 주 모니터 — 작업 영역(CSS px)과 배율(`Display.scaleFactor`). */
+/** 주 모니터 — 작업 영역(CSS px). */
 export interface PrimaryDisplay {
   workArea: Rect;
-  scaleFactor: number;
 }
 
 function atLeastMin(
@@ -84,38 +87,45 @@ function atLeastMin(
   };
 }
 
+/** 파일에서 읽은 저장값 — `legacy: true`면 OS 배율에 따라 기기 픽셀 기준으로 저장된 이전 판. */
+export interface SavedWindowState extends WindowState {
+  readonly legacy: boolean;
+}
+
 /**
  * 저장값을 지금 모니터 배치에 맞춰 돌려준다. 저장값이 없거나 어느 모니터에도 충분히 보이지
  * 않으면(모니터를 뗐음 등) 주 작업 영역 오른쪽 아래로 옮기고, 크기는 작업 영역 안으로 줄인다.
- * 저장값이 없을 때 크기는 기기 픽셀 960×576을 배율로 나눈 CSS 크기(올림 — 내림·반올림이면
- * 125%·175%에서 기기 픽셀이 576에 못 미쳐 화면이 1배로 그린다)에 세로로 띠 높이를 더한 값.
- * 크기는 최소 480×320.
+ * 저장값이 없을 때 크기는 `DEFAULT_SIZE`(최소 480×320).
+ *
+ * 이전 판(`legacy: true`) 저장값은 OS 배율에 따라 기기 픽셀 기준으로 저장돼, 250% 배율에서는
+ * 480×320처럼 작게 적혀 있을 수 있다. 그 값이 `DEFAULT_SIZE`보다 작으면 저장값이 없을 때처럼
+ * 다루고(`alwaysOnTop`만 유지), 그 밖은 지금 판과 같은 규칙을 그대로 쓴다.
  */
 export function restoreBounds(
-  saved: WindowState | null,
+  saved: SavedWindowState | null,
   displays: readonly Rect[],
   primary: PrimaryDisplay,
 ): WindowState {
   const area = primary.workArea;
   const alwaysOnTop = saved?.alwaysOnTop ?? false;
+  const discardLegacy =
+    saved !== null &&
+    saved.legacy &&
+    (saved.width < DEFAULT_SIZE.width || saved.height < DEFAULT_SIZE.height);
+  const effective = saved !== null && !discardLegacy ? saved : null;
 
-  if (saved !== null) {
+  if (effective !== null) {
     const bounds = {
-      x: saved.x,
-      y: saved.y,
-      ...atLeastMin(saved.width, saved.height),
+      x: effective.x,
+      y: effective.y,
+      ...atLeastMin(effective.width, effective.height),
     };
     if (displays.some((display) => isVisibleOn(bounds, display))) {
       return { ...bounds, alwaysOnTop };
     }
   }
 
-  const wanted = saved ?? {
-    width: Math.ceil(DEFAULT_DEVICE_SIZE.width / primary.scaleFactor),
-    height:
-      Math.ceil(DEFAULT_DEVICE_SIZE.height / primary.scaleFactor) +
-      TITLE_BAR_HEIGHT,
-  };
+  const wanted = effective ?? DEFAULT_SIZE;
   const { width, height } = atLeastMin(
     Math.min(wanted.width, area.width),
     Math.min(wanted.height, area.height),
@@ -133,23 +143,31 @@ function isInteger(value: unknown): value is number {
   return Number.isSafeInteger(value);
 }
 
-/** 파일에 쓰는 모양 — 높이에 든 띠 높이(`titleBar`)를 같이 적어 둔다. */
-export type WindowStateFile = WindowState & { titleBar: number };
+/** 파일에 쓰는 모양 — 띠 높이(`titleBar`)·저장 판(`version`)을 같이 적어 둔다. */
+export type WindowStateFile = WindowState & {
+  titleBar: number;
+  version: number;
+};
 
 export function windowStateFile(state: WindowState): WindowStateFile {
-  return { ...state, titleBar: TITLE_BAR_HEIGHT };
+  return {
+    ...state,
+    titleBar: TITLE_BAR_HEIGHT,
+    version: WINDOW_STATE_VERSION,
+  };
 }
 
 /**
  * 파일에서 읽은 값. 모양이 하나라도 틀리면 `null`(기본 위치로). `titleBar`가 없으면 띠가
  * 없던 이전 저장값(창 = 사무실)이라 0으로 본다 — 높이에서 저장 때 띠를 빼고 지금 띠를 더해
- * 사무실 영역을 그대로 복원한다(x·y는 그대로).
+ * 사무실 영역을 그대로 복원한다(x·y는 그대로). `version`이 없으면 이전 판(`legacy: true`),
+ * 지금 판(`WINDOW_STATE_VERSION`)과 같은 정수면 `legacy: false`, 그 밖의 값이면 `null`.
  */
-export function parseWindowState(raw: unknown): WindowState | null {
+export function parseWindowState(raw: unknown): SavedWindowState | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     return null;
   }
-  const { x, y, width, height, alwaysOnTop, titleBar } = raw as Record<
+  const { x, y, width, height, alwaysOnTop, titleBar, version } = raw as Record<
     string,
     unknown
   >;
@@ -168,11 +186,20 @@ export function parseWindowState(raw: unknown): WindowState | null {
   ) {
     return null;
   }
+  let legacy: boolean;
+  if (version === undefined) {
+    legacy = true;
+  } else if (isInteger(version) && version === WINDOW_STATE_VERSION) {
+    legacy = false;
+  } else {
+    return null;
+  }
   return {
     x,
     y,
     width,
     height: height - savedBar + TITLE_BAR_HEIGHT,
     alwaysOnTop,
+    legacy,
   };
 }

@@ -113,8 +113,8 @@ function staticDir(): string {
 function initialBounds(): WindowState {
   const saved = parseWindowState(readJsonFile(windowStatePath()));
   const displays = screen.getAllDisplays().map((display) => display.bounds);
-  const { workArea, scaleFactor } = screen.getPrimaryDisplay();
-  return restoreBounds(saved, displays, { workArea, scaleFactor });
+  const { workArea } = screen.getPrimaryDisplay();
+  return restoreBounds(saved, displays, { workArea });
 }
 
 async function start(): Promise<void> {
