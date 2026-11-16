@@ -15,7 +15,6 @@ import {
   REST_SLOTS,
   SIGN_SIZE,
   TILE,
-  ZONE_ORIGINS,
   ZONE_SIGNS,
   ZONE_SLOTS,
   type Point,
@@ -217,19 +216,11 @@ function lounge(): Prop[] {
   ];
 }
 
-/** 팀 구역 깔개 — 책상 두 줄 아래. */
-function zoneRugs(): Prop[] {
-  return ZONE_ORIGINS.map((origin) =>
-    rug("rug-rectangle", shift(origin, 52.5, 33), 124),
-  );
-}
-
 export const PROPS: readonly Prop[] = [
   ...northWall(),
   ...westWall(),
   rug("rug-rectangle", { x: DOOR.x, y: 12 }, 24),
   ...westSide(),
-  ...zoneRugs(),
   ...DESKS.flatMap((desk) => deskSet(desk.seat)),
   ...meetingRoom(),
   ...lounge(),

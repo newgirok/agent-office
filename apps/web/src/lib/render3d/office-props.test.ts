@@ -113,6 +113,10 @@ describe("PROPS", () => {
     expect(SIGN_FOOTPRINTS).toHaveLength(4);
   });
 
+  it("rug-rectangle이 회의실·문 앞 2개뿐(구역 깔개는 zone-rugs.ts)", () => {
+    expect(PROPS.filter((p) => p.model === "rug-rectangle")).toHaveLength(2);
+  });
+
   it("책상마다 의자(at = seat)·책상·모니터(east)·키보드가 하나씩", () => {
     for (const model of [
       "chair-desk",

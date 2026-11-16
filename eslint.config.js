@@ -53,8 +53,9 @@ export default defineConfig([
           allowDefaultProject: [
             "apps/web/vite.config.ts",
             "apps/web/vite.config.test.ts",
-            // Node fs로 에셋 폴더를 읽는 테스트 — tsconfig.node.json이 맡는다.
+            // Node fs로 에셋 폴더·CSS 글을 읽는 테스트 — tsconfig.node.json이 맡는다.
             "apps/web/src/lib/render3d/asset-files.test.ts",
+            "apps/web/src/lib/render/overlay-css.test.ts",
           ],
           defaultProject: "apps/web/tsconfig.node.json",
         },

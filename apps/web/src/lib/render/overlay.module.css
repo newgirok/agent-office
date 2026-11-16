@@ -37,6 +37,24 @@
   font-size: 10px;
   line-height: 13px;
   background: #f1e4c8;
+  border-left-width: 3px;
+}
+
+/* 이름표 왼쪽 띠 — 책상의 구역 색(§2.3 TEAM_COLORS, 보조 신호). */
+.team0 {
+  border-left-color: #33bbee;
+}
+
+.team1 {
+  border-left-color: #aa4499;
+}
+
+.team2 {
+  border-left-color: #332288;
+}
+
+.team3 {
+  border-left-color: #bbbbbb;
 }
 
 /* 팻말 — 판은 캔버스가 이미 그려서 테두리는 없지만, 배경은 캔버스 크림색(4단계 팔레트 C)과

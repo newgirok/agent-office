@@ -29,6 +29,7 @@ import {
   type IconStamp,
 } from "./overlay-icon.ts";
 import { footPoint, headPoint } from "./overlay-points.ts";
+import { zoneOfDesk } from "./team-colors.ts";
 import type { Entry } from "./overlay-tag.ts";
 import { makeTag, write } from "./overlay-tag.ts";
 import type { ScreenPoint, ViewFit } from "./view-fit.ts";
@@ -74,6 +75,13 @@ const STATUS_CLASS: Partial<Record<Status, string>> = {
 function classOf(base: readonly string[], status: Status): string {
   const extra = STATUS_CLASS[status];
   return (extra === undefined ? base : [...base, extra]).join(" ");
+}
+
+/** 이름표 왼쪽 띠 — 책상의 구역 색(`cls("team0")`~`cls("team3")`), 책상이 없으면 그대로(기본 진갈). */
+function labelClassOf(status: Status, deskId: number | null): string {
+  const zone = zoneOfDesk(deskId);
+  const base = classOf(LABEL_CLASSES, status);
+  return zone === null ? base : `${base} ${cls(`team${zone}`)}`.trim();
 }
 
 function removeEntry(entry: Entry): void {
@@ -125,7 +133,7 @@ export function createOverlay(
     write(entry.label, {
       text: f.label,
       transform: `translate(${at.x}px, ${at.y}px)`,
-      className: classOf(LABEL_CLASSES, f.status),
+      className: labelClassOf(f.status, f.deskId),
       hidden: !f.visible || f.label === "" || fit.small,
       zIndex,
       maxWidth: Math.round(LABEL_MAX_LOGICAL * scale),

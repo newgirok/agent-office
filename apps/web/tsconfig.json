@@ -8,6 +8,9 @@
     "types": ["vite/client"]
   },
   "include": ["src"],
-  // Node fs로 에셋 폴더를 읽는 테스트 — Node 타입이 필요해 tsconfig.node.json이 맡는다.
-  "exclude": ["src/lib/render3d/asset-files.test.ts"]
+  // Node fs로 에셋 폴더·CSS 글을 읽는 테스트 — Node 타입이 필요해 tsconfig.node.json이 맡는다.
+  "exclude": [
+    "src/lib/render3d/asset-files.test.ts",
+    "src/lib/render/overlay-css.test.ts"
+  ]
 }

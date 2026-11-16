@@ -39,6 +39,7 @@ import { createMonitorScreens } from "./monitor-screens.ts";
 import { PROPS } from "./office-props.ts";
 import { buildRoom, ROOM_BACKGROUND } from "./room.ts";
 import { buildSigns, buildWallBoards } from "./signs.ts";
+import { buildZoneRugs } from "./zone-rugs.ts";
 
 /** 기기 픽셀 비율 상한 — 고배율 화면에서 GPU 부담을 묶는다. */
 const MAX_PIXEL_RATIO = 2;
@@ -106,7 +107,8 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
 
   const scene = new Scene();
   scene.background = new Color(ROOM_BACKGROUND);
-  scene.add(buildRoom(), buildSigns(), buildWallBoards());
+  const zoneRugs = buildZoneRugs();
+  scene.add(buildRoom(), buildSigns(), buildWallBoards(), zoneRugs.group);
   // 정적 그림자 — 지금 한 번 굽고, 가구가 오면 다시 한 번.
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
@@ -180,11 +182,13 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
     destroy() {
       destroyed = true;
       ticker.stop();
-      // 가구·화면은 공유 geometry·재질·인스턴스 버퍼를 스스로 놓는다 — 장면에서 먼저 뺀다.
+      // 가구·화면·깔개는 공유 geometry·재질·인스턴스 버퍼를 스스로 놓는다 — 장면에서 먼저 뺀다.
       if (furniture !== null) {
         scene.remove(furniture.group);
         furniture.dispose();
       }
+      scene.remove(zoneRugs.group);
+      zoneRugs.dispose();
       scene.remove(screens.group);
       screens.dispose();
       pool?.dispose(); // 모델 복제는 에셋과 모양·재질을 같이 쓴다 — 에셋 쪽에서 놓는다.
