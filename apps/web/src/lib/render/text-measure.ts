@@ -6,6 +6,7 @@
  */
 
 import type { Status } from "@agent-office/shared/screen";
+import { OVERLAY_FONT_FAMILY } from "./overlay-font.ts";
 
 /** `.bubble` 테두리가 굵은(2px) 상태(overlay.module.css) — 나머지는 1px. */
 const THICK_BORDER: ReadonlySet<Status> = new Set([
@@ -15,6 +16,13 @@ const THICK_BORDER: ReadonlySet<Status> = new Set([
 ]);
 /** `.bubble` 양옆 안쪽 여백(패딩 2px 6px) 합 논리 px. */
 const INNER_PADDING = 12;
+/** `.bubble`이 굵은 상태(overlay.module.css `.waiting`·`.bubble.failed`). */
+const BOLD: ReadonlySet<Status> = new Set(["waiting", "failed"]);
+
+/** `.bubble`의 CSS 글꼴(12px, `.tag` 글꼴 = `OVERLAY_FONT_FAMILY`)과 같은 캔버스 `font`. */
+export function measureFont(status: Status): string {
+  return `${BOLD.has(status) ? "bold " : ""}12px ${OVERLAY_FONT_FAMILY}`;
+}
 
 /**
  * `raw`를 (글, 상태) 조합으로 캐시한다. 같은 조합은 한 번만 재고, 서로 다른
@@ -42,7 +50,7 @@ export function offscreenMeasure(): (text: string, status: Status) => number {
   const ctx = new OffscreenCanvas(1, 1).getContext("2d");
   if (ctx === null) return fallback;
   return (text, status) => {
-    ctx.font = status === "waiting" ? "bold 12px system-ui" : "12px system-ui";
+    ctx.font = measureFont(status);
     const border = (THICK_BORDER.has(status) ? 2 : 1) * 2;
     return ctx.measureText(text).width + INNER_PADDING + border;
   };

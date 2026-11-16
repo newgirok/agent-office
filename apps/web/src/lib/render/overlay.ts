@@ -176,6 +176,8 @@ export function createOverlay(
         officeWidth,
         maxWidth,
         shownBefore,
+        // 작은 창에서 겹친 기다림 말풍선은 어차피 못 읽는다 — 뒤 순위는 뺀다(§2.6).
+        forceWaiting: !fit.small,
       });
       for (const p of prepared) {
         writeBubbleEntry(p, placements.get(p.f.key), maxWidth);

@@ -9,7 +9,9 @@
   color: #2b1d1a;
   background: #fbf6ea;
   border: 1px solid #2b1d1a;
-  font-family: system-ui, sans-serif;
+  /* overlay-font.ts OVERLAY_FONT_FAMILY와 같은 글(overlay-css.test.ts) — Segoe UI를 앞에
+     둬 역슬래시가 ₩로 안 보이게(맑은 고딕은 한글에만 대체로). */
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   pointer-events: none;
 }
 
@@ -25,7 +27,8 @@
 
 .bubble {
   padding: 2px 6px;
-  border-radius: 4px;
+  /* 알약형 — 한 줄 높이 22(BUBBLE_BOX_HEIGHT)의 절반. */
+  border-radius: 11px;
   font-size: 12px;
   line-height: 16px;
   box-shadow: 0 2px 0 rgb(43 29 26 / 25%);
@@ -158,8 +161,18 @@
   border-left: 2px solid #2b1d1a;
 }
 
+/* 막힘 말풍선은 빨간 칠·크림 글·진갈 테두리·굵게(기다림과 같은 무게, §2.2) — 끝남(크림
+   바탕)과 밝기로 갈린다. 이름표 .failed는 위처럼 테두리만. */
 .bubble.failed {
-  border-left: 2px solid #c2413a;
+  border-left: 2px solid #2b1d1a;
+  font-weight: bold;
+}
+
+.bubble.failed,
+.tail.failed {
+  color: #fbf6ea;
+  background: #c2413a;
+  border-color: #2b1d1a;
 }
 
 .bubble.done {

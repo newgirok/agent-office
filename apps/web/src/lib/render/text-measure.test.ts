@@ -1,7 +1,12 @@
 // 말풍선 글 폭 재기 캐시 — 설계 §3.8, Task 8 브리프 Step 1.
 // @vitest-environment jsdom
 import { expect, it, vi } from "vitest";
-import { createTextMeasurer, offscreenMeasure } from "./text-measure.ts";
+import { OVERLAY_FONT_FAMILY } from "./overlay-font.ts";
+import {
+  createTextMeasurer,
+  measureFont,
+  offscreenMeasure,
+} from "./text-measure.ts";
 
 it("같은 (글, 상태) 10번 — raw는 1번만 불린다", () => {
   const raw = vi.fn(() => 42);
@@ -45,4 +50,13 @@ it("offscreenMeasure — OffscreenCanvas가 없으면(jsdom) 글자 수 × 12 + 
 
   expect(measure("가나다", "working")).toBe(3 * 12 + 16);
   expect(measure("", "working")).toBe(16);
+});
+
+it("measureFont — 기다림·막힘만 굵게, 모두 오버레이 글꼴(OVERLAY_FONT_FAMILY)", () => {
+  expect(measureFont("waiting").startsWith("bold ")).toBe(true);
+  expect(measureFont("failed").startsWith("bold ")).toBe(true);
+  expect(measureFont("working").startsWith("bold ")).toBe(false);
+  for (const status of ["waiting", "failed", "working"] as const) {
+    expect(measureFont(status).endsWith(OVERLAY_FONT_FAMILY)).toBe(true);
+  }
 });

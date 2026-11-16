@@ -7,6 +7,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { OVERLAY_FONT_FAMILY } from "./overlay-font.ts";
 import { TEAM_COLORS } from "./team-colors.ts";
 
 const CSS = readFileSync(
@@ -45,7 +46,7 @@ describe("overlay.module.css의 상태(.waiting·.failed·.done) 테두리", () 
 
   it.each([
     ["waiting", "#2b1d1a"],
-    ["failed", "#c2413a"],
+    ["failed", "#2b1d1a"],
     ["done", "#4e7447"],
   ] as const)(
     ".bubble.%s가 왼쪽 테두리를 %s로 온전히 되돌린다(말풍선엔 팀 띠가 없다)",
@@ -54,4 +55,27 @@ describe("overlay.module.css의 상태(.waiting·.failed·.done) 테두리", () 
       expect(body).toMatch(new RegExp(`border-left:\\s*2px solid ${color};`));
     },
   );
+});
+
+describe("overlay.module.css의 글꼴·막힘 말풍선 칠(Task 13)", () => {
+  it(".tag 글꼴이 OVERLAY_FONT_FAMILY와 같다(텍스처·폭 재기와 한 값)", () => {
+    expect(ruleBody("tag")).toContain(`font-family: ${OVERLAY_FONT_FAMILY};`);
+  });
+
+  it(".bubble.failed·.tail.failed는 빨간 칠·크림 글·진갈 테두리", () => {
+    // 복합 선택자라 ruleBody(줄 맨 앞 단독 선택자)로는 못 찾는다.
+    const match = /(?:^|\n)\.bubble\.failed,\s*\.tail\.failed\s*{([^}]*)}/.exec(
+      CSS,
+    );
+    expect(match, ".bubble.failed, .tail.failed 규칙").not.toBeNull();
+    const body = match?.[1] ?? "";
+    expect(body).toMatch(/background:\s*#c2413a;/);
+    expect(body).toMatch(/(?:^|[\s;])color:\s*#fbf6ea;/);
+    expect(body).toMatch(/border-color:\s*#2b1d1a;/);
+  });
+
+  it(".bubble.failed는 굵게, 이름표 .failed는 칠하지 않는다(테두리만)", () => {
+    expect(ruleBody("bubble\\.failed")).toMatch(/font-weight:\s*bold;/);
+    expect(ruleBody("failed")).not.toMatch(/background/);
+  });
 });

@@ -13,6 +13,7 @@ import {
   type BubbleRequest,
 } from "./bubble-layout.ts";
 import type { CharacterFrame } from "./director.ts";
+import { failureText } from "./failure-text.ts";
 import type { Align, Anchor } from "./overlay-anchor.ts";
 import { ICON_CSS_PIXEL } from "./overlay-icon.ts";
 import type { Entry } from "./overlay-tag.ts";
@@ -27,6 +28,8 @@ const ICON_ROOM_PX = 11 * ICON_CSS_PIXEL + 4;
 const ALERT_ROOM_PX = 8;
 /** 기다림은 늘 맨 위 — 나머지 z-index는 발 x + y(0~768)라 이보다 작다. */
 const WAITING_Z = 1000;
+/** 막힘은 기다림 바로 밑 — 일하는 중 말풍선 밑에 깔리지 않게(설계 §2.2). */
+export const FAILED_Z = 999;
 
 function cls(name: string): string {
   return styles[name] ?? "";
@@ -55,11 +58,16 @@ const STATUS_CLASS: Partial<Record<Status, string>> = {
   done: cls("done"),
 };
 
-/** 글이 비어도 놓치면 안 되는 상태는 기본 문구를 보인다(그 밖의 빈 글은 숨김). */
+/** 글이 비어도 놓치면 안 되는 상태는 기본 문구를 보인다(그 밖의 빈 글은 숨김).
+ * 막힘의 기본 문구·사람 말은 `failureText`가 맡는다. */
 const EMPTY_BUBBLE: Partial<Record<Status, string>> = {
-  failed: "막혔어요",
   waiting: "기다리는 중",
 };
+
+function bubbleText(f: CharacterFrame): string {
+  if (f.status === "failed") return failureText(f.bubble);
+  return f.bubble === "" ? (EMPTY_BUBBLE[f.status] ?? "") : f.bubble;
+}
 
 function classOf(base: readonly string[], status: Status): string {
   const extra = STATUS_CLASS[status];
@@ -77,10 +85,12 @@ export interface Prepared {
   readonly zIndex: string;
 }
 
-/** z-index — 기다림은 맨 위, 그 밖은 카메라에 가까울수록(발 x + y가 클수록) 위. 걷는
+/** z-index — 기다림은 맨 위, 막힘은 그다음, 그 밖은 카메라에 가까울수록(발 x + y가 클수록) 위. 걷는
  * 중의 소수 좌표는 반올림(z-index는 정수만 받는다). */
 export function zIndexOf(f: CharacterFrame): string {
-  return String(f.status === "waiting" ? WAITING_Z : Math.round(f.x + f.y));
+  if (f.status === "waiting") return String(WAITING_Z);
+  if (f.status === "failed") return String(FAILED_Z);
+  return String(Math.round(f.x + f.y));
 }
 
 /** 겹침 배치용 자료 하나를 만든다. 작은 창 규칙으로 숨을 말풍선은 겹침 배치
@@ -94,7 +104,7 @@ export function prepareBubble(
   measure: (text: string, status: Status) => number,
 ): { prepared: Prepared; request: BubbleRequest | null } {
   const x = head.x;
-  const text = f.bubble === "" ? (EMPTY_BUBBLE[f.status] ?? "") : f.bubble;
+  const text = bubbleText(f);
   const hide = small && f.status !== "waiting" && f.status !== "failed";
   const bubbleHidden = !f.visible || text === "" || hide;
   const zIndex = zIndexOf(f);

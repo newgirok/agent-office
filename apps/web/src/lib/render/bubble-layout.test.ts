@@ -27,12 +27,13 @@ function req(over: Partial<BubbleRequest> = {}): BubbleRequest {
 
 function layout(
   requests: readonly BubbleRequest[],
-  options: { shownBefore?: ReadonlySet<string> } = {},
+  options: { shownBefore?: ReadonlySet<string>; forceWaiting?: boolean } = {},
 ): ReadonlyMap<string, { anchor: Anchor; head: number }> {
   return layoutBubbles(requests, {
     officeWidth: OFFICE_WIDTH,
     maxWidth: MAX_WIDTH,
     shownBefore: options.shownBefore ?? NONE,
+    forceWaiting: options.forceWaiting ?? true,
   });
 }
 
@@ -82,6 +83,17 @@ it("waiting 둘이 같은 x 300이면 겹쳐도 둘 다 있다(둘째는 ① 자
 
   expect(result.get("a")?.anchor).toEqual({ x: 300, align: "center" });
   expect(result.get("b")?.anchor).toEqual({ x: 300, align: "center" });
+});
+
+it("waiting 둘이 같은 x — forceWaiting true면 2개, false(작은 창)면 순서상 앞 것 1개", () => {
+  const requests = [
+    req({ key: "a", rank: 0, x: 300, updatedAt: 10 }),
+    req({ key: "b", rank: 0, x: 300, updatedAt: 0 }),
+  ];
+
+  expect(layout(requests, { forceWaiting: true }).size).toBe(2);
+  const result = layout(requests, { forceWaiting: false });
+  expect([...result.keys()]).toEqual(["a"]);
 });
 
 it("같은 순위·같은 시각이면 shownBefore인 쪽이 남는다", () => {

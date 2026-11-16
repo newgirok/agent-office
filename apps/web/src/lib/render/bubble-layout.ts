@@ -1,7 +1,8 @@
 /**
  * 말풍선 겹침 피하기 — 설계 §3.8. 지도 라벨의 표준 방식(순위대로 놓고, 자리
  * 후보를 차례로 시도)을 따른다. 기다림(rank 0)은 후보가 다 겹쳐도 숨기지
- * 않고 ① 자리에 둔다. 폭은 `overlay.ts`가 이미 잰 값을 받기만 한다 — 여기선
+ * 않고 ① 자리에 둔다 — 단 `forceWaiting`이 false(작은 창, 설계 §2.6)면 기다림도
+ * 다른 순위처럼 뺀다(머리 위 "!"는 그대로). 폭은 `overlay.ts`가 이미 잰 값을 받기만 한다 — 여기선
  * 매 틱 레이아웃을 읽지 않는다(S5 전역 제약).
  */
 
@@ -117,9 +118,11 @@ export function layoutBubbles(
     officeWidth: number;
     maxWidth: number;
     shownBefore: ReadonlySet<string>;
+    /** 후보가 다 겹친 기다림을 ① 자리에 억지로 둘지(큰 창 true, 작은 창 false). */
+    forceWaiting: boolean;
   },
 ): ReadonlyMap<string, BubblePlacement> {
-  const { officeWidth, maxWidth, shownBefore } = options;
+  const { officeWidth, maxWidth, shownBefore, forceWaiting } = options;
   const ordered = [...requests].sort((a, b) => order(a, b, shownBefore));
   const placedBoxes: Rect[] = [];
   const result = new Map<string, BubblePlacement>();
@@ -135,7 +138,7 @@ export function layoutBubbles(
       break;
     }
     if (picked === null) {
-      if (req.rank !== 0) continue; // waiting이 아니면 숨긴다.
+      if (req.rank !== 0 || !forceWaiting) continue; // 억지로 둘 기다림이 아니면 숨긴다.
       const at = candidates[0];
       picked = { at, box: bubbleBox(at, req) };
     }

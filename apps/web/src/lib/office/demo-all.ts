@@ -73,7 +73,7 @@ const SPECS: readonly Spec[] = [
   ["z0-lead", "demo-reports-main", null, null, "demo-quarterly-report-service", "done", null, null, DONE_BUBBLE, REST_OFFSET_MS],
   ["z0-waiting", "demo-reports-main", "z0-a1", "code-reviewer", "demo-quarterly-report-service", "waiting", "permission", null, "승인 기다림: PR 리뷰", 0],
   ["z0-edit", "demo-reports-main", "z0-a2", "general-purpose", "demo-quarterly-report-service", "working", null, "edit", "report.ts 고치는 중", 0],
-  ["z0-read", "demo-reports-main", "z0-a3", "security", "demo-quarterly-report-service", "working", null, "read", "auth.ts 읽는 중", 0],
+  ["z0-read", "demo-reports-main", "z0-a3", "security", "demo-quarterly-report-service", "working", null, "read", "src\\auth.ts 읽는 중", 0],
 
   // Z "demo-crm" — 리드 둘 + 서브 다섯. 마지막(z1-lead-b)이 자리보다 많아
   // 숨어 +1이 된다(배열 순서가 자리 배정 순서).
@@ -81,7 +81,7 @@ const SPECS: readonly Spec[] = [
   ["z1-explore", "demo-crm-s1", "z1-b1", "explore", "demo-crm", "working", null, "search", `"useSession" 찾는 중`, 0],
   ["z1-plan", "demo-crm-s1", "z1-b2", "plan", "demo-crm", "working", null, "execute", "pnpm test 실행 중", 0],
   ["z1-docs", "demo-crm-s1", "z1-b3", "docs-writer", "demo-crm", "working", null, "fetch", "웹 검색: playwright cli", 0],
-  ["z1-unknown", "demo-crm-s1", "z1-b4", "custom-worker", "demo-crm", "waiting", "question", null, "승인 기다림: 모르는 종류", 0],
+  ["z1-unknown", "demo-crm-s1", "z1-b4", "custom-worker", "demo-crm", "waiting", "question", null, "답을 기다림", 0],
   ["z1-extra", "demo-crm-s1", "z1-b5", "general-purpose", "demo-crm", "working", null, "delete", "", 0],
   ["z1-lead-b", "demo-crm-s2", null, null, "demo-crm", "working", null, "delegate", "reviewer에게 리뷰 맡김", 0],
 
@@ -93,7 +93,7 @@ const SPECS: readonly Spec[] = [
   // Z "demo-search-svc" — waiting·failed 모두 둔다.
   ["z3-lead", "demo-search-main", null, null, "demo-search-svc", "working", null, "think", "", 0],
   ["z3-waiting", "demo-search-main", "z3-a1", "general-purpose", "demo-search-svc", "waiting", "permission", null, "승인 기다림: Bash 실행", 0],
-  ["z3-failed", "demo-search-main", "z3-a2", "general-purpose", "demo-search-svc", "failed", null, null, "", 0],
+  ["z3-failed", "demo-search-main", "z3-a2", "general-purpose", "demo-search-svc", "failed", null, null, "막힘: rate_limit", 0],
 
   // 숨은 팀 둘 — 하나는 waiting(`!+2팀`이 노랑), 하나는 조용함.
   ["h1-lead", "demo-hidden-one-main", null, null, "demo-hidden-one", "waiting", "permission", null, "승인 기다림: Bash 실행", 0],
