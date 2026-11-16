@@ -4,9 +4,8 @@
  * 최단 각으로(초당 10) 보간한다. 모델이 없으면 seed 색 캡슐로 대체하고, 모르는 자세·
  * 클립에도 던지지 않는다(Review Focus 1·5).
  *
- * 앉은 자세는 하체(root·다리) 트랙을 앉은 대기 클립에서 가져와 윗몸 클립과 합친다. 그림자 맵은
- * 정적이라 그림자를 드리우지 않고 발밑에 공유 방사형 원판(블롭)을 깐다 — 텍스처는 캔버스 대신
- * `DataTexture`(같은 방사형, DOM 없는 node 테스트에서도 돈다).
+ * 앉은 자세는 하체(root·다리) 트랙을 앉은 대기 클립에서 가져와 윗몸 클립과 합친다. 그림자는
+ * 드리우지 않고 발밑 블롭(`character-parts.ts`)을 깐다. 복제한 골격(뼈 텍스처)은 dispose에서 놓는다.
  */
 
 import {
@@ -17,18 +16,16 @@ import {
   type BufferGeometry,
   CapsuleGeometry,
   Color,
-  DataTexture,
   Group,
   type KeyframeTrack,
-  LinearFilter,
   LoopOnce,
   LoopRepeat,
   type Material,
   Mesh,
-  MeshBasicMaterial,
   MeshStandardMaterial,
   type Object3D,
-  PlaneGeometry,
+  type Skeleton,
+  SkinnedMesh,
   Vector3,
 } from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
@@ -36,6 +33,7 @@ import type { CharacterFrame } from "../render/director.ts";
 import { isSeatedPose, type Pose } from "../render/frame-kinds.ts";
 import { worldOf } from "../render/view-fit.ts";
 import { CHARACTER_HEIGHT } from "../render/world-heights.ts";
+import { BLOB_Y, blobMesh } from "./character-parts.ts";
 import {
   type ClipChoice,
   poseYaw,
@@ -59,34 +57,6 @@ const HEIGHT_RATE = 6;
 const YAW_RATE = 10;
 const FADE_SECONDS = 0.25;
 const LOWER_BODY = ["root", "leg-left", "leg-right"]; // Kenney 골격 하체 — 앉으면 sit에서
-/** 발밑 블롭 — 반지름(월드), 바닥 위 높이, 텍스처 한 변, 가운데 진하기. */
-const BLOB = { radius: 0.55, y: 0.01, texels: 64, alpha: 0.4 } as const;
-
-/** 모든 캐릭터가 같이 쓰는 블롭 판·재질 — 처음 쓸 때 한 번 만든다. */
-let blobParts: readonly [PlaneGeometry, MeshBasicMaterial] | null = null;
-
-function blobMesh(): Mesh {
-  if (blobParts === null) {
-    const n = BLOB.texels;
-    const data = new Uint8Array(n * n * 4); // 검정 + 가운데서 바깥으로 옅어지는 알파
-    for (let i = 0; i < n * n; i += 1) {
-      const dx = (i % n) + 0.5 - n / 2;
-      const dy = Math.floor(i / n) + 0.5 - n / 2;
-      const fade = Math.max(0, 1 - Math.hypot(dx, dy) / (n / 2));
-      data[i * 4 + 3] = Math.round(255 * BLOB.alpha * fade * fade);
-    }
-    const map = new DataTexture(data, n, n);
-    map.magFilter = map.minFilter = LinearFilter;
-    map.needsUpdate = true;
-    const size = BLOB.radius * 2;
-    blobParts = [
-      new PlaneGeometry(size, size).rotateX(-Math.PI / 2),
-      new MeshBasicMaterial({ map, transparent: true, depthWrite: false }),
-    ];
-  }
-  return new Mesh(...blobParts);
-}
-
 function isMesh(
   object: Object3D,
 ): object is Mesh<BufferGeometry, Material | Material[]> {
@@ -130,7 +100,10 @@ function fitted(source: CharacterSource): Body {
   const height = new Box3().setFromObject(root).getSize(new Vector3()).y;
   if (height > 0) root.scale.setScalar(CHARACTER_HEIGHT / height);
   const owned: Material[] = [];
+  // 복제 골격 — SkeletonUtils.clone이 SkinnedMesh마다 새로 만들고, 첫 그리기 때 뼈 텍스처를 올린다.
+  const skeletons = new Set<Skeleton>();
   root.traverse((object) => {
+    if (object instanceof SkinnedMesh) skeletons.add(object.skeleton);
     if (!isMesh(object)) return;
     // 앉기·손 들기로 바인드 포즈 경계를 벗어나도 잘리지 않게.
     object.frustumCulled = false;
@@ -138,7 +111,10 @@ function fitted(source: CharacterSource): Body {
       ? object.material.map((m) => recolored(m, source, owned))
       : recolored(object.material, source, owned);
   });
-  const dispose = () => owned.forEach((material) => material.dispose());
+  const dispose = () => {
+    for (const material of owned) material.dispose();
+    for (const skeleton of skeletons) skeleton.dispose();
+  };
   return { root, dispose };
 }
 
@@ -233,7 +209,7 @@ export function createCharacterView(
       const at = worldOf(frame);
       object.position.x = at.x;
       object.position.z = at.z;
-      shadow.position.y = BLOB.y - object.position.y; // 몸이 떠도 블롭은 바닥에
+      shadow.position.y = BLOB_Y - object.position.y; // 몸이 떠도 블롭은 바닥에
       if (frame.pose !== pose) {
         pose = frame.pose;
         play(frame.pose);

@@ -5,8 +5,10 @@
 
 import {
   AnimationClip,
+  Bone,
   Box3,
   BoxGeometry,
+  Float32BufferAttribute,
   type BufferGeometry,
   CapsuleGeometry,
   Group,
@@ -15,9 +17,12 @@ import {
   MeshStandardMaterial,
   NumberKeyframeTrack,
   Object3D,
+  Skeleton,
+  SkinnedMesh,
+  Uint16BufferAttribute,
   Vector3,
 } from "three";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { CharacterFrame } from "../render/director.ts";
 import { POSES, type Pose } from "../render/frame-kinds.ts";
 import { worldOf } from "../render/view-fit.ts";
@@ -129,6 +134,46 @@ describe("createCharacterView — 대체·던지지 않기", () => {
     for (let i = 0; i < 3; i += 1) view.apply(frame({ pose: "sit-type" }), 1);
     expect(view.object.position.y).toBeCloseTo(DESK_SEAT_HEIGHT);
     view.dispose();
+  });
+});
+
+/** 뼈 하나에 묶인 SkinnedMesh 모델 — Kenney 캐릭터처럼 골격을 가진다. */
+function skinnedModel(): { model: Object3D; skeleton: Skeleton } {
+  const geometry = new BoxGeometry(1, 2, 1).translate(0, 1, 0);
+  const count = geometry.getAttribute("position").count;
+  geometry.setAttribute(
+    "skinIndex",
+    new Uint16BufferAttribute(new Uint16Array(count * 4), 4),
+  );
+  const weights = new Float32Array(count * 4);
+  for (let i = 0; i < count; i += 1) weights[i * 4] = 1;
+  geometry.setAttribute("skinWeight", new Float32BufferAttribute(weights, 4));
+  const bone = new Bone();
+  bone.name = "root";
+  const mesh = new SkinnedMesh(geometry, new MeshStandardMaterial());
+  const skeleton = new Skeleton([bone]);
+  const model = new Group();
+  model.add(bone, mesh);
+  mesh.bind(skeleton);
+  return { model, skeleton };
+}
+
+describe("createCharacterView — 골격 놓기", () => {
+  it("dispose는 복제한 골격만 놓고 원본 골격은 건드리지 않는다", () => {
+    const { model, skeleton } = skinnedModel();
+    const original = vi.spyOn(skeleton, "dispose");
+    const view = createCharacterView({ model, recolor: {} }, [], options);
+    view.apply(frame({ pose: "sit-type" }), 0.1);
+    const copies: Skeleton[] = [];
+    view.object.traverse((o) => {
+      if (o instanceof SkinnedMesh) copies.push(o.skeleton);
+    });
+    expect(copies).toHaveLength(1);
+    expect(copies[0]).not.toBe(skeleton);
+    const cloned = copies.map((copy) => vi.spyOn(copy, "dispose"));
+    view.dispose();
+    for (const spy of cloned) expect(spy).toHaveBeenCalledTimes(1);
+    expect(original).not.toHaveBeenCalled();
   });
 });
 
