@@ -6,7 +6,7 @@
 
 import type { CharacterFrame } from "./director.ts";
 import { DESKS } from "./office-layout.ts";
-import type { MonitorScreen } from "./sprites/office-sprites.ts";
+import type { MonitorScreen } from "./frame-kinds.ts";
 
 const KNOWN: Readonly<Record<MonitorScreen, true>> = {
   off: true,

@@ -5,7 +5,7 @@
 import { Color, type Material, Mesh, MeshBasicMaterial } from "three";
 import { describe, expect, it } from "vitest";
 import { DESKS } from "../render/office-layout.ts";
-import type { MonitorScreen } from "../render/sprites/office-sprites.ts";
+import type { MonitorScreen } from "../render/frame-kinds.ts";
 import { createMonitorScreens, MONITOR_COLORS } from "./monitor-screens.ts";
 
 function allOff(): MonitorScreen[] {

@@ -1,7 +1,6 @@
 // 말풍선 겹침 피하기가 overlay.ts에 실제로 이어졌는지 — Task 8 브리프 Step 1.
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { lookFor } from "./character-look.ts";
 import type { CharacterFrame } from "./director.ts";
 import { createOverlay } from "./overlay.ts";
 import { createTextMeasurer } from "./text-measure.ts";
@@ -23,10 +22,9 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     x: 100,
     y: 90,
     pose: "sit-type",
-    frame: 0,
     icon: null,
     iconLift: 0,
-    look: lookFor("a"),
+    look: 0,
     deskId: 0,
     monitor: "text",
     bubble: "글",

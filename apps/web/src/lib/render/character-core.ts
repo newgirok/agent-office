@@ -5,7 +5,6 @@
  */
 
 import type { AgentView } from "@agent-office/shared/screen";
-import type { CharacterLook } from "./character-look.ts";
 import type { Point, ZoneName } from "./office-layout.ts";
 import { DOOR, TILE } from "./office-layout.ts";
 import type { RestSlots } from "./rest.ts";
@@ -22,7 +21,8 @@ export type Phase = "entering" | "walking" | "showing" | "leaving";
 
 export interface Character {
   readonly key: string;
-  readonly look: CharacterLook;
+  /** 외형 씨앗 — `lookSeed(key)`. */
+  readonly look: number;
   /** 지금 보여 주는(걷는 중이면 향하는) 모습. */
   target: AgentView;
   /** `showing` 중 온 상태 중 마지막 하나. */
@@ -49,7 +49,7 @@ export interface Stage {
 
 export function createCharacter(
   target: AgentView,
-  look: CharacterLook,
+  look: number,
   guide: boolean,
 ): Character {
   return {

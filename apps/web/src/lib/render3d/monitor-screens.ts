@@ -7,7 +7,7 @@
 
 import { Group, Mesh, MeshBasicMaterial, PlaneGeometry } from "three";
 import { DESKS } from "../render/office-layout.ts";
-import type { MonitorScreen } from "../render/sprites/office-sprites.ts";
+import type { MonitorScreen } from "../render/frame-kinds.ts";
 import { worldOf } from "../render/view-fit.ts";
 import { DESK_TOP_HEIGHT, FURNITURE_SCALE } from "../render/world-heights.ts";
 import { facingYaw, MONITOR_OFFSET } from "./office-props.ts";

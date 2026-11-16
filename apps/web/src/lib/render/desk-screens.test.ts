@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { lookFor } from "./character-look.ts";
 import { deskScreens } from "./desk-screens.ts";
 import type { CharacterFrame } from "./director.ts";
 import { DESKS } from "./office-layout.ts";
-import type { MonitorScreen } from "./sprites/office-sprites.ts";
+import type { MonitorScreen } from "./frame-kinds.ts";
 
 function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
   return {
@@ -11,10 +10,9 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     x: 100,
     y: 90,
     pose: "stand",
-    frame: 0,
     icon: null,
     iconLift: 0,
-    look: lookFor("a"),
+    look: 0,
     deskId: null,
     monitor: null,
     bubble: "",

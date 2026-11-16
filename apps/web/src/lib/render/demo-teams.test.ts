@@ -11,7 +11,7 @@ import { demoAll } from "../office/demo-all.ts";
 import { DEMO_CYCLE_LENGTH, demoCycleAt } from "../office/demo-cycle.ts";
 import type { CharacterFrame, Director } from "./director.ts";
 import { createDirector } from "./director.ts";
-import type { RoleIcon } from "./sprites/character/role-icons.ts";
+import type { RoleIcon } from "./frame-kinds.ts";
 
 const T = 1_700_000_000_000;
 

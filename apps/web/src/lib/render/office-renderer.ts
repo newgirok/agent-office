@@ -16,7 +16,8 @@ export interface FrameTicker {
 }
 
 export interface OfficeRenderer {
-  draw(frames: readonly CharacterFrame[]): void;
+  /** `now`(ms)은 장면 시계 — 렌더러가 지난 그리기와의 차로 애니메이션을 흘린다. */
+  draw(frames: readonly CharacterFrame[], now: number): void;
   /** 캔버스 CSS 크기는 fit.cssWidth/Height, 카메라는 fit 구도. dpr은 화면 배율(정상 값). */
   setViewport(fit: ViewFit, dpr: number): void;
   readonly ticker: FrameTicker;

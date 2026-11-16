@@ -8,8 +8,7 @@
 
 import type { AgentView } from "@agent-office/shared/screen";
 import type { ZoneName } from "./office-layout.ts";
-import type { Icon, Pose } from "./sprites/character-sprites.ts";
-import type { MonitorScreen } from "./sprites/office-sprites.ts";
+import type { Icon, MonitorScreen, Pose } from "./frame-kinds.ts";
 
 export type Place =
   | { readonly kind: "seat" }

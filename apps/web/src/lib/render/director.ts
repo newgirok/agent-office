@@ -24,14 +24,9 @@ import {
   startLeaving,
   step,
 } from "./character-machine.ts";
-import { lookFor } from "./character-look.ts";
+import { lookSeed } from "./character-look.ts";
 import type { CharacterFrame } from "./director-frame.ts";
-import {
-  frameNumber,
-  iconLift,
-  isDelegating,
-  poseOf,
-} from "./director-frame.ts";
+import { iconLift, isDelegating, poseOf } from "./director-frame.ts";
 import { REST_SLOTS } from "./office-layout.ts";
 import { poseFor } from "./pose-for.ts";
 import { createRestSlots, wantsRest } from "./rest.ts";
@@ -110,7 +105,7 @@ export function createDirector(options: {
   function admit(view: AgentView, first: boolean): void {
     const c = createCharacter(
       view,
-      lookFor(view.key),
+      lookSeed(view.key),
       !first && shouldGuide(view),
     );
     if (first) placeAtDestination(c, stage);
@@ -139,7 +134,6 @@ export function createDirector(options: {
       x: Math.round(c.at.x),
       y: Math.round(c.at.y),
       pose,
-      frame: frameNumber(pose, now, stage.reducedMotion),
       icon: spec.icon,
       iconLift: iconLift(spec.icon, now, stage.reducedMotion),
       look: c.look,

@@ -5,7 +5,7 @@
 
 import type { Point } from "./office-layout.ts";
 import { findPath } from "./path.ts";
-import type { Pose } from "./sprites/character-sprites.ts";
+import type { Pose } from "./frame-kinds.ts";
 
 export type WalkPose = Extract<Pose, `walk-${string}`>;
 

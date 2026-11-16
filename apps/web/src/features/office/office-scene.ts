@@ -166,7 +166,7 @@ function attach(
   renderer.ticker.add(() => {
     try {
       frames = director.tick(options.now());
-      renderer.draw(frames);
+      renderer.draw(frames, options.now());
       overlay.update(frames, scale);
       signs.update(director.board(), scale);
     } catch {

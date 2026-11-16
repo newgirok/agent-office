@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Director } from "./director.ts";
+import { lookSeed } from "./character-look.ts";
 import { createDirector } from "./director.ts";
 import {
   agent,
@@ -192,14 +193,13 @@ describe("createDirector — 걷기", () => {
 });
 
 describe("createDirector — 프레임·라벨·움직임 줄이기", () => {
-  it("프레임 번호는 83ms마다 0↔1, 프레임이 하나인 자세는 늘 0", () => {
+  it("외형 seed는 lookSeed(key) — 자세가 바뀌어도 같은 값", () => {
     const director = seated();
-    expect(frameOf(director.tick(82), "a").frame).toBe(0);
-    expect(frameOf(director.tick(83), "a").frame).toBe(1);
-    expect(frameOf(director.tick(166), "a").frame).toBe(0);
+    expect(frameOf(director.tick(82), "a").look).toBe(lookSeed("a"));
     director.setAgents([agent("a", { activity: "read" })]);
-    expect(frameOf(director.tick(600), "a").pose).toBe("sit-read");
-    expect(frameOf(director.tick(683), "a").frame).toBe(0);
+    const read = frameOf(director.tick(600), "a");
+    expect(read.pose).toBe("sit-read");
+    expect(read.look).toBe(lookSeed("a"));
   });
 
   it("이름표: 메인은 리드, 서브는 역할, 모르면 '서브에이전트'(roleIcon·lead·updatedAt도 행 값)", () => {
@@ -222,12 +222,10 @@ describe("createDirector — 프레임·라벨·움직임 줄이기", () => {
     expect(frameOf(frames, "m:x").label).toBe("서브에이전트");
   });
 
-  it("reducedMotion이면 걷지 않고 바로 자리를 바꾸고 프레임은 늘 0", () => {
+  it("reducedMotion이면 걷지 않고 바로 자리를 바꾼다", () => {
     const director = seated(true);
     expect(director.reducedMotion).toBe(true);
-    for (let now = 0; now <= 1000; now += 41) {
-      expect(frameOf(director.tick(now), "a").frame).toBe(0);
-    }
+    director.tick(1000);
     director.setAgents([agent("a", { activity: "search" })]);
     const frame = frameOf(director.tick(1050), "a");
     expect(at(frame)).toEqual(LIBRARY_0);

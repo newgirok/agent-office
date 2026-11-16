@@ -5,7 +5,7 @@
  */
 
 import type { AgentView } from "@agent-office/shared/screen";
-import type { RoleIcon } from "./sprites/character/role-icons.ts";
+import type { RoleIcon } from "./frame-kinds.ts";
 
 export interface Role {
   readonly icon: RoleIcon;

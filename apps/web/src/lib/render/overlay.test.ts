@@ -1,6 +1,5 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { lookFor } from "./character-look.ts";
 import type { CharacterFrame } from "./director.ts";
 import { createOverlay, type Overlay } from "./overlay.ts";
 import styles from "./overlay.module.css";
@@ -29,10 +28,9 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     x: 100,
     y: 90,
     pose: "sit-type",
-    frame: 0,
     icon: null,
     iconLift: 0,
-    look: lookFor("a"),
+    look: 0,
     deskId: 0,
     monitor: "text",
     bubble: "auth.ts 읽는 중",

@@ -156,7 +156,7 @@ export const TEXTURE_URLS: Readonly<Record<string, string>> = {
 /**
  * 몸짓 표(Task 6)가 고르는 클립 — 모두 캐릭터 GLB에 실제로 있다. 길이(초)·반복:
  * idle 1.33·walk 0.67·emote-yes 0.67·emote-no 0.67·interact-right 0.67 반복,
- * sit·drive·holding-right 0.17 한 자세를 반복(정지 자세).
+ * sit·drive·holding-right·holding-left 0.17 한 자세를 반복(정지 자세), attack-melee-left 0.42.
  */
 export const CHARACTER_CLIPS: readonly string[] = [
   "idle", // 서기·대기
@@ -166,7 +166,9 @@ export const CHARACTER_CLIPS: readonly string[] = [
   "emote-yes", // 끄덕임 — 끝남(기쁨)
   "emote-no", // 고개 젓기 — 막힘
   "interact-right", // 오른손을 앞으로 뻗어 만지기 — 책장·우편함·파쇄기·손짓
-  "holding-right", // 오른팔을 앞으로 든 자세 — 손 들기에 가장 가까움
+  "holding-right", // 오른팔을 앞으로 든 자세 — 손짓 대체
+  "holding-left", // 왼팔을 앞으로 든 자세 — 손 들기 대체
+  "attack-melee-left", // 0.19초에 멈추면 왼손을 머리 위로 든 자세 — 손 들기
 ];
 
 /** 에셋 폴더 합계 예산(설계 §4). */

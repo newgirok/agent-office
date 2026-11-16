@@ -1,35 +1,25 @@
 import { describe, expect, it } from "vitest";
-import { lookFor } from "./character-look.ts";
-import { BASE_PALETTE, CHARACTER_SLOTS } from "./sprites/palette.ts";
+import { lookSeed } from "./character-look.ts";
 
-describe("lookFor", () => {
-  it("같은 key는 같은 모습이다", () => {
-    expect(lookFor("s1")).toEqual(lookFor("s1"));
+describe("lookSeed", () => {
+  it("같은 key는 같은 seed다", () => {
+    expect(lookSeed("s1")).toBe(lookSeed("s1"));
   });
 
-  it("서로 다른 key 20개에서 (머리 모양, 머리색, 옷색) 조합이 10가지 이상 나온다", () => {
-    const combos = new Set<string>();
+  it("seed는 0 ~ 2³²−1 정수다", () => {
+    for (const key of ["", "s1", "session-19:agent", "가나다"]) {
+      const seed = lookSeed(key);
+      expect(Number.isInteger(seed)).toBe(true);
+      expect(seed).toBeGreaterThanOrEqual(0);
+      expect(seed).toBeLessThanOrEqual(2 ** 32 - 1);
+    }
+  });
+
+  it("서로 다른 key 20개의 seed가 모두 다르다(비슷한 key도 고르게 퍼짐)", () => {
+    const seeds = new Set<number>();
     for (let index = 0; index < 20; index += 1) {
-      const look = lookFor(`session-${index}:agent`);
-      combos.add(
-        [
-          look.hairStyle,
-          look.palette[CHARACTER_SLOTS.hair],
-          look.palette[CHARACTER_SLOTS.shirt],
-        ].join("|"),
-      );
+      seeds.add(lookSeed(`session-${index}:agent`));
     }
-    expect(combos.size).toBeGreaterThanOrEqual(10);
-  });
-
-  it("결과 팔레트가 캐릭터 슬롯 글자를 모두 갖고 기본 팔레트 글자도 유지한다", () => {
-    const { palette, hairStyle } = lookFor("s1");
-    for (const slot of Object.values(CHARACTER_SLOTS)) {
-      expect(palette[slot]).toMatch(/^#[0-9a-f]{6}$/);
-    }
-    for (const char of Object.keys(BASE_PALETTE)) {
-      expect(palette).toHaveProperty(char);
-    }
-    expect([0, 1, 2, 3]).toContain(hairStyle);
+    expect(seeds.size).toBe(20);
   });
 });

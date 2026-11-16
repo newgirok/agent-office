@@ -15,7 +15,7 @@ import type { ViewFit } from "../../lib/render/view-fit.ts";
 
 export interface FakeRenderer {
   readonly renderer: OfficeRenderer;
-  readonly draw: Mock<(frames: readonly CharacterFrame[]) => void>;
+  readonly draw: Mock<(frames: readonly CharacterFrame[], now: number) => void>;
   readonly setViewport: Mock<(fit: ViewFit, dpr: number) => void>;
   readonly start: Mock<() => void>;
   readonly stop: Mock<() => void>;
@@ -28,7 +28,8 @@ export interface FakeRenderer {
 export function fakeRenderer(): FakeRenderer {
   const callbacks: (() => void)[] = [];
   let started = true;
-  const draw = vi.fn<(frames: readonly CharacterFrame[]) => void>();
+  const draw =
+    vi.fn<(frames: readonly CharacterFrame[], now: number) => void>();
   const setViewport = vi.fn<(fit: ViewFit, dpr: number) => void>();
   const start = vi.fn<() => void>(() => {
     started = true;

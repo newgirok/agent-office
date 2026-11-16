@@ -2,7 +2,6 @@
 // 가장자리 정렬·꼬리 — 말풍선이 사무실 밖으로 나가지 않으면서 주인 바로 위에.
 // 이름표는 늘 왼쪽 정렬(§3.2)이라 가장자리 고리가 필요 없다 — overlay.test.ts.
 import { afterEach, beforeEach, expect, it } from "vitest";
-import { lookFor } from "./character-look.ts";
 import type { CharacterFrame } from "./director.ts";
 import { OFFICE_WIDTH } from "./office-layout.ts";
 import { BUBBLE_MAX_WIDTH, createOverlay, type Overlay } from "./overlay.ts";
@@ -32,10 +31,9 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     x: 100,
     y: 90,
     pose: "stand",
-    frame: 0,
     icon: null,
     iconLift: 0,
-    look: lookFor("a"),
+    look: 0,
     deskId: null,
     monitor: null,
     bubble: "검색 중",

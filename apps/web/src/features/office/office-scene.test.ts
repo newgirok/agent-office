@@ -65,6 +65,7 @@ it("스토어가 바뀐 뒤 ticker가 돌면 draw가 그 key 프레임을, 오�
 
   const frames = fake.draw.mock.lastCall?.[0] ?? [];
   expect(frames.map((f) => f.key)).toEqual(["a"]);
+  expect(fake.draw.mock.lastCall?.[1]).toBe(0); // 장면 시계 now()
   expect(overlayHost.textContent).toContain("auth.ts 읽는 중");
 });
 

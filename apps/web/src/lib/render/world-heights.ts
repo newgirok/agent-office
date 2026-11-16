@@ -29,3 +29,28 @@ export const WALL_HEIGHT = 1.29 * (WALL_PIECE_WIDTH / TILE);
 
 /** `+N팀` 판 가운데 높이 — 북쪽 벽 중간(문 위 끝 약 1.84보다 조금 아래, 사람 머리 높이). */
 export const TEAM_PLAQUE_HEIGHT = 1.5;
+
+/**
+ * 캐릭터 키 — 모델마다 이 높이로 맞춘다. Kenney Mini Characters(GLB 키 0.72~0.78)에 가구 배율
+ * 2.4를 그대로 곱하면 약 1.8인데, 머리가 큰 인형 비율이라 옆 책상·모니터를 덮었다(스크린숏).
+ * 약 2.0배인 1.5 — 앉으면 의자 등받이가 어깨쯤, 머리가 모니터와 비슷한 크기.
+ */
+export const CHARACTER_HEIGHT = 1.5;
+
+/**
+ * 책상 의자 좌판 윗면 — Kenney `chair-desk` 좌판(GLB 0.19 받침 + 쿠션 가운데 0.139) × 배율.
+ * 앉은 클립(`sit`)은 몸 기준점을 엉덩이 바로 아래로 내리므로 몸 기준 y = 좌판 높이다.
+ */
+export const DESK_SEAT_HEIGHT = (0.19 + 0.139) * FURNITURE_SCALE;
+
+/** 소파 쿠션 윗면 — Kenney `lounge-sofa` 앉는 면(GLB 0.23) × 배율. */
+export const SOFA_SEAT_HEIGHT = 0.23 * FURNITURE_SCALE;
+
+/** 머리 위 점(선 자세) — 오버레이 투영 기준(Task 7). */
+export const HEAD_HEIGHT_STANDING = CHARACTER_HEIGHT;
+
+/**
+ * 머리 위 점(책상에 앉은 자세). 앉은 클립은 몸을 모델 키의 약 0.2(GLB 0.15 / 0.75)만큼
+ * 내린다. 소파는 `SOFA_SEAT_HEIGHT + (HEAD_HEIGHT_SEATED − DESK_SEAT_HEIGHT)`.
+ */
+export const HEAD_HEIGHT_SEATED = DESK_SEAT_HEIGHT + CHARACTER_HEIGHT * 0.8;
