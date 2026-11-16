@@ -13,7 +13,7 @@
 // 옵션으로 임시 폴더를 넘긴다. 테스트 파일 전체에 실제 `homedir()`·실제 cwd·저장소
 // 경로를 `--purge` 대상(`AGENT_OFFICE_HOME`)으로 쓰는 곳이 없다.
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { spawn, spawnSync } from "node:child_process";
 import {
   existsSync,
@@ -40,6 +40,16 @@ const HOOK_SCRIPT_SOURCE_PATH = fileURLToPath(
 const HOOK_SETTINGS_URL = pathToFileURL(
   fileURLToPath(new URL("./hook-settings.mjs", import.meta.url)),
 ).href;
+
+// 이 파일은 install.mjs·uninstall.mjs를 자식 프로세스로 띄워 파일시스템을 직접
+// 건드리는 테스트가 많아(스폰·실제 디스크 I/O) 기본 테스트 시간 제한(5000ms)에
+// 가까운 것들이 여럿 있다. `pnpm turbo run ... --force`(기본 동시성)로 다른
+// 패키지와 동시에 돌리면 OS 스케줄링 부하로 이 I/O 자체가 느려져, 단독 실행에선
+// 멀쩡한 테스트가 시간 제한에 걸린다 — 실패 사례: "canPurgeHome: 드라이브
+// 루트·homedir·settings 폴더·cwd(또는 그 상위)는 거절" 8180ms(상한 5000ms, 동시
+// 검사 3회 모두 재현). 로직 버그가 아니라 부하 시 I/O 자체가 느려지는 것이라
+// 파일 전체의 시간 제한을 넉넉하게 올린다(동작 코드는 건드리지 않음).
+vi.setConfig({ testTimeout: 20000 });
 
 const HOOK_EVENTS = [
   "SessionStart",
