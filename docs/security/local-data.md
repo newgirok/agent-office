@@ -55,9 +55,11 @@ agent-office는 로컬 전용이지만, 다루는 데이터는 **내 에이전�
 
 - 말풍선 등 이벤트에서 온 글은 **텍스트로만** 그린다 — `textContent`·캔버스 `fillText`. `innerHTML`·`dangerouslySetInnerHTML` 금지. 명령 안에 `<script>`가 들어올 수 있다.
 - 말풍선 기본 문구(글이 빈 문자열일 때만 보이는 "막혔어요"·"기다리는 중" 같은 상태별 안내)는 받은 글을 덮지 않는 **고정 문자열**이고 `textContent`로만 들어간다 — 이벤트에서 온 글이 아니므로 S5를 어기지 않는다.
-- **팀 팻말**(프로젝트 이름)·구역 넘침 `+N`·팀 넘침 `+N팀`(4단계, `overlay-signs.ts`)도 모두 `textContent`만 — 팻말 글은 `folder`(사용자 폴더 이름에서 온 값)라 S4 가리기를 거친 뒤에도 S5가 한 번 더 막는다.
-- **역할 이름표**(4단계, `role.ts`)의 글자(`"리드"`·`"구현"` 등 고정 표 값, 못 찾으면 `agentType`의 원래 이름)도 `textContent`만. `agentType`은 서브에이전트를 부른 쪽(플러그인 등)이 주는 이름이라 믿지 않는다.
-- 앱 모드 제목 표시줄(4단계, `app-title-bar.tsx`)의 제목은 고정 문자열("에이전트 사무실")이고 아이콘은 `<rect>` 좌표로만 그린다(이벤트에서 온 값이 아님) — 그래도 창 안의 글자는 모두 `textContent` 원칙을 따른다.
+- **팀 팻말**(프로젝트 이름)·구역 넘침 `+N`·팀 넘침 `+N팀`은 5단계부터 DOM이 아니라 3D 판 텍스처다 — 2D 캔버스에 `fillText`로만 그린다(`render3d/sign-face.ts`, HTML로 해석하지 않아 `<b>x</b>`는 글자 그대로). 텍스처는 URL을 만들지 않는다 — `toDataURL`·`toBlob`·`createObjectURL`을 쓰지 않고 `CanvasTexture`로 바로 올린다. 팻말 글은 `folder`(사용자 폴더 이름에서 온 값)라 S4 가리기를 거친 뒤에도 S5가 한 번 더 막는다(4단계 DOM 팻말은 `textContent`였다).
+- **머리 위·역할 아이콘**(5단계, `overlay-icon.ts`)은 SVG를 `createElementNS`·`setAttribute`로만 만든다(`innerHTML` 금지). 그림은 코드 속 고정 줄 배열이라 이벤트에서 온 값이 들어가지 않는다.
+- **역할 이름표**(4단계, `role.ts`)의 글자(`"리드"`·`"구현"` 등 고정 표 값, 못 찾으면 `agentType`의 원래 이름)도 `textContent`만. `agentType`은 서브에이전트를 부른 쪽(플러그인 등)이 주는 이름이라 믿지 않는다. 5단계 리드 이름표의 브랜치 꼬리(`branch` — 서버가 보낸 값)도 같다.
+- 막힘 말풍선 문구 바꾸기(5단계, `failure-text.ts`)는 `막힘: <알려진 오류 종류>`만 고정 표의 한국어로 바꾸고, 표 찾기는 `Object.hasOwn`으로 한다(`__proto__`·`constructor` 같은 프로토타입 키가 표 값으로 읽히지 않게). 모르는 글은 받은 그대로 `textContent`.
+- 앱 모드 제목 표시줄(4단계, `app-title-bar.tsx`)의 제목은 고정 문자열("에이전트 사무실")이고 아이콘은 `<rect>` 좌표로만 그린다(이벤트에서 온 값이 아님) — 그래도 창 안의 글자는 모두 `textContent` 원칙을 따른다. 5단계 상태 칩(`기다림 N`·`막힘 N`·`숨은 팀 N`)도 고정 글 + 수이고 React 텍스트로만 들어간다.
 
 ## S6. 저장
 
@@ -66,6 +68,7 @@ agent-office는 로컬 전용이지만, 다루는 데이터는 **내 에이전�
 - `~/.agent-office/`에는 설치기가 만든 파일(`token`·`server.json`·`hook.mjs` 복사본)과 표시 파일 `.agent-office-home`만 둔다(이벤트 내용 없음). 표시 파일은 `--purge`가 **설치기가 만든 폴더인지**를 확인하는 용도다 — 없으면 다른 폴더로 보고 지우지 않는다.
 - 3단계(데스크톱 앱)부터 **두 번째 디스크 위치**가 있다: Electron `userData`(Windows `%APPDATA%\agent-office`)에 `window-state.json`(창 위치·크기·항상 위)·`settings.json`(알림 2개·로그인 시 시작)만 둔다 — 에이전트 이벤트·말풍선·폴더 이름은 담지 않는다. 같은 폴더 아래 Electron(Chromium)의 HTTP 캐시 등에 화면 파일(HTML·JS, 이벤트 내용 아님)이 남을 수 있다. 제거 프로그램이 이 폴더와 로그인 시작용 레지스트리 Run 값을 함께 지운다.
 - OS 알림(Windows 알림 센터)은 알림을 디스크(알림 기록)에 남긴다 — 그래서 알림 본문에는 **고정 문구 + 숫자만** 넣는다(폴더·agentType·말풍선 글 없음). 안 그러면 OS가 대신 이 문서의 규칙을 어기게 된다.
+- 창 제목(5단계, `document.title` — Electron이 창 제목으로 써 작업 표시줄·Alt+Tab에 보이고 다른 프로그램도 읽을 수 있다)도 같은 방식으로 **고정 글 + 수만** 담는다(`(기다림 3 · 막힘 1) 에이전트 사무실` — `windowTitle`, 폴더·말풍선 글 없음).
 - 크래시 덤프를 만들지 않는다(`crashReporter`를 부르지 않음) — Windows가 OS 차원에서 만들 수 있는 것(WER)은 앱이 막을 수 있는 범위 밖이다.
 
 ## S7. 바깥으로 보내지 않기
@@ -74,6 +77,8 @@ agent-office는 로컬 전용이지만, 다루는 데이터는 **내 에이전�
 - 글꼴·스크립트·그림을 외부 CDN에서 받지 않는다. 모두 저장소에 넣고 번들한다.
 - 의존성 설치 스크립트가 바깥과 통신하는 패키지는 피한다.
 - 의존성이 들고 온 Agent Skill(`SKILL.md`)은 Claude Code에 연결하지 않는다 — `pnpm-workspace.yaml`의 `skills.dirs: []`·`permissions.<패키지>.skills: false`로 끈다. 새 의존성 점검 때 확인할 항목이다(근거: `pixi.js`의 `SKILL.md`에 외부 WebFetch 지시가 있었음, 2단계).
+  - 5단계 점검 기록: `three@0.187.0`·`@types/three`(와 그것이 끌고 온 `meshoptimizer`·`fflate`·`@tweenjs/tween.js`·`@dimforge/rapier3d-compat`·타입 패키지)에는 `SKILL.md`가 없고 설치 스크립트(`preinstall`·`install`·`postinstall`)도 없다. `pixi.js`는 지웠고 그 `permissions` 줄도 함께 뺐다.
+- **3D 에셋은 같은 출처 파일로만 읽는다**(5단계): 모델·텍스처는 저장소(`apps/web/src/assets/office-3d/`)에 넣고 Vite `?url`로 번들해 `/assets/…` 파일로 받는다. `data:`·`blob:`·`http(s)` URI, glTF 안의 박힌 이미지, Draco·Meshopt·Basis 압축(디코더를 따로 받아야 함)은 쓰지 않고(`asset-files.test.ts`가 검사), `vite.config.ts`가 이 폴더만 인라인(`data:` URL)을 끈다 — 앱 CSP(`default-src 'self'`, `connect-src`에 `data:` 없음)를 풀지 않고 돈다. 팻말 글 텍스처는 URL 없이 캔버스에서 바로 올린다(S5).
 - 데스크톱 앱(3단계)의 맞춤법 검사기는 끈다(`spellcheck: false`, `setSpellCheckerEnabled(false)`·`setSpellCheckerLanguages([])`) — 켜 둔 채로 확인했을 때 실제로 사전(`.bdic`) 11MB를 Google CDN(redirector.gvt1.com)에서 받은 적이 있다(2026-11-14, 고침).
 - 설치판은 원격 디버깅 스위치(`--remote-debugging-port`·`--remote-debugging-pipe`)가 있으면 창·서버를 만들기 전에 끝낸다 — CDP로 다른 프로그램이 `/ws` 읽기 토큰을 꺼내 가지 못하게(개발판은 막지 않는다, 수용).
 - `@electron/fuses`로 `RunAsNode`·`NodeOptions` 환경 변수·Node CLI inspect를 끄고, `OnlyLoadAppFromAsar`·asar 무결성 검사를 켜고, `GrantFileProtocolExtraPrivileges`도 끈다(앱이 `file://`을 쓰지 않음).
@@ -87,7 +92,7 @@ hook은 Claude Code 안에서 돌기 때문에, 잘못 만들면 에이전트 �
 
 - **stdout에 아무것도 쓰지 않는다.** 일부 hook은 stdout 내용이 에이전트 맥락에 들어가거나 허용·거절 결정으로 읽힌다.
 - **항상 종료 코드 0으로 끝난다.** 0이 아닌 코드(특히 2)는 도구 실행을 막을 수 있다.
-- 서버가 꺼져 있거나 느려도 Claude Code를 기다리게 하지 않는다 — 짧은 시간 제한, 실패는 조용히 버린다.
+- 서버가 꺼져 있거나 느려도 Claude Code를 기다리게 하지 않는다 — 짧은 시간 제한, 실패는 조용히 버린다. 지금 값: 요청 시간 제한 `REQUEST_TIMEOUT_MS` 700ms, 무슨 일이 있어도 끝내는 워치독 `WATCHDOG_MS` 1500ms(`hooks/agent-office-hook.mjs`). 두 상수는 원문 확인 테스트(`agent-office-hook-limits.test.ts`)가 고정한다 — 부하 대비 여유를 둔 시간 테스트(워치독 1500 + 여유 1300 = 상한 2800ms)만으로는 워치독이 슬쩍 커지는 것을 못 잡아서다. hook은 `async: true`라 이 시간 동안에도 Claude Code는 기다리지 않는다.
 - hook 스크립트는 받은 이벤트 내용을 **실행하거나 셸에 끼워 넣지 않는다.** 표준 입력을 그대로 서버에 넘기기만 한다.
 - hook은 **백그라운드(`async: true`)로 등록**하고, `onFailure: "block"`을 쓰지 않는다.
 - 서버 `/events`는 무엇을 받든 **본문 없는 `204`**만 답한다 — 응답 본문(JSON)이 Claude Code에 지시로 읽힐 수 있다.
