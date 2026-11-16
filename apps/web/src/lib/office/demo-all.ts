@@ -68,12 +68,12 @@ function fromSpec(spec: Spec, now: number): AgentView {
 
 // prettier-ignore
 const SPECS: readonly Spec[] = [
-  // Z "demo-reports" — 리드는 done·10분보다 지나(쉼), 팀에 waiting 멤버를
+  // Z "demo-quarterly-report-service"(긴 이름 — 팻말 가운데 줄임) — 리드는 done·10분보다 지나(쉼), 팀에 waiting 멤버를
   // 둬 바꾸기 대상(급함 0)에서 뺀다.
-  ["z0-lead", "demo-reports-main", null, null, "demo-reports", "done", null, null, DONE_BUBBLE, REST_OFFSET_MS],
-  ["z0-waiting", "demo-reports-main", "z0-a1", "code-reviewer", "demo-reports", "waiting", "permission", null, "승인 기다림: PR 리뷰", 0],
-  ["z0-edit", "demo-reports-main", "z0-a2", "general-purpose", "demo-reports", "working", null, "edit", "report.ts 고치는 중", 0],
-  ["z0-read", "demo-reports-main", "z0-a3", "security", "demo-reports", "working", null, "read", "auth.ts 읽는 중", 0],
+  ["z0-lead", "demo-reports-main", null, null, "demo-quarterly-report-service", "done", null, null, DONE_BUBBLE, REST_OFFSET_MS],
+  ["z0-waiting", "demo-reports-main", "z0-a1", "code-reviewer", "demo-quarterly-report-service", "waiting", "permission", null, "승인 기다림: PR 리뷰", 0],
+  ["z0-edit", "demo-reports-main", "z0-a2", "general-purpose", "demo-quarterly-report-service", "working", null, "edit", "report.ts 고치는 중", 0],
+  ["z0-read", "demo-reports-main", "z0-a3", "security", "demo-quarterly-report-service", "working", null, "read", "auth.ts 읽는 중", 0],
 
   // Z "demo-crm" — 리드 둘 + 서브 다섯. 마지막(z1-lead-b)이 자리보다 많아
   // 숨어 +1이 된다(배열 순서가 자리 배정 순서).

@@ -4,7 +4,7 @@
  * 가구·캐릭터 에셋은 마운트 뒤 기다리지 않고 읽기 시작한다(로딩 중에도 방·팻말은 그려진다).
  * 가구(`furniture.ts`)·모니터 화면은 에셋이 오면 더한다. 캐릭터(`character-pool.ts`)는 에셋 로딩이
  * 끝난 뒤부터(실패 포함 — 없는 모델은 캡슐) 그린다. 정적 그림자는 굽기 한 번 —
- * 방·팻말을 더한 뒤, 가구가 오면 한 번 더(매 프레임 그림자 맵 갱신 없음).
+ * 방·팻말을 더한 뒤, 가구가 오면, 팻말 판이 보이고 숨을 때 한 번 더(매 프레임 그림자 맵 갱신 없음).
  * WebGL이 없는 jsdom에서는 테스트하지 않는다(실제 브라우저 스크린숏으로 확인).
  * WebGL 컨텍스트를 못 만들면 reject — 화면의 에러 경계가 받는다.
  */
@@ -38,7 +38,8 @@ import { pickLook } from "./look.ts";
 import { createMonitorScreens } from "./monitor-screens.ts";
 import { PROPS } from "./office-props.ts";
 import { buildRoom, ROOM_BACKGROUND } from "./room.ts";
-import { buildSigns, buildWallBoards } from "./signs.ts";
+import { createSignBoards, domSignCanvas } from "./sign-boards.ts";
+import { buildWallBoards } from "./wall-boards.ts";
 import { buildZoneRugs } from "./zone-rugs.ts";
 
 /** 기기 픽셀 비율 상한 — 고배율 화면에서 GPU 부담을 묶는다. */
@@ -108,7 +109,11 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
   const scene = new Scene();
   scene.background = new Color(ROOM_BACKGROUND);
   const zoneRugs = buildZoneRugs();
-  scene.add(buildRoom(), buildSigns(), buildWallBoards(), zoneRugs.group);
+  const signs = createSignBoards({
+    makeCanvas: domSignCanvas(host.ownerDocument),
+    anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
+  });
+  scene.add(buildRoom(), signs.group, buildWallBoards(), zoneRugs.group);
   // 정적 그림자 — 지금 한 번 굽고, 가구가 오면 다시 한 번.
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
@@ -171,6 +176,10 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
       pool?.sync(frames, Math.min(MAX_DRAW_GAP_MS, Math.max(0, gap)) / 1000);
       render();
     },
+    setBoard(board) {
+      // 판이 보이고 숨을 때만 정적 그림자를 다시 굽는다.
+      if (signs.update(board)) renderer.shadowMap.needsUpdate = true;
+    },
     setViewport(fit: ViewFit, dpr: number) {
       const ratio = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
       renderer.setPixelRatio(Math.min(ratio, MAX_PIXEL_RATIO));
@@ -182,13 +191,15 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
     destroy() {
       destroyed = true;
       ticker.stop();
-      // 가구·화면·깔개는 공유 geometry·재질·인스턴스 버퍼를 스스로 놓는다 — 장면에서 먼저 뺀다.
+      // 가구·화면·깔개·팻말은 공유 geometry·재질·인스턴스 버퍼를 스스로 놓는다 — 장면에서 먼저 뺀다.
       if (furniture !== null) {
         scene.remove(furniture.group);
         furniture.dispose();
       }
       scene.remove(zoneRugs.group);
       zoneRugs.dispose();
+      scene.remove(signs.group);
+      signs.dispose();
       scene.remove(screens.group);
       screens.dispose();
       pool?.dispose(); // 모델 복제는 에셋과 모양·재질을 같이 쓴다 — 에셋 쪽에서 놓는다.

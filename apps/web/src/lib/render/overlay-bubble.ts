@@ -25,9 +25,8 @@ const ICON_ROOM_PX = 11 * ICON_CSS_PIXEL + 4;
 /** 기다림 아이콘 위 말풍선만 더 띄우는 CSS px — 아이콘이 튀고 꼬리가 말풍선 아래로
  * 내려와도 배지에 닿지 않게. */
 const ALERT_ROOM_PX = 8;
-/** 기다림은 늘 맨 위 — 나머지 z-index는 발 x + y(0~768)라 이보다 작다. 팻말 글자
- * (`overlay-signs.ts`)가 이 값보다 위에 있어야 하는 근거로도 쓰여 export한다. */
-export const WAITING_Z = 1000;
+/** 기다림은 늘 맨 위 — 나머지 z-index는 발 x + y(0~768)라 이보다 작다. */
+const WAITING_Z = 1000;
 
 function cls(name: string): string {
   return styles[name] ?? "";

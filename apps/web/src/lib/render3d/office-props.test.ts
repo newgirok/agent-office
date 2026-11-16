@@ -10,6 +10,8 @@ import {
   OFFICE_HEIGHT,
   OFFICE_WIDTH,
   REST_SLOTS,
+  TEAM_OVERFLOW,
+  TEAM_OVERFLOW_SIZE,
   ZONE_SLOTS,
   type Point,
 } from "../render/office-layout.ts";
@@ -204,5 +206,10 @@ describe("PROPS", () => {
     expect(door !== undefined && door.x0 <= DOOR.x && DOOR.x <= door.x1).toBe(
       true,
     );
+  });
+
+  it("+N팀 판이 벽 조각 10번(300~330) 안 — 문 조각과 안 겹침", () => {
+    expect(TEAM_OVERFLOW.x).toBeGreaterThanOrEqual(300);
+    expect(TEAM_OVERFLOW.x + TEAM_OVERFLOW_SIZE.width).toBeLessThanOrEqual(330);
   });
 });

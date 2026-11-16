@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CharacterFrame } from "./director.ts";
-import { ZONE_COUNT } from "./office-layout.ts";
-import {
-  footPoint,
-  headPoint,
-  signPoint,
-  teamOverflowPoint,
-  zoneOverflowPoint,
-} from "./overlay-points.ts";
+import { footPoint, headPoint } from "./overlay-points.ts";
 import { fitView, worldOf } from "./view-fit.ts";
 import {
   DESK_SEAT_HEIGHT,
@@ -81,43 +74,6 @@ describe("overlay-points — 3D 기준점을 정수 CSS px로", () => {
       const c = frame({ x: 123.4, y: 77.7 });
       expect(isInteger(headPoint(c, f))).toBe(true);
       expect(isInteger(footPoint(c, f))).toBe(true);
-      expect(isInteger(teamOverflowPoint(f))).toBe(true);
-      for (let z = 0; z < ZONE_COUNT; z += 1) {
-        const sign = signPoint(z, f);
-        const overflow = zoneOverflowPoint(z, f);
-        expect(sign !== null && isInteger(sign)).toBe(true);
-        expect(overflow !== null && isInteger(overflow)).toBe(true);
-      }
     }
-  });
-
-  it("구역 4개의 팻말 점은 서로 다르고 캔버스 안", () => {
-    const points = Array.from({ length: ZONE_COUNT }, (_, z) =>
-      signPoint(z, fit),
-    );
-    const keys = new Set(points.map((p) => `${p?.x},${p?.y}`));
-    expect(keys.size).toBe(ZONE_COUNT);
-    for (const p of points) {
-      expect(p).not.toBeNull();
-      if (p === null) continue;
-      expect(p.x).toBeGreaterThanOrEqual(0);
-      expect(p.x).toBeLessThanOrEqual(fit.cssWidth);
-      expect(p.y).toBeGreaterThanOrEqual(0);
-      expect(p.y).toBeLessThanOrEqual(fit.cssHeight);
-    }
-  });
-
-  it("모르는 구역은 null", () => {
-    expect(signPoint(9, fit)).toBeNull();
-    expect(zoneOverflowPoint(9, fit)).toBeNull();
-    expect(signPoint(-1, fit)).toBeNull();
-  });
-
-  it("+N팀 점은 캔버스 안", () => {
-    const team = teamOverflowPoint(fit);
-    expect(team.x).toBeGreaterThan(0);
-    expect(team.x).toBeLessThan(fit.cssWidth);
-    expect(team.y).toBeGreaterThan(0);
-    expect(team.y).toBeLessThan(fit.cssHeight);
   });
 });

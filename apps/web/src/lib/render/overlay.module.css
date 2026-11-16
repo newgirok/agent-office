@@ -57,41 +57,6 @@
   border-left-color: #bbbbbb;
 }
 
-/* 팻말 — 판은 캔버스가 이미 그려서 테두리는 없지만, 배경은 캔버스 크림색(4단계 팔레트 C)과
-   똑같은 불투명 색을 줘서 그 아래(머리 위 "!" 배지 등)가 글자 사이로
-   비치지 않게 한다(overlay-signs.ts). 작은 창(<2)은 8px, 그 밖은 .signLarge가 12px로
-   덮어쓴다(말풍선 글자와 같은 크기). */
-.sign {
-  padding: 0 1px;
-  font-size: 8px;
-  line-height: 9px;
-  background: #f1e4c8;
-  border: none;
-}
-
-/* 팻말·+N·+N팀은 기준점에서 판 면 기울기(skewY)를 쓰므로 변환 기준을 왼쪽 위로 — 가운데(기본값)면
-   기울기가 요소 가운데를 축으로 돌아 글이 판보다 위로 뜬다(overlay-signs.ts). */
-.sign,
-.count {
-  transform-origin: 0 0;
-}
-
-.signLarge {
-  font-size: 12px;
-  line-height: 12px;
-}
-
-/* +N·+N팀 — 그대로 배경 없음(overlay-signs.ts). */
-.count {
-  padding: 0;
-  font-size: 8px;
-  line-height: 9px;
-  font-weight: 600;
-  text-align: center;
-  background: transparent;
-  border: none;
-}
-
 /* 정렬 — 기준점(inline transform)에서 요소를 얼마나 당길지. 가장자리에서는
    끝 정렬로 사무실 밖에 나가지 않게(overlay-anchor.ts). */
 .bubble.alignStart {

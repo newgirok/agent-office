@@ -2,7 +2,7 @@
  * 사무실 장면 묶기 — 설계 §5.7·§6·§7, 프론트엔드 규칙(렌더 루프는 하나).
  *
  * 스토어 → 감독(`director.setAgents`) → ticker마다 `director.tick(now())` →
- * 렌더러 `draw` + 말풍선 오버레이 `update`. 탭이 숨으면 ticker를 멈추고,
+ * 렌더러 `setBoard`(팻말 판)·`draw` + 말풍선 오버레이 `update`. 탭이 숨으면 ticker를 멈추고,
  * host 부모(사무실 영역) 크기나 dpr(화면 배율)이 바뀌면 방 전체가 꽉 차게
  * 다시 맞춘다(`fitView`). React 밖의 명령형 모듈이라 jsdom에서 가짜
  * 렌더러로 테스트한다.
@@ -13,7 +13,6 @@ import type { OfficeStore } from "../../lib/office/office-store.ts";
 import type { CharacterFrame } from "../../lib/render/director.ts";
 import { createDirector } from "../../lib/render/director.ts";
 import { createOverlay } from "../../lib/render/overlay.ts";
-import { createSignOverlay } from "../../lib/render/overlay-signs.ts";
 import type { OfficeRenderer } from "../../lib/render/office-renderer.ts";
 import { fitView, type ViewFit } from "../../lib/render/view-fit.ts";
 
@@ -137,8 +136,6 @@ function attach(
   });
   const overlay = createOverlay(overlayHost);
   cleanups.push(() => overlay.destroy());
-  const signs = createSignOverlay(overlayHost);
-  cleanups.push(() => signs.destroy());
   const viewport = host.parentElement ?? host;
   const view = viewport.ownerDocument.defaultView;
   /** 지금 화면 맞춤 — 오버레이가 3D 기준점을 같은 투영으로 CSS px에 옮긴다. */
@@ -156,7 +153,6 @@ function attach(
     fit = fitView(viewport.clientWidth, viewport.clientHeight);
     renderer.setViewport(fit, dpr);
     overlay.update(frames, fit);
-    signs.update(director.board(), fit);
   }
   cleanups.push(watchSize(viewport, resize));
   cleanups.push(watchDpr(view, resize));
@@ -165,9 +161,9 @@ function attach(
   renderer.ticker.add(() => {
     try {
       frames = director.tick(options.now());
+      renderer.setBoard(director.board());
       renderer.draw(frames, options.now());
       overlay.update(frames, fit);
-      signs.update(director.board(), fit);
     } catch {
       // 그리는 경로는 던지지 않는다 — 이 프레임만 건너뛴다. 글(말풍선 등)이
       // 섞일 수 있는 오류 내용은 남기지 않고, 같은 줄이 프레임마다 쌓이지 않게 한 번만.

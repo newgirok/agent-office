@@ -4,7 +4,7 @@
  * 상자 안에 균등 배율(긴 쪽 기준)로 맞춰 `at` 가운데·`elevation`(월드) 높이에 놓는다.
  * 발자국 = GLB 바닥 크기 × 배율이라 가구는 모두 `FURNITURE_SCALE`, 벽은 조각 폭의 배율.
  * 가구가 길(`WAYPOINTS`)·문·칸을 막지 않는지는 `office-props.test.ts`가 본다.
- * 키트에 없는 게시판·화이트보드·시계·우편함은 코드 도형(`signs.ts`).
+ * 키트에 없는 게시판·화이트보드·시계·우편함은 코드 도형(`wall-boards.ts`).
  */
 
 import {

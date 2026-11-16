@@ -11,11 +11,13 @@ import type {
 } from "../../lib/office/office-store.ts";
 import type { CharacterFrame } from "../../lib/render/director.ts";
 import type { OfficeRenderer } from "../../lib/render/office-renderer.ts";
+import type { OfficeBoard } from "../../lib/render/team-seating.ts";
 import type { ViewFit } from "../../lib/render/view-fit.ts";
 
 export interface FakeRenderer {
   readonly renderer: OfficeRenderer;
   readonly draw: Mock<(frames: readonly CharacterFrame[], now: number) => void>;
+  readonly setBoard: Mock<(board: OfficeBoard) => void>;
   readonly setViewport: Mock<(fit: ViewFit, dpr: number) => void>;
   readonly start: Mock<() => void>;
   readonly stop: Mock<() => void>;
@@ -30,6 +32,7 @@ export function fakeRenderer(): FakeRenderer {
   let started = true;
   const draw =
     vi.fn<(frames: readonly CharacterFrame[], now: number) => void>();
+  const setBoard = vi.fn<(board: OfficeBoard) => void>();
   const setViewport = vi.fn<(fit: ViewFit, dpr: number) => void>();
   const start = vi.fn<() => void>(() => {
     started = true;
@@ -40,6 +43,7 @@ export function fakeRenderer(): FakeRenderer {
   const destroy = vi.fn<() => void>();
   const renderer: OfficeRenderer = {
     draw,
+    setBoard,
     setViewport,
     ticker: {
       add: (fn) => {
@@ -56,6 +60,7 @@ export function fakeRenderer(): FakeRenderer {
   return {
     renderer,
     draw,
+    setBoard,
     setViewport,
     start,
     stop,

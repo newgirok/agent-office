@@ -4,9 +4,10 @@ import {
   OFFICE_HEIGHT,
   OFFICE_WIDTH,
   REST_SLOTS,
+  SIGN_SIZE,
   TEAM_OVERFLOW,
+  TEAM_OVERFLOW_SIZE,
   TILE,
-  ZONE_OVERFLOWS,
   ZONE_SIGNS,
   ZONE_SLOTS,
 } from "./office-layout.ts";
@@ -38,10 +39,11 @@ describe("office-layout 값 — 설계 §3.4", () => {
     ]);
   });
 
-  it("팻말·구역 넘침·팀 넘침 좌표", () => {
+  it("팻말·팀 넘침 좌표와 크기", () => {
     expect(ZONE_SIGNS[3]).toEqual({ x: 232, y: 259 });
-    expect(ZONE_OVERFLOWS[0]).toEqual({ x: 168, y: 155 });
-    expect(TEAM_OVERFLOW).toEqual({ x: 316, y: 10 });
+    expect(SIGN_SIZE).toEqual({ width: 96, height: 10 });
+    expect(TEAM_OVERFLOW).toEqual({ x: 301, y: 10 });
+    expect(TEAM_OVERFLOW_SIZE).toEqual({ width: 28, height: 14 });
   });
 
   it("쉼 칸 4개 — 소파 둘 + 카운터 둘", () => {
