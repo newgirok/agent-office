@@ -1,14 +1,14 @@
 # 프론트엔드 개발 컨벤션
 
-화면 기술은 0단계에서 정했다([ADR 002](../adr/002-stage-0-stack.md)): **Vite 8 + React 19 SPA**, 렌더러는 **PixiJS 8**(2단계에서 설치, `pixi.js@^8.22.0`)을 `useEffect` 안에서 명령형으로 사용(`@pixi/react` 없이 — Pixi 자체 ticker가 렌더 루프). `pixi.js`는 `lib/render/pixi-renderer.ts` **한 파일에서만 import**한다(나머지 렌더 로직은 jsdom에서 단위 테스트되게). 화면 코드는 그 파일을 동적 `import()`로 불러 쓴다(`office-view.tsx`) — pixi는 별도 빌드 청크(약 256kB)로 빠진다. 아래는 그 결정과 기술과 관계없이 지키는 규칙이다.
+화면 기술은 0단계에서 정했다([ADR 002](../adr/002-stage-0-stack.md)): **Vite 8 + React 19 SPA**. 렌더러는 5단계부터 **three.js r187**(`three@^0.187.0`, [ADR 004](../adr/004-stage-5-three-renderer.md) — 4단계까지는 PixiJS 8 픽셀아트)을 React 밖에서 명령형으로 쓴다. `three`·`three/addons/*`는 **`lib/render3d/` 안에서만** import하고, 화면 코드는 `render3d/three-renderer.ts`를 동적 `import()`로만 부른다(`office-view.tsx`) — three는 별도 빌드 청크(약 661kB, gzip 약 169kB)로 빠진다. 아래는 그 결정과 기술과 관계없이 지키는 규칙이다.
 
-의존성이 들고 온 Agent Skill은 연결하지 않는다 — `pnpm-workspace.yaml`의 `skills.dirs: []`와 `permissions.<패키지>.skills: false`로 끈다(`pixi.js`가 그 예 — 보안 S7, 새 의존성 승인 때 같이 확인하는 항목).
+의존성이 들고 온 Agent Skill은 연결하지 않는다 — `pnpm-workspace.yaml`의 `skills.dirs: []`로 끈다(패키지별 `permissions.<패키지>.skills: false`도 쓸 수 있다 — 2단계 `pixi.js`에 썼고 5단계에서 pixi와 함께 뺐다, `three`에는 `SKILL.md`가 없다. 보안 S7, 새 의존성 승인 때 같이 확인하는 항목).
 
 ---
 
 ## 구조
 
-- 라우트(페이지) 파일과 화면 코드를 나눈다. 화면별 코드는 `features/<화면>/`, 여러 화면이 같이 쓰는 UI는 `components/`, 로직은 `lib/`(렌더러는 `lib/render/`)에 둔다.
+- 라우트(페이지) 파일과 화면 코드를 나눈다. 화면별 코드는 `features/<화면>/`, 여러 화면이 같이 쓰는 UI는 `components/`, 로직은 `lib/`에 둔다 — 감독·배치·투영·오버레이는 `lib/render/`(렌더러를 모른다), three를 쓰는 렌더러는 `lib/render3d/`.
 - 화면끼리는 서로 가져다 쓰지 않는다. 둘 이상이 쓰면 `components/`나 `lib/`로 옮긴다.
 - 파일·폴더 이름은 kebab-case(`office-scene.ts`), 컴포넌트·타입 이름은 PascalCase(`OfficeScene`).
 - 이벤트 타입은 `packages/shared`에서만 가져온다. 화면에서 이벤트 모양을 따로 정의하지 않는다.
@@ -16,10 +16,12 @@
 ## 앱 모드(데스크톱) — 3단계
 
 - 데스크톱 앱(Electron) 안에서 열리면 전역에 `window.agentOffice`(`AgentOfficeBridge` — `readToken(): string`·`onVisibility(listener: (visible: boolean) => void): () => void`, `env.d.ts`에 선언)가 있다. `office-view.tsx`는 그 존재 여부로 **앱 모드**(`"app"`)와 **브라우저 모드**(`"browser"`)를 가른다.
-- 앱 모드는 창 전체가 위 제목 표시줄 띠(`AppTitleBar`, 4단계)와 그 아래 사무실이다 — 화면 쪽 제목·연결 상태 줄·글 목록은 빼고, 연결이 끊기면 사무실 구석에 작은 "다시 연결 중"(`role="status"`)만 보인다. `body`의 기본 여백도 뺀다(`useNoBodyMargin`). 사무실 배율은 띠 아래 남는 영역 크기로 정한다.
-- **제목 표시줄 띠**(`features/office/app-title-bar.tsx`, 4단계): 창 폭 전체 32px, 왼쪽 16px 뒤 16×16 아이콘(트레이 아이콘 "none" 픽셀 그대로 복사 — 새 그림 아님), 그 16px 뒤 제목("에이전트 사무실") `textContent`. 오른쪽 최소화·최대화·닫기 버튼은 Windows가 같은 색으로 그린다(Electron `titleBarStyle: "hidden"` + `titleBarOverlay`). 띠만 끌기 영역(`-webkit-app-region: drag`)이라 두 번 클릭(최대화/복원)·오른쪽 클릭(시스템 메뉴)은 Windows가 한다. 창이 포커스를 잃으면(`useSyncExternalStore` + `focus`·`blur`) 아이콘·제목 투명도 0.6. 3단계의 창 버튼 띠 피하기(Ruling 24, `navigator.windowControlsOverlay`로 겹치는 말풍선·이름표를 아래로 미는 방식, `overlay-titlebar.ts`)는 없앴다 — 창 크기 자체가 사무실 + 띠 32라 겹치지 않는다.
+- 앱 모드는 창 전체가 위 제목 표시줄 띠(`AppTitleBar`, 4단계)와 그 아래 사무실이다 — 화면 쪽 제목·연결 상태 줄·글 목록은 빼고, 연결이 끊기면 사무실 구석에 작은 "다시 연결 중"(`role="status"`, 11px)만 보인다. `body`의 기본 여백도 뺀다(`useNoBodyMargin`). 사무실 맞춤(`fitView`)은 띠 아래 남는 영역 크기로 정한다.
+- **제목 표시줄 띠**(`features/office/app-title-bar.tsx`, 4단계): 창 폭 전체 32px, 왼쪽 16px 뒤 16×16 아이콘(트레이 아이콘 "none" 픽셀 그대로 복사 — 새 그림 아님), 그 16px 뒤 제목("에이전트 사무실") `textContent`. 글꼴은 오버레이와 같은 `OVERLAY_FONT_FAMILY`(`app-title-bar-css.test.ts`가 묶음). 오른쪽 최소화·최대화·닫기 버튼은 Windows가 같은 색으로 그린다(Electron `titleBarStyle: "hidden"` + `titleBarOverlay`). 띠만 끌기 영역(`-webkit-app-region: drag`)이라 두 번 클릭(최대화/복원)·오른쪽 클릭(시스템 메뉴)은 Windows가 한다. 창이 포커스를 잃으면(`useSyncExternalStore` + `focus`·`blur`) 아이콘·제목 투명도 0.6. 3단계의 창 버튼 띠 피하기(Ruling 24, `navigator.windowControlsOverlay`로 겹치는 말풍선·이름표를 아래로 미는 방식, `overlay-titlebar.ts`)는 없앴다 — 창 크기 자체가 사무실 + 띠 32라 겹치지 않는다.
 - `lib/office/ws-url.ts`가 브리지 유무로 `/ws` 주소를 만든다 — 브리지가 있으면 `readToken()` 값을 쿼리 `?token=`으로 붙이고, 그 함수가 던지면(예: preload 통신 실패) 토큰 없는 주소로 조용히 돌아간다(모듈 로드에서 화면이 죽지 않게 — 서버가 403으로 닫아 "연결 끊김"만 보인다). 개발 모드(브라우저, 브리지 없음)는 Vite 프록시가 대신 토큰을 안다.
-- 창이 숨겨지면(main이 보내는 `onVisibility(false)`) 탭이 `document.hidden`일 때와 같게 렌더 루프(ticker)를 멈춘다.
+- 창이 숨겨지면(main이 보내는 `onVisibility(false)`) 탭이 `document.hidden`일 때와 같게 그리기 루프(`ticker`)를 멈춘다.
+- **모아 보기**(5단계, `lib/office/office-summary.ts`): 제목 뒤에 상태 칩 — `기다림 N`(노랑) · `막힘 N`(빨강) · `숨은 팀 N`(숨은 팀에 기다림이 있으면 노랑 테두리 + `숨은 팀 N(기다림)`). 0인 칩은 없다. 칩은 클릭 없는 React 텍스트라 띠의 끌기·두 번 클릭·오른쪽 클릭은 그대로다. 칩을 담는 `<span role="status">`는 칩이 0개여도 늘 있다 — 알림은 수가 바뀔 때만 나고(React가 같은 값이면 DOM을 안 바꿈), 그 변화가 이 화면이 알려야 할 정보라 WAI-ARIA `status`(중요하지만 급하지 않은 상태 변화)의 용도에 맞는다고 봤다(시끄러우면 `aria-live="off"` 한 줄로 끈다). 숨은 팀 수는 장면이 보드 값이 바뀔 때만 알린다(`onHiddenTeams` — 틱마다 React 렌더가 돌지 않게).
+- **창 제목**(`document.title`, `windowTitle`): 기다림·막힘이 있으면 `(기다림 3 · 막힘 1) 에이전트 사무실`, 없으면 `에이전트 사무실`. 기준 이름은 앱 모드 `에이전트 사무실`(제목 띠와 같은 값), 브라우저 모드 `agent-office`. Electron이 페이지 제목을 창 제목으로 따라 써 작업 표시줄·Alt+Tab에도 보인다(desktop 코드 변경 없음). 브라우저 모드는 연결 상태 줄 뒤에 같은 요약 글을 붙인다(`연결됨 · 기다림 3 · 막힘 1 · 숨은 팀 2`).
 
 ## 상태
 
@@ -54,19 +56,24 @@ Zod 없이 손으로 쓴 타입 가드(화면 번들에 Zod를 넣지 않는다)
 
 `EventList`를 감싼다. 렌더링이 던지면 고정 문구("목록을 그리지 못했습니다. 새로 고침해 주세요.") 한 줄만 보여 준다 — 한 행 때문에 화면 전체가 하얗게 되지 않게.
 
-## 픽셀아트 렌더링
+## 3D 렌더링(5단계)
 
-- 그림을 키울 때 흐려지지 않게 한다 — 텍스처를 불러오기 전에 `TextureStyle.defaultOptions.scaleMode = 'nearest'`, `roundPixels: true`, CSS `image-rendering: pixelated`.
-- 확대는 **기기 픽셀** 기준 정수 배율로만 한다(1×·2×·3×…, `fitDeviceScale` — `lib/render/scale.ts`) — Windows 125%·150%처럼 CSS 배율이 분수여도 기기 픽셀(backing store) 기준으로는 정수가 되어 픽셀아트가 번지지 않는다(3단계). `devicePixelRatio`는 변화 이벤트가 없어 `matchMedia('(resolution: …dppx)')`로 바뀜을 감지하고, 캔버스를 올려 둔 host는 기기 픽셀 경계에 맞춰 보정한다(`alignToDevicePixel`). 창이 1배보다 작으면 1배로 두고 넘치는 부분은 스크롤한다.
-- `pixi-renderer.ts`는 맨 위에서 `import "pixi.js/unsafe-eval"`를 한다 — 데스크톱 앱의 CSP(`script-src`에 `unsafe-eval` 없음)에서도 WebGL 셰이더를 만들 수 있게 하는 Pixi 공식 방법(CSP를 풀지 않는다). pixi 전용 빌드 청크에만 들어가 번들 크기에 영향 없음(3단계).
-- 캐릭터 텍스처는 `createTextureCache`(LRU, 상한 **512**)로 관리한다 — 안 쓰는 모습은 상한을 넘기면 오래 안 쓴 것부터 놓고(`Texture.destroy(true)`), 트레이 앱이 하루 종일 켜져 있어도 캐시가 무한정 쌓이지 않는다(3단계).
-- 캐릭터·물건의 좌표는 정수 픽셀로 반올림해 그린다(번짐 방지).
-- 렌더 루프는 하나만 둔다 — PixiJS의 ticker, `maxFPS = 12`. 탭이 안 보이면(`document.hidden`) 멈추고, 다시 보이면 이어 그린다.
-- 타일 크기는 **16×16**. 캐릭터 틀은 20×26, 발 기준점(`CHARACTER_FOOT`)은 틀 안 `{10, 25}`.
+- **렌더러 경계**: `three`·`three/addons/*`는 `lib/render3d/` 안에서만 import한다. `lib/render/`(감독·팀 배정·쉬기·말풍선 배치·투영 계산·오버레이)는 `render3d`를 import하지 않는다. `render3d` 밖에서 `render3d`를 정적 import(타입 포함)하는 것도 막는다 — 장면은 렌더러 계약(`lib/render/office-renderer.ts`의 `OfficeRenderer` — `draw`·`setBoard`·`setViewport`·`ticker`·`destroy`)만 안다. 셋 다 ESLint `no-restricted-imports`(`eslint.config.js`)가 막는다. three 객체 테스트는 jsdom에서 WebGL 없이 돌고, `WebGLRenderer`는 테스트하지 않고 스크린숏으로 본다.
+- **좌표**: 4단계 논리 좌표(480×288, 타일 16)를 바닥 평면 그대로 쓴다 — 월드 x = 논리 x / 16, 월드 z = 논리 y / 16, y는 높이(`worldOf`). 그래서 감독·길 찾기·팀 배정·쉬기는 바뀌지 않았다. 높이 값(책상·좌판·머리·팻말·벽)은 `lib/render/world-heights.ts` 한 곳에 둔다 — 렌더러가 모델을 맞추는 값과 오버레이가 기준점을 잡는 값이 같아야 해서.
+- **창에 꽉 차게**(`lib/render/view-fit.ts`): 직교 카메라가 방향 `normalize(1, 0.86, 1)`에서 방 상자(바닥 30×18 + 벽 높이 + 받침 깊이 0.5 + 둘레 0.3)를 내려다보고, 그 상자가 드는 가장 큰 확대(여유 `FIT_PADDING` 1.04)로 맞춘다. 남는 곳은 방 밖 배경색 `#2a2833`(`ROOM_BACKGROUND` — CSS 사무실 영역 배경과 같은 값)뿐이고 레터박스 띠는 없다. `fitView`는 three를 모르는 계산이고, `render3d/camera-rig.ts`가 같은 값을 three 카메라에 넣는다(`camera-rig.test.ts`가 두 투영이 같은지 본다). 사무실 영역 크기(`ResizeObserver`)나 `devicePixelRatio`(`matchMedia`)가 바뀌면 다시 맞춘다.
+- **그리기 루프는 하나** — `render3d/frame-loop.ts`(rAF, **30fps 상한** `MAX_FPS`). 탭이 `document.hidden`이거나 앱 브리지가 `onVisibility(false)`를 보내면 멈추고, 둘 다 보이면 이어 그린다. 숨김에서 돌아와도 애니메이션이 튀지 않게 그리기 사이 시간은 250ms로 자른다.
+- **픽셀 예산**(`render3d/pixel-budget.ts`): 픽셀 비율 = `renderPixelRatio(사무실 CSS 폭, 높이, dpr)` — `min(dpr, 2)`에서 시작해 그리는 픽셀이 `MAX_RENDER_PIXELS = 960 × 576 × 4`(기본 사무실을 비율 2로 그린 면적, 약 2.2M px)를 넘지 않게 낮추되, 1 밑으로는 내리지 않는다(dpr이 1보다 작으면 dpr). 기본 창은 화질 그대로이고, 최대화는 기본 창만큼만 그려 OS가 늘린다 — DOM 글(말풍선·이름표·제목 띠)은 그대로 선명하다. 측정에서 GPU 사용이 그리는 픽셀에 비례했다([로드맵](../roadmap.md#5단계-측정2026-11-16)).
+- **그림자는 굽는다**: `shadowMap.autoUpdate = false`, 다시 굽기(`needsUpdate`)는 처음·가구가 다 읽혔을 때·팻말 판 보임이 바뀔 때·WebGL 컨텍스트 복구(`webglcontextrestored`) 때만 — 매 프레임 그림자 맵 갱신 없음. 캐릭터는 그림자를 드리우지 않고 발밑에 블롭(방사형 원판, `character-parts.ts`)을 깐다. 컨텍스트 복구 때는 팻말 면 키도 비워(`signs.invalidate()`) 텍스처를 다시 올린다.
+- **에셋은 CSP 안에서 읽는다**(앱 CSP `default-src 'self'`): `render3d/asset-manifest.ts`의 모든 URL은 Vite `?url` import라 빌드에서 같은 출처 파일(`/assets/…`)로 나간다. `vite.config.ts`의 `assetsInlineLimit`가 `src/assets/office-3d/`만 인라인을 끈다 — 작은 GLB·PNG가 `data:` URL로 박히면 `GLTFLoader`의 `fetch`를 `connect-src`가 막는다. glTF 안의 박힌 이미지(`blob:`가 생김)·`data:`·`http(s)` URI·Draco·Meshopt·Basis 압축은 쓰지 않는다(`asset-files.test.ts`). glTF가 가리키는 텍스처(`colormap.png`)는 빌드에서 이름에 해시가 붙으므로 로더의 `setURLModifier`가 파일 이름을 `TEXTURE_URLS`의 URL로 바꿔 끼운다. 에셋 폴더 합계는 5 MB 이하(`ASSET_BUDGET_BYTES`).
+- **에셋 실패에 죽지 않는다**: `loadOfficeAssets`는 reject하지 않는다 — 읽지 못한 파일만 빠지고 `console.error` 한 번. 방·팻말은 에셋을 기다리지 않고 바로 그리고, 없는 가구는 건너뛰고, 없는 캐릭터 모델은 seed 색 캡슐로 그린다.
+- **가구**(`office-props.ts` 배치 → `furniture.ts`): 두 번 이상 쓰는 모델은 하위 Mesh마다 `InstancedMesh` 하나, 한 번만 쓰는 모델은 재질별로 `mergeGeometries`. Kenney GLB 재질은 `KHR_materials_unlit`(빛을 안 받음)이라 같은 색·map의 `MeshStandardMaterial`로 바꿔 빛·그림자를 받게 한다. 모니터 화면은 책상마다 평면 하나에 상태색(`monitor-screens.ts`), 구역 깔개는 코드 도형(팀 색, `zone-rugs.ts`).
+- **캐릭터**: 보이는(`visible`) 프레임만 3D 캐릭터·애니메이션 믹서를 둔다(`character-pool.ts` — 숨은 팀이 많아도 보이는 수만큼). 외형은 `lookSeed(key)`(FNV-1a 해시) → `pickLook`으로 13명 중 하나 — 같은 key는 늘 같은 외형. 키는 1.5 월드(`CHARACTER_HEIGHT`). 앉으면 몸을 좌판 높이(책상 의자 `DESK_SEAT_HEIGHT`·소파 `SOFA_SEAT_HEIGHT`)로, 방향은 최단 각으로 보간한다. 복제한 골격(뼈 텍스처)은 `dispose`에서 놓는다. `prefers-reduced-motion`이면 클립을 흘리지 않는다.
+- **자세 → 클립 표**(`render3d/clip-table.ts`): 감독의 자세 이름을 Kenney Mini Characters 클립 후보 목록으로 바꾼다 — 앉아 타이핑 `drive`, 걷기 `walk`, 기다림 손 들기 `attack-melee-left`를 0.19초에 멈춘 자세(없으면 `holding-left`), 끝남 `emote-yes` 한 번(끝 자세에서 멈춤), 막힘 `emote-no` 반복, 책장·파쇄기·우편함 `interact-right`, 쉼·서기 `idle`. 앉은 자세는 하체를 앉은 대기(`sit`)에서 가져와 윗몸 클립과 합친다. 클립은 0.25초에 섞어 바꾼다. 표에 없거나 모델에 없는 클립이면 앉은 대기 → 대기 → 바인드 포즈 순으로 대체하고 던지지 않는다.
+- **오버레이 기준점**(`lib/render/overlay-points.ts`): 말풍선·머리 위 아이콘은 머리 위 점(선 1.5·앉음·소파 높이가 다름), 이름표·역할 아이콘은 발 점을 `fit.project`로 투영해 **정수 CSS px**로 반올림한다 — 가만히 있는 캐릭터는 매 틱 같은 값이라 DOM 쓰기가 없다.
+- **DOM 아이콘**: 머리 위 아이콘 6종(`head-icon-art.ts`)·역할 아이콘 8종(`role-icon-art.ts`)은 4단계 픽셀 그림을 옮긴 줄 배열이고, `overlay-icon.ts`가 SVG로 그린다(`createElementNS`·`setAttribute`만 — S5). 그림 1칸 = 2 CSS px(`ICON_CSS_PIXEL`, 창 크기와 무관하게 고정), 머리 위 아이콘이 튀는 높이(`iconLift`)도 칸 단위다(창 배율을 곱하면 큰 창에서 말풍선 꼬리와 겹쳤다). 역할 아이콘은 상태색을 쓰지 않는다.
 - 짧은 활동은 도착한 뒤 최소 **600ms**는 보여 준다(`MIN_POSE_MS`) — 빠른 도구가 깜빡이지 않게. 그 사이 온 새 상태는 마지막 하나만 기억했다가 시간이 차면 적용한다. 걷는 중에 온 새 상태는 기다리지 않고 바로 목적지를 바꾼다. `waiting`은 이 최소 표시 시간을 무시하고 즉시 적용한다(2단계 캐릭터 감독 규칙).
 - 패널(말풍선 바깥 UI) 스타일은 **CSS Modules**(Vite 내장, 의존성 없음).
-- **그리는 순서**(아래가 앞): 앉은 캐릭터와 그 책상 모니터를 한 묶음(앉은 캐릭터 → 모니터, 고정 순서)으로 보고, 선·걷는 캐릭터와 함께 발 y 기준으로 정렬한다. 같은 y면 책상 묶음이 먼저다(모니터 아래끝 y가 좌석 y와 같아 y만으로는 안 갈리기 때문). 아이콘은 모든 캐릭터 위에 그린다(`scene-plan.ts`).
-- 그리는 경로의 조회 함수(좌석·자세·아이콘 찾기 등)는 **모르는 key에 던지지 않는다** — 모르면 그리지 않을 뿐(`hidden`/건너뛰기)이어야 한다. 에러 경계가 사무실 전체를 내리면 반목표 1(기다림이 안 보임)을 키운다.
+- 그리는 경로의 조회 함수(좌석·자세·아이콘·모델·클립 찾기 등)는 **모르는 key에 던지지 않는다** — 모르면 그리지 않거나(`hidden`/건너뛰기) 대체로 그릴 뿐이어야 한다. 에러 경계가 사무실 전체를 내리면 반목표 1(기다림이 안 보임)을 키운다. 장면은 한 프레임이 던지면 그 프레임만 건너뛰고 콘솔에 고정 문구를 한 번만 남긴다(글이 섞일 수 있는 오류 내용은 남기지 않음).
 - 화면을 처음 열었을 때 모두가 문에서 줄지어 들어오지 않게, **서버의 첫 스냅샷을 받기 전에는** 캐릭터 상태 기계(감독)에 에이전트 목록을 넘기지 않는다 — WebSocket `onopen` 때의 빈 배열과 실제 `snapshot`의 배열은 참조가 다르므로 그 차이로 구분한다.
 - **모니터 계약**: 캐릭터가 자기 책상이 있으면(앉아 있든, 다른 자리에 가 있든) 그 모니터는 지금 보여 줄 모습의 화면 값이고, 책상이 없으면 `null`이다. 빈 책상(아무도 안 앉음)의 모니터는 렌더러가 `off`로 그린다.
 
@@ -76,20 +83,25 @@ Zod 없이 손으로 쓴 타입 가드(화면 번들에 Zod를 넣지 않는다)
 - 캐릭터는 **프로젝트**(서버가 보내는 `folder` — 저장소 이름, worktree·하위 폴더도 같이 묶는다, [백엔드 규칙](../backend/conventions.md)) 단위로 구역에 앉는다(`team-key.ts`). 같은 세션의 서브는 그 세션 메인의 팀을 따라간다 — 메인이 아직 안 보이면 자기 `folder`로 임시 배정했다가, 메인이 처음 보이는 순간 **한 번만** 그 팀으로 옮기고, 그 뒤 메인이 사라져도 유지한다.
 - 구역 안 자리(`zone-seating.ts`): 자리 0(머리)은 가장 먼저 온 리드만 앉는다(없으면 비움). 나머지(1~5)는 먼저 온 멤버부터. 자리가 모자라면 기다림은 화면에서 사라지지 않는다 — 숨은 기다림만 보이는 멤버 중 가장 오래 조용한 사람과 자리를 바꾼다(**히스테리시스** — 바꾸는 계기는 숨은 쪽의 기다림뿐이라, 같은 목록이 순서만 바뀌어 와도 자리는 그대로).
 - 구역 배정(`team-seating.ts`): 프로젝트가 구역 수(4)보다 많으면 뒤에 온 팀은 통째로 숨는다. 숨은 팀 중 기다림이 있는 팀만 가장 조용한 보이는 팀과 통째로 바뀐다 — 그 밖은 바뀌지 않는다. 밀려난 팀은 모든 캐릭터가 그 틱에 안 보이고(걷던 중·구역 칸·쉼 칸 모두), 다시 보이면 문에서 걸어 들어온다(`hideAtDoor`, `character-machine.ts`).
-- **이름표는 역할**이다(`role.ts`) — 아이콘 + 짧은 글자, 왼쪽 정렬, 최대 폭 `28 × 배율` CSS px. 메인은 왕관·"리드". 서브는 `agentType`의 마지막 `:` 뒤를 소문자로 표에서 찾는다(`general-purpose`→망치·구현, `reviewer`/`code-reviewer`→안경·리뷰, `security`→방패·보안, `explore`→나침반·탐색, `plan`→삼각자·설계, `docs-writer`→책·문서) — 못 찾으면 반지 아이콘 + 원래 이름(그마저 없으면 "서브에이전트"). **작은 창(배율 2 미만)은 아이콘만**, 이름 글자는 숨긴다.
+- **이름표는 역할**이다(`role.ts`) — 아이콘 + 짧은 글자, 왼쪽 정렬, 최대 폭 `28 × logicalScale` CSS px(`LABEL_MAX_LOGICAL` — 같은 줄 이웃의 역할 아이콘 앞까지라 넓히지 않는다), 글자 **11px**(줄 높이 14). 메인은 왕관·"리드". 서브는 `agentType`의 마지막 `:` 뒤를 소문자로 표에서 찾는다(`general-purpose`→망치·구현, `reviewer`/`code-reviewer`→안경·리뷰, `security`→방패·보안, `explore`→나침반·탐색, `plan`→삼각자·설계, `docs-writer`→책·문서) — 못 찾으면 반지 아이콘 + 원래 이름(그마저 없으면 "서브"). **작은 창은 아이콘만**, 이름 글자는 숨긴다.
+- **이름표 줄임**(5단계, `overlay-label-fit.ts`): 모든 이름표 글은 실제 글 칸 폭(칸 폭 − 왼쪽 띠 3 − 오른쪽 테두리 − 좌우 패딩 4·4)에 맞춰 **가운데를 줄인다**(`middleEllipsis` — 앞 ⌈n/2⌉·뒤 ⌊n/2⌋ 글자 + `…`). 상태마다 굵기(기다림만 굵게)와 오른쪽 테두리(상태 규칙 2px, 그 밖 1px)가 달라 상태를 함께 넣어 재고, 글·칸 폭·굵기·여백이 같으면 다시 안 잰다(key별 캐시). CSS 끝 말줄임(`.oneLine`)은 안전망으로 남는다.
+- **같은 구역 리드 둘**(5단계, `lead-label.ts`): 같은 구역에 보이는 리드가 둘 이상이면 리드 이름표 글을 **브랜치 꼬리**(`AgentView.branch`의 마지막 `/` 뒤 — 줄이지 않고 넘기고 칸에 맞춘 줄임은 오버레이가 한다)로 바꾼다. 꼬리가 없거나 겹치면 `리드 1`·`리드 2`(온 순서). 왕관이 이미 리드라고 말하므로 글에 "리드"를 붙이지 않는다. 책상 자리가 없는 리드(`deskId`가 null — 문으로 나가는 중 등)는 묶음에서 빠진다. 바뀌지 않는 프레임은 같은 객체를 그대로 돌려줘 DOM 쓰기가 생기지 않는다.
+- **팀 색**(5단계, `team-colors.ts`): 구역마다 강조색 하나(팀 색 = 장소 색 — 보이는 구역이 늘 4개라 4색이 겹치지 않는다). Paul Tol 정성 팔레트 후보 17색의 모든 4색 조합을 정상·적록(제1·2)·청황 색약 시뮬레이션(Machado 2009)에서 CIELAB 거리로 비교해, 4색끼리와 상태색(노랑·빨강·초록)과의 최소 거리가 가장 큰 조합(최소 ΔE 25.3)을 골랐다 — 구역 0~3 `#33bbee`·`#aa4499`·`#332288`·`#bbbbbb`. 쓰는 곳: 구역 깔개(강조색 65% + 크림 35%, 코드 도형), 팻말 판 테두리, 이름표 왼쪽 3px 띠(`.team0`~`.team3` — `overlay-css.test.ts`가 CSS와 `TEAM_COLORS`를 묶는다). 상태 테두리는 이름표에서 위·오른쪽·아래만 그려 팀 띠를 덮지 않는다. 회의실·문·휴게 깔개는 분홍 그대로. 역할은 색을 쓰지 않는다 — 색은 팀(장소)과 상태 둘에만.
 - **10분 쉬기**(`rest.ts`): 메인이 `done`·`idle`로 **벽시계** 기준 10분(`REST_AFTER_MS` = 600000ms) 조용하면 소파·카운터 칸(4개, `REST_SLOTS`)에서 쉰다. `updatedAt`이 벽시계보다 미래(시계 조정)면 쉬지 않는다. 새 이벤트가 오거나 기다림이 되면 바로 자기 자리로 돌아간다. 쉬던 팀이 밀려나면 칸이 풀려 다른 리드가 쓸 수 있다.
-- **팻말·넘침 표시**(`overlay-signs.ts`): 구역 팻말에 프로젝트 이름을 `textContent`로 적는다(최대 폭 `(64 − 4) × 배율`쯤, 못 점 안쪽 기준). 숨은 멤버는 구역 칸에 `+N`(기다림이 숨어 있으면 `!+N`과 노랑), 숨은 팀은 문 옆 판에 `+N팀`(`!+N팀`). 팻말 글자는 배율 1에서 8px, 배율 2 이상이면 말풍선과 같은 12px이고, **늘 말풍선보다 위**(`z-index`)로 그려 아래 구역 머리 자리의 말풍선에 가려지지 않는다. 팻말·`+N`·`+N팀`은 작은 창(배율 2 미만)에서도 보인다(이름표와 다름).
+- **팻말·넘침 표시**(5단계, `render3d/sign-boards.ts`·`sign-face.ts`): 팻말 글은 DOM이 아니라 **3D 판 앞면 텍스처**다 — 2D 캔버스에 `fillText`로 그린 `CanvasTexture`(URL을 만들지 않음, 이방성 필터 최대 8). 판에 그린 글은 깊이로 가려지고 DOM 말풍선·아이콘(늘 캔버스 위)을 덮지 않는다(4단계는 DOM 팻말 글이 말풍선 위라 아래 구역 기다림 말풍선을 덮었다). 구역 팻말 판은 96×10 논리 px(구역 원점 +8 ~ +104), 높이 0.9 월드, 강조색 테두리 0.04. 글 칸은 판 폭 전체(좌우 여백 4%)이고 넘치면 **가운데 줄임**(예 `agent-office`). 숨은 멤버는 판 오른쪽 끝 칩 `+N`(진한 크림, 숨은 쪽에 기다림이 있으면 노랑 `!+N`) — 칩만큼 이름 칸이 준다. 숨은 팀은 북쪽 벽 판 `+N팀`(자리 (301, 10), 28×14 논리 px, 기다림이면 노랑 `!+N팀`). 빈 구역 팻말과 숨은 팀 0의 `+N팀` 판은 **판째 숨긴다**. 텍스처는 면 키(이름·숨은 수·기다림)가 바뀔 때만 다시 그리고, 판 보임이 바뀔 때만 정적 그림자를 다시 굽는다. 글꼴은 시스템 글꼴(`OVERLAY_FONT_FAMILY`). 3D 판이라 작은 창에서도 보인다.
 
 ## 말풍선
 
-- **DOM 오버레이**(캐릭터 좌표에 맞춘 요소)에 **`textContent`만** 적는다. `innerHTML`·`dangerouslySetInnerHTML` 금지([보안 S5](../security/local-data.md#s5-화면에-그리기)). 캔버스(PixiJS) 위에 글자를 직접 그리지 않는다 — 한글 비트맵 글꼴은 11,172자라 비현실적이고, DOM 규칙 하나로 S5를 지킬 수 있다.
+- **DOM 오버레이**(캐릭터 좌표에 맞춘 요소)에 **`textContent`만** 적는다. `innerHTML`·`dangerouslySetInnerHTML` 금지([보안 S5](../security/local-data.md#s5-화면에-그리기)). 말풍선·이름표 글은 3D 캔버스에 그리지 않는다 — DOM 규칙 하나로 S5를 지키고, DOM 글은 픽셀 예산과 상관없이 선명하다. **예외는 팀 팻말 글 하나**(3D 판 텍스처, 위 "팻말·넘침 표시" — [ADR 004](../adr/004-stage-5-three-renderer.md)).
+- 글꼴은 `OVERLAY_FONT_FAMILY`(`"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif` — `overlay-font.ts`, CSS와는 `overlay-css.test.ts`가 묶음). 한국어 Windows의 `system-ui`(맑은 고딕)는 역슬래시를 ₩로 그려 Segoe UI를 앞에 둔다 — 라틴·기호는 Segoe UI, 한글은 글꼴 대체로 맑은 고딕. 말풍선 폭 재기(`text-measure.ts`)·팻말 텍스처도 같은 글꼴 문자열을 쓴다.
 - 비밀값 가리기는 서버가 한다. 화면은 받은 글을 그대로(길이만 줄여) 그린다.
 - 글이 빈 문자열이면 숨긴다. 단, 놓치면 안 되는 상태는 기본 문구를 보인다(`waiting` → "기다리는 중", `failed` → "막혔어요") — 고정 문자열이라 S5를 어기지 않는다.
+- **막힘 문구**(5단계, `failure-text.ts`): 서버가 `StopFailure`에서 만드는 `막힘: <error>`가 정확히 그 꼴이고 `<error>`가 Claude Code hook 문서의 알려진 오류 종류 12가지 중 하나면 `막혔어요 · <사람 말>`로 바꿔 보인다(예 `막힘: rate_limit` → `막혔어요 · 사용량 한도`). 표 찾기는 `Object.hasOwn`(`constructor`·`__proto__` 같은 키는 모르는 모양으로). 모르는 모양은 받은 글 그대로(서버 문구가 바뀌어도 날 글로 돌아갈 뿐). server·계약은 그대로다.
 - 가장자리(사무실 왼쪽·오른쪽 끝)의 캐릭터는 폭을 재지 않고 정렬 기준만 캐릭터 쪽 끝으로 바꾼다(`overlay-anchor.ts`) — 매 틱 레이아웃을 읽지 않으면서 사무실 밖으로 넘치지 않고 주인 근처에 머문다. 꼬리도 같은 쪽.
-- `waiting`은 늘 맨 위(`z-index`)로 그린다. 그 밖은 발 y가 `z-index`라 아래쪽 캐릭터가 위.
-- **작은 창(CSS 배율 2 미만) 말풍선**(3단계): 말풍선 최대 폭을 배율에 비례해 줄인다(`min(192, 사무실 CSS 폭 × 0.3)`), `waiting`·`failed` 말풍선만 보이고 그 밖(`working` 등)의 말풍선은 숨긴다 — 작은 사무실 창에서도 놓치면 안 되는 말풍선은 가려지지 않게.
-- 기다림 말풍선은 **노랑**(진갈 테두리·굵은 글자), 막힘은 빨간 테두리, 끝남은 초록 테두리(`overlay.module.css`). 머리 위 아이콘·모니터 색도 같은 규칙.
-- **겹침 피하기**(4단계, `bubble-layout.ts`): 보일 말풍선을 순위(기다림 0 > 막힘 1 > 리드 일함 2 > 멤버 일함 3 > 그 밖 4) → 먼저 보이던 쪽 → 최근 순으로 정렬하고, 각자 자리 후보를 **①가운데 ②오른쪽으로 펼침(start) ③왼쪽으로 펼침(end)** 차례로 시도해 이미 놓인 말풍선과 안 겹치는 첫 자리를 쓴다. 상자가 사무실 밖으로 나가는 후보는 버린다. 기다림은 자리가 다 겹쳐도 숨기지 않고 ① 자리를 쓴다(그 밖 순위는 겹치면 숨김). 글 폭은 글이 바뀔 때만 잰다(`text-measure.ts`, 결과를 (글, 상태) 쌍으로 512개까지 기억).
+- **겹침 순서**(`z-index`, `overlay-bubble.ts`): 기다림 1000 > 막힘 999(`FAILED_Z`, 5단계) > 그 밖은 발 `x + y`(0~768 — 카메라에 가까울수록 위). 기다림은 사용자가 답해야 에이전트가 움직이는 신호라 맨 위, 막힘은 그다음이지만 일하는 중 말풍선 밑에 깔리지 않게. 같은 캐릭터의 이름표·아이콘도 같은 값.
+- **작은 창**(`fit.small`, 5단계부터 방 배율 기준): 방 배율(`pxPerUnit`)이 `SMALL_PX_PER_UNIT` — 사무실 폭 720에서 방이 폭에 맞을 때의 배율(약 19.9 px/월드) — 보다 작으면 작은 창이다(`isSmallOffice(cssWidth, cssHeight)`, 폭·높이 둘 다 봄). 그래서 1920×388처럼 넓고 낮은 창도 작은 창이고, 기본 창(960×576)은 아니다. 작은 창은 말풍선 최대 폭을 `min(192, 사무실 CSS 폭 × 0.3)`으로 줄이고, `waiting`·`failed` 말풍선만 보이고 그 밖(`working` 등)은 숨긴다, 이름표 글자도 숨긴다(역할 아이콘은 보임). desktop 기본 창이 이 판정에 안 걸리는지는 이음새 테스트(`window-scale-seam.test.ts`)가 본다.
+- 기다림 말풍선은 **노랑**(진갈 테두리·굵은 글자). **막힘 말풍선은 빨간 칠**(`#c2413a` 바탕·크림 글 `#fbf6ea`, 대비 4.74:1·굵게·진갈 2px 테두리, 꼬리도 빨강 — 5단계) — 끝남(크림 바탕 + 초록 테두리)과 밝기로 갈려 적록 색약에서도 구분된다. 이름표의 막힘은 테두리만. 끝남은 초록 테두리(`overlay.module.css`). 굵게는 기다림·막힘만. 머리 위 아이콘·모니터 색도 같은 상태색. 말풍선 모양은 알약(모서리 11px = 한 줄 높이 22의 절반).
+- **겹침 피하기**(4단계, `bubble-layout.ts`): 보일 말풍선을 순위(기다림 0 > 막힘 1 > 리드 일함 2 > 멤버 일함 3 > 그 밖 4) → 먼저 보이던 쪽 → 최근 순으로 정렬하고, 각자 자리 후보를 **①가운데 ②오른쪽으로 펼침(start) ③왼쪽으로 펼침(end)** 차례로 시도해 이미 놓인 말풍선과 안 겹치는 첫 자리를 쓴다. 상자가 사무실 밖으로 나가는 후보는 버린다. 기다림은 자리가 다 겹쳐도 숨기지 않고 ① 자리를 쓴다(그 밖 순위는 겹치면 숨김) — 단 **작은 창에서는 기다림도 겹치면 뒤 순위를 숨긴다**(`forceWaiting: false`, 5단계 — 겹친 말풍선은 어차피 못 읽고, 머리 위 "!"는 그대로 보이며 제목 띠 칩이 수를 센다). 겹침을 재는 상자 높이는 상태 테두리에 따라 다르다(`bubbleBoxHeight` — 상태 테두리 2px면 24, 아니면 22, 테두리 폭은 `status-border.ts`가 CSS와 묶음). 글 폭은 글이 바뀔 때만 잰다(`text-measure.ts`, 결과를 (글, 상태) 쌍으로 512개까지 기억, 기다림·막힘은 굵은 글꼴로).
 
 ## 데모 모드
 
@@ -97,6 +109,7 @@ Zod 없이 손으로 쓴 타입 가드(화면 번들에 Zod를 넣지 않는다)
 - `lib/office/demo-store.ts`는 `app.tsx`가 동적 `import()`로만 불러 **프로덕션 번들에 들어가지 않는다**.
 - 데모 모드일 때는 연결 상태 줄에 "데모" 표시를 붙인다.
 - 4단계부터 두 데모 모두 팀 장면을 보여 준다 — `?demo=all`은 구역 4개(보이는 팀 모두 급함) + 숨은 팀 2(하나는 기다림 → `!+2팀`) + 소파에서 쉬는 리드 하나, `?demo=cycle`은 메인 순환(14가지, `DEMO_CYCLE_LENGTH`) 위에 팀 바꾸기·쉬기 대본을 더한다. 기본 주기 **8000ms**(`createDemoStore`의 `periodMs`) — 넓어진 사무실에서 가장 먼 구역까지 걷는 시간 + 표시 600ms를 더한 값.
+- 5단계 `?demo=all`은 디자인 확인용 장면을 더 담는다 — 긴 팀 이름(`demo-quarterly-report-service`, 팻말 가운데 줄임), 같은 구역 리드 둘(브랜치 `main`·`stage-5/office-3d`, 하나는 위임 중·하나는 기다림), 막힘 `막힘: rate_limit`(표시 `막혔어요 · 사용량 한도`), 역슬래시 경로 `src\auth.ts`(₩로 안 보이는지), 질문 기다림 `답을 기다림`. `demo-all.test.ts`가 상태(waiting·done·failed)와 일하는 중 활동이 빠지지 않았는지 본다(4단계 완료 기준 "모든 활동이 어딘가에").
 
 ## 글 목록 묶기·정렬(`features/event-list/event-list.tsx`)
 
@@ -114,4 +127,4 @@ Zod 없이 손으로 쓴 타입 가드(화면 번들에 Zod를 넣지 않는다)
 ## 코드
 
 - TypeScript strict, `any` 금지.
-- `src/`에는 Node 타입·전역이 들어가지 않는다 — `vite.config.ts` 같은 설정 파일은 별도 `tsconfig.node.json`으로 나누고, 루트 ESLint의 `globals.node`도 web `src/`에서 뺀다.
+- `src/`에는 Node 타입·전역이 들어가지 않는다 — `vite.config.ts` 같은 설정 파일은 별도 `tsconfig.node.json`으로 나누고, 루트 ESLint의 `globals.node`도 web `src/`에서 뺀다. 예외(5단계): Node `fs`로 파일 글을 직접 읽는 테스트 셋 — `lib/render3d/asset-files.test.ts`·`lib/render/overlay-css.test.ts`·`features/office/app-title-bar-css.test.ts` — 는 `tsconfig.json`의 `exclude`에서 빼고 `tsconfig.node.json`의 `include`에 넣으며, ESLint `projectService.allowDefaultProject`에 적는다. 새로 더할 때도 세 곳을 함께 고친다.
