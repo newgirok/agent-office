@@ -8,6 +8,7 @@
 
 import type { Point } from "./office-layout.ts";
 import { OFFICE_HEIGHT, OFFICE_WIDTH, TILE } from "./office-layout.ts";
+import { WALL_HEIGHT } from "./world-heights.ts";
 
 export interface WorldPoint {
   readonly x: number;
@@ -20,11 +21,11 @@ export interface ScreenPoint {
   readonly y: number;
 }
 
-/** 방(월드 1 = 1타일) — 바닥 30×18, 벽 높이·받침 깊이, 상자 둘레 여유. */
+/** 방(월드 1 = 1타일) — 바닥 30×18, 벽 높이(실제 벽 모델 높이)·받침 깊이, 상자 둘레 여유. */
 export const ROOM = {
   width: OFFICE_WIDTH / TILE,
   depth: OFFICE_HEIGHT / TILE,
-  wallHeight: 2.5,
+  wallHeight: WALL_HEIGHT,
   baseDepth: 0.5,
   margin: 0.3,
 } as const;

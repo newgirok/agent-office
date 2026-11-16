@@ -1,7 +1,9 @@
 /**
  * three.js 렌더러 — 화면(`office-view.tsx`)이 동적 import로만 부른다(별도 청크).
  * 방(`room.ts`)을 창에 꽉 차게 맞춘 직교 카메라(`camera-rig.ts`)로 30fps 상한 루프에서 그린다.
- * 가구·캐릭터 에셋은 마운트 뒤 기다리지 않고 읽기 시작한다(로딩 중에도 방은 그려진다).
+ * 가구·캐릭터 에셋은 마운트 뒤 기다리지 않고 읽기 시작한다(로딩 중에도 방·팻말은 그려진다).
+ * 가구(`furniture.ts`)·모니터 화면은 에셋이 오면 더한다. 정적 그림자는 굽기 한 번 —
+ * 방·팻말을 더한 뒤, 가구가 오면 한 번 더(매 프레임 그림자 맵 갱신 없음).
  * WebGL이 없는 jsdom에서는 테스트하지 않는다(실제 브라우저 스크린숏으로 확인).
  * WebGL 컨텍스트를 못 만들면 reject — 화면의 에러 경계가 받는다.
  */
@@ -20,12 +22,17 @@ import {
   Texture,
   WebGLRenderer,
 } from "three";
+import { deskScreens } from "../render/desk-screens.ts";
 import type { OfficeRenderer } from "../render/office-renderer.ts";
 import type { ViewFit } from "../render/view-fit.ts";
 import { loadOfficeAssets, type OfficeAssets } from "./asset-loader.ts";
 import { applyViewFit } from "./camera-rig.ts";
 import { createFrameLoop, MAX_FPS } from "./frame-loop.ts";
+import { buildFurniture } from "./furniture.ts";
+import { createMonitorScreens } from "./monitor-screens.ts";
+import { PROPS } from "./office-props.ts";
 import { buildRoom, ROOM_BACKGROUND } from "./room.ts";
+import { buildSigns, buildWallBoards } from "./signs.ts";
 
 /** 기기 픽셀 비율 상한 — 고배율 화면에서 GPU 부담을 묶는다. */
 const MAX_PIXEL_RATIO = 2;
@@ -83,18 +90,32 @@ function mount(host: HTMLElement): OfficeRenderer {
 
   const scene = new Scene();
   scene.background = new Color(ROOM_BACKGROUND);
-  scene.add(buildRoom());
+  scene.add(buildRoom(), buildSigns(), buildWallBoards());
+  // 정적 그림자 — 지금 한 번 굽고, 가구가 오면 다시 한 번.
+  renderer.shadowMap.autoUpdate = false;
+  renderer.shadowMap.needsUpdate = true;
 
   // 구도는 장면이 곧바로 부르는 setViewport가 정한다.
   const camera = new OrthographicCamera();
 
-  // 에셋은 기다리지 않는다 — 다 읽기 전에도 방은 그려진다. 장면에 놓는 일은 가구·캐릭터
-  // 단계가 한다. loadOfficeAssets는 reject하지 않는다(실패한 파일만 빠진다).
+  const screens = createMonitorScreens();
+  let furniture: ReturnType<typeof buildFurniture> | null = null;
+
+  // 에셋은 기다리지 않는다 — 다 읽기 전에도 방은 그려진다. loadOfficeAssets는 reject하지
+  // 않는다(실패한 파일만 빠지고, 없는 가구는 buildFurniture가 건너뛴다).
   let assets: OfficeAssets | null = null;
   let destroyed = false;
   void loadOfficeAssets().then((loaded) => {
-    if (destroyed) disposeAssets(loaded);
-    else assets = loaded;
+    if (destroyed) {
+      disposeAssets(loaded);
+      return;
+    }
+    assets = loaded;
+    furniture = buildFurniture(loaded.furniture, PROPS);
+    scene.add(furniture.group);
+    // 모니터 모델이 없으면 화면만 떠 있지 않게 뺀다.
+    if (loaded.furniture.has("computer-screen")) scene.add(screens.group);
+    renderer.shadowMap.needsUpdate = true;
   });
 
   const ticker = createFrameLoop({
@@ -108,7 +129,8 @@ function mount(host: HTMLElement): OfficeRenderer {
   }
 
   return {
-    draw() {
+    draw(frames) {
+      screens.set(deskScreens(frames));
       render();
     },
     setViewport(fit: ViewFit, dpr: number) {
@@ -122,6 +144,13 @@ function mount(host: HTMLElement): OfficeRenderer {
     destroy() {
       destroyed = true;
       ticker.stop();
+      // 가구·화면은 공유 geometry·재질·인스턴스 버퍼를 스스로 놓는다 — 장면에서 먼저 뺀다.
+      if (furniture !== null) {
+        scene.remove(furniture.group);
+        furniture.dispose();
+      }
+      scene.remove(screens.group);
+      screens.dispose();
       disposeObject(scene);
       if (assets !== null) disposeAssets(assets);
       renderer.dispose();

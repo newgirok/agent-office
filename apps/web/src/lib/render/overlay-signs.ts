@@ -1,6 +1,6 @@
 /**
  * 팀 팻말·구역 넘침 `+N`·팀 넘침 `+N팀` DOM — 설계 §3.5. 판 그림(팻말·`+N팀`)은
- * `office-placements.ts`가 캔버스에 이미 그린다. 이 모듈은 그 위에 얹는 글자만
+ * 3D 렌더러(`render3d/signs.ts`)가 그린다. 이 모듈은 그 위에 얹는 글자만
  * `textContent`로 적는다(S5 — `innerHTML` 금지). 구역 4개 + 팀 전체 요소를
  * 한 번만 만들어 재사용하고, 바뀐 값만 DOM에 쓴다(`overlay-tag.ts`).
  */
