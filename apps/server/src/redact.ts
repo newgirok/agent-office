@@ -25,8 +25,9 @@
  * 한 자리에서 되짚는 범위가 다음 `://`까지로 짧게 끊겨 선형이다.
  *
  * 6단계 A2(가리기 누수 넷) 뒤 가려짐 / 안 가려짐:
- *   가려짐    `DB_PASSWORD="fake"pass9`·`API_TOKEN=$(cat t)tail7` — 대입 값 끝은 다음 공백·`;`·`&`·`|`
- *             (인용·`$(…)`·`${…}` 안은 건너뛰고, 그 뒤에 붙은 꼬리까지 값)
+ *   가려짐    `DB_PASSWORD="fake"pass9`·`API_TOKEN=$(cat t)tail7`·``TOKEN=`cat t`tail7`` — 대입 값 끝은
+ *             다음 공백·`;`·`&`(`|`는 값 끝이 아님 — `password=p|ssw0rd`도 통째로), 인용·백틱·`$(…)`·`${…}`
+ *             안은 건너뛰고 그 뒤에 붙은 꼬리까지 값
  *   가려짐    `mysql -u root '-phunter2'`·`"-phunter2"` — 따옴표로 감싼 `-p<값>`(mysql·mariadb·sshpass 뒤)
  *   가려짐    `-phunter2 mysql -u root` — 줄 맨 앞 `-p<값>`, 같은 줄에 mysql·mariadb·sshpass가 있을 때만
  *   안 가려짐 `ssh -p 2222 host`(값이 붙지 않은 `-p`·문맥 밖), `-phunter2 ssh host`(같은 줄에 명령 없음),
@@ -34,7 +35,11 @@
  *   남는 누수 `sshpass '-p' hunter2 ssh host`(따옴표 안 빈 `-p` + 공백 뒤 값), 줄 맨 앞
  *             `-p hunter2 sshpass …`(공백 뒤 값 — 줄 맨 앞은 붙은 값만 본다), 줄 이어 쓰기
  *             (`mysql -u root \` 다음 줄의 `-phunter2` — 같은 줄 조건 밖), 홀로 선 `\r`·U+2028·U+2029
- *             뒤의 `-p<값>`(줄은 위 mysql 규칙처럼 `\n`으로만 나눈다)
+ *             뒤의 `-p<값>`(줄은 위 mysql 규칙처럼 `\n`으로만 나눈다).
+ *             대입 값(`scanValueEnd`는 셸을 다 풀지 않는다): 따옴표 밖 `&`·`;` 뒤 조각
+ *             (`PASSWORD=abc&def9` → `&def9`), `$()` 안 인용 속 `)`(`TOKEN=$(echo "x)y z")rest7` →
+ *             ` z")rest7`), 중첩 `$()`(`DB_PASSWORD=$(echo $(cat x) y)tail7` → ` y)tail7`), 따옴표 안
+ *             `\"` 뒤(`password="a\"b c"` → ` c"`), 백슬래시로 이은 공백(`PASSWORD=abc\ def9` → ` def9`)
  *   과잉 가림 대입 값 꼬리가 공백까지라 `{"password":"x","user":"bob"}`는 `{"password":[가림]`이 된다.
  *             값 뒤의 닫는 따옴표도 새 인용 시작으로 읽혀 `"api_key=\w+" 찾는 중`은
  *             `"api_key=[가림]`(뒤 글 사라짐), `echo "api_key=abc" > .env; echo done`은 뒤가 모두 사라진다
@@ -112,7 +117,7 @@ const CODE_SPACE = 0x20,
   CODE_COLON = 0x3a,
   CODE_QMARK = 0x3f,
   CODE_GT = 0x3e,
-  CODE_PIPE = 0x7c,
+  CODE_BACKTICK = 0x60,
   CODE_DOLLAR = 0x24,
   CODE_LPAREN = 0x28,
   CODE_RPAREN = 0x29,
@@ -159,12 +164,13 @@ function scanDollarEnd(text: string, start: number, close: number): number {
 }
 
 /**
- * 6단계 A2: 값 하나(셸 낱말 하나)의 끝 — 공백·탭·줄바꿈·`&`·`;`·`|`를 만나거나 문자열이 끝날
- * 때까지(상한 없음). 그 사이의 인용(`"…"`·`'…'`)·`$(…)`·`${…}`는 안의 공백까지 한 덩이로 건너뛰고
- * 그 뒤에 바로 붙은 꼬리(`"fake"pass9`·`$(cat t)tail7`)도 값에 넣는다. 인용이 안 닫히면 줄 끝까지
- * (N-1 3회차와 같은 원칙), `$(`·`${`가 안 닫히면 줄 끝까지. 커서가 앞으로만 가서 선형이다 — 인용
- * 닫는 글자 찾기(`indexOf`)가 끝까지 못 찾는 일은 따옴표 종류마다 한 번뿐이다(못 찾았다면 그
- * 뒤로 그 따옴표가 없으므로 다시 열릴 수 없다).
+ * 6단계 A2: 값 하나(셸 낱말 하나)의 끝 — 공백·탭·줄바꿈·`&`·`;`를 만나거나 문자열이 끝날
+ * 때까지(상한 없음, `|`는 값 끝이 아니다 — main 동작, "애매하면 가린다"). 그 사이의 인용
+ * (`"…"`·`'…'`)·백틱 명령 치환(`` `…` ``)·`$(…)`·`${…}`는 안의 공백까지 한 덩이로 건너뛰고 그 뒤에
+ * 바로 붙은 꼬리(`"fake"pass9`·`$(cat t)tail7`)도 값에 넣는다. 인용·백틱이 안 닫히면 줄 끝까지
+ * (N-1 3회차와 같은 원칙), `$(`·`${`가 안 닫히면 줄 끝까지. 커서가 앞으로만 가서 선형이다 — 닫는
+ * 글자 찾기(`indexOf`)가 끝까지 못 찾는 일은 따옴표·백틱 종류마다 한 번뿐이다(못 찾았다면 그
+ * 뒤로 그 글자가 없으므로 다시 열릴 수 없다).
  */
 function scanValueEnd(text: string, start: number): number {
   let j = start;
@@ -176,12 +182,11 @@ function scanValueEnd(text: string, start: number): number {
       c === CODE_LF ||
       c === CODE_CR ||
       c === CODE_AMP ||
-      c === CODE_SEMI ||
-      c === CODE_PIPE
+      c === CODE_SEMI
     ) {
       break;
     }
-    if (c === CODE_DQUOTE || c === CODE_SQUOTE) {
+    if (c === CODE_DQUOTE || c === CODE_SQUOTE || c === CODE_BACKTICK) {
       const close = text.indexOf(String.fromCharCode(c), j + 1);
       if (close === -1) {
         return scanToLineEnd(text, j);

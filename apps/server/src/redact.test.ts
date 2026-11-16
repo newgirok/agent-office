@@ -1040,6 +1040,10 @@ describe("redact", () => {
     ["mysql -u root '-phunter2'", ["hunter2"]],
     ['mysql -u root "-phunter2"', ["hunter2"]],
     ["-phunter2 mysql -u root", ["hunter2"]], // 줄 맨 앞 — mysql 문맥 규칙과 같은 조건
+    // 검수 반영: 값 안의 `|`, 백틱 명령 치환 뒤 꼬리.
+    ['echo "password=hunter|2x"', ["hunter", "2x"]],
+    ["curl -d 'password=p|ssw0rd' https://x", ["ssw0rd"]],
+    ["TOKEN=`cat t`tail7", ["tail7"]],
   ] as const)("A2 %s 의 비밀 조각을 가린다", (input, secrets) => {
     const out = redact(input);
     for (const s of secrets) expect(out).not.toContain(s);
@@ -1053,10 +1057,12 @@ describe("redact", () => {
       "API_TOKEN=$(cat t)tail7; echo ok",
       "API_TOKEN=[가림:secret-assignment]; echo ok",
     ],
+    // 검수 반영: `|`는 값 끝이 아니다(main 동작, S4 "애매하면 가린다") — 파이프 뒤까지 가린다.
     [
       'DB_PASSWORD="fake"pass9|grep x',
-      "DB_PASSWORD=[가림:secret-assignment]|grep x",
+      "DB_PASSWORD=[가림:secret-assignment] x",
     ],
+    ["TOKEN=`cat t`tail7 x", "TOKEN=[가림:secret-assignment] x"],
     ["TOKEN=${A B}tail7 x", "TOKEN=[가림:secret-assignment] x"],
     ["password=abc'd e'f g", "password=[가림:secret-assignment] g"],
     [
@@ -1433,6 +1439,8 @@ describe("redactAndTruncate", () => {
         "A2 TOKEN=$(*25000": "TOKEN=$(".repeat(25000),
         "A2 TOKEN=$( *22222": "TOKEN=$( ".repeat(22222),
         "A2 TOKEN=${*25000": "TOKEN=${".repeat(25000),
+        "A2 TOKEN=`*25000": "TOKEN=`".repeat(25000),
+        "A2 TOKEN=a`*25000": "TOKEN=a`".repeat(25000),
         "A2 mysql '-p*22222": "mysql '-p".repeat(22222),
         'A2 mysql "-p\\*18182': 'mysql "-p\\'.repeat(18182),
         "A2 sshpass '-p *16667": "sshpass '-p ".repeat(16667),
