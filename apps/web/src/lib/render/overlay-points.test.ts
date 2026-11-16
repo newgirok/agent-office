@@ -23,6 +23,7 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     bubble: "",
     status: "working",
     label: "app",
+    folder: "app",
     visible: true,
     roleIcon: "ring",
     lead: false,

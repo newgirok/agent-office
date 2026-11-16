@@ -4,8 +4,14 @@ import { createOfficeStore } from "../../lib/office/office-store.ts";
 import type { OfficeStore } from "../../lib/office/office-store.ts";
 import { DESKS, DOOR } from "../../lib/render/office-layout.ts";
 import type { OfficeRenderer } from "../../lib/render/office-renderer.ts";
+import styles from "../../lib/render/overlay.module.css";
+import type { CharacterPick } from "./office-scene.ts";
 import { startOfficeScene } from "./office-scene.ts";
 import { agent, fakeRenderer, manualStore } from "./office-scene-test-kit.ts";
+
+function cls(name: string): string {
+  return styles[name] ?? "없음";
+}
 
 let viewport: HTMLDivElement;
 let host: HTMLDivElement;
@@ -38,6 +44,7 @@ function options(
   mountRenderer: (h: HTMLElement) => Promise<OfficeRenderer>,
   signal?: AbortSignal,
   bridge?: AgentOfficeBridge,
+  onSelect?: (pick: CharacterPick | null) => void,
 ) {
   return {
     host,
@@ -49,6 +56,7 @@ function options(
     document,
     ...(signal === undefined ? {} : { signal }),
     ...(bridge === undefined ? {} : { bridge }),
+    ...(onSelect === undefined ? {} : { onSelect }),
   };
 }
 
@@ -67,6 +75,79 @@ it("스토어가 바뀐 뒤 ticker가 돌면 draw가 그 key 프레임을, 오�
   expect(frames.map((f) => f.key)).toEqual(["a"]);
   expect(fake.draw.mock.lastCall?.[1]).toBe(0); // 장면 시계 now()
   expect(overlayHost.textContent).toContain("auth.ts 읽는 중");
+});
+
+it("이름표 버튼 click → onSelect({key, at})", async () => {
+  const fake = fakeRenderer();
+  const onSelect = vi.fn<(pick: CharacterPick | null) => void>();
+  const store = manualStore({ connection: "open", agents: [agent("a")] });
+  const scene = await startOfficeScene(
+    options(
+      store,
+      () => Promise.resolve(fake.renderer),
+      undefined,
+      undefined,
+      onSelect,
+    ),
+  );
+  fake.fire();
+
+  const button = overlayHost.querySelector<HTMLElement>('[data-agent-key="a"]');
+  expect(button?.tagName).toBe("BUTTON");
+  button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+  expect(onSelect).toHaveBeenCalledTimes(1);
+  expect(onSelect.mock.calls[0]?.[0]?.key).toBe("a");
+  scene.destroy();
+});
+
+it("캔버스 빈 곳 click → onSelect(null)", async () => {
+  const fake = fakeRenderer();
+  const onSelect = vi.fn<(pick: CharacterPick | null) => void>();
+  const store = manualStore({ connection: "open", agents: [agent("a")] });
+  const scene = await startOfficeScene(
+    options(
+      store,
+      () => Promise.resolve(fake.renderer),
+      undefined,
+      undefined,
+      onSelect,
+    ),
+  );
+  fake.fire();
+
+  host.dispatchEvent(
+    new MouseEvent("click", { bubbles: true, clientX: 99999, clientY: 99999 }),
+  );
+
+  expect(onSelect).toHaveBeenCalledWith(null);
+  scene.destroy();
+});
+
+it("setSelected(k) 뒤 그 이름표에 선택 클래스, 다른 key로 바꾸면 옮겨 간다", async () => {
+  const fake = fakeRenderer();
+  const store = manualStore({
+    connection: "open",
+    agents: [agent("a"), agent("b")],
+  });
+  const scene = await startOfficeScene(
+    options(store, () => Promise.resolve(fake.renderer)),
+  );
+  fake.fire();
+
+  const labelOf = (key: string) =>
+    overlayHost.querySelector<HTMLElement>(
+      `[data-key="${key}"][data-part="label"]`,
+    );
+
+  scene.setSelected("a");
+  expect(labelOf("a")?.classList.contains(cls("selected"))).toBe(true);
+  expect(labelOf("b")?.classList.contains(cls("selected"))).toBe(false);
+
+  scene.setSelected("b");
+  expect(labelOf("a")?.classList.contains(cls("selected"))).toBe(false);
+  expect(labelOf("b")?.classList.contains(cls("selected"))).toBe(true);
+  scene.destroy();
 });
 
 it("연결 알림(같은 빈 배열) 다음 첫 snapshot의 캐릭터는 문이 아니라 좌석에 바로 놓인다", async () => {

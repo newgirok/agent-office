@@ -23,6 +23,7 @@ function frame(key: string, visible = true): CharacterFrame {
     bubble: "",
     status: "working",
     label: "",
+    folder: "app",
     visible,
     roleIcon: "ring",
     lead: false,

@@ -162,6 +162,7 @@ describe("overlay.ts에 걸린 이름표 줄임", () => {
       bubble: "",
       status: "working",
       label: "office-3d",
+      folder: "app",
       visible: true,
       roleIcon: "crown",
       lead: true,

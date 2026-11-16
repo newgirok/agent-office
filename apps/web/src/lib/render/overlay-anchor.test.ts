@@ -40,6 +40,7 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     bubble: "검색 중",
     status: "working",
     label: "Explore",
+    folder: "app",
     visible: true,
     roleIcon: "compass",
     lead: false,

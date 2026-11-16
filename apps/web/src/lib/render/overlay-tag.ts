@@ -25,13 +25,14 @@ export interface IconCell {
 
 /** 한 요소와 마지막으로 쓴 값 — 같으면 다시 쓰지 않는다. */
 export interface Tag {
-  readonly el: HTMLDivElement;
+  readonly el: HTMLElement;
   text: string | null;
   transform: string;
   className: string;
   hidden: boolean | null;
   zIndex: string;
   maxWidth: number | null;
+  ariaLabel: string | null;
 }
 
 export interface TagState {
@@ -41,16 +42,28 @@ export interface TagState {
   readonly hidden: boolean;
   readonly zIndex: string;
   readonly maxWidth: number | null;
+  /** 이름표만 쓴다(접근 이름) — 나머지는 안 준다. */
+  readonly ariaLabel?: string | null;
 }
 
+/**
+ * `part` 칸은 보통 `div`지만, 이름표(`"label"`)는 `button`으로 만들어 누르기·
+ * 키보드(Enter·Space)가 되게 한다(설계 §3.2). `data-agent-key`는 장면의
+ * 클릭 판정(`office-scene.ts`)이 이름표를 찾는 표식.
+ */
 export function makeTag(
   container: HTMLElement,
   key: string,
   part: string,
+  tagName: "div" | "button" = "div",
 ): Tag {
-  const el = container.ownerDocument.createElement("div");
+  const el = container.ownerDocument.createElement(tagName);
   el.dataset.key = key;
   el.dataset.part = part;
+  if (tagName === "button") {
+    (el as HTMLButtonElement).type = "button";
+    el.dataset.agentKey = key;
+  }
   container.appendChild(el);
   return {
     el,
@@ -60,6 +73,7 @@ export function makeTag(
     hidden: null,
     zIndex: "",
     maxWidth: null,
+    ariaLabel: null,
   };
 }
 
@@ -89,5 +103,11 @@ export function write(tag: Tag, next: TagState): void {
   if (tag.maxWidth !== next.maxWidth) {
     tag.el.style.maxWidth = next.maxWidth === null ? "" : `${next.maxWidth}px`;
     tag.maxWidth = next.maxWidth;
+  }
+  const ariaLabel = next.ariaLabel ?? null;
+  if (tag.ariaLabel !== ariaLabel) {
+    if (ariaLabel === null) tag.el.removeAttribute("aria-label");
+    else tag.el.setAttribute("aria-label", ariaLabel);
+    tag.ariaLabel = ariaLabel;
   }
 }

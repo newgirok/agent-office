@@ -51,6 +51,8 @@ import styles from "./overlay.module.css";
 export interface Overlay {
   update(frames: readonly CharacterFrame[], fit: ViewFit): void;
   destroy(): void;
+  /** 이름표에 선택 테두리(설계 §3.3) — `null`이면 모두 지운다. */
+  setSelected(key: string | null): void;
 }
 
 /** 발 점에서 이름표 위끝까지 논리 px(× `logicalScale`). */
@@ -119,6 +121,8 @@ export function createOverlay(
   const stamp: IconStamp = createIconStamp(container.ownerDocument);
   // 지난 update에 자리를 받은 key — 같은 순위에서 깜빡임(좌우로 튐)을 막는다.
   let shownBefore = new Set<string>();
+  // 기록 창이 열린 에이전트 — 그 이름표에만 선택 테두리(설계 §3.3).
+  let selectedKey: string | null = null;
 
   function entryFor(key: string): Entry {
     let entry = entries.get(key);
@@ -126,7 +130,7 @@ export function createOverlay(
       entry = {
         bubble: makeTag(container, key, "bubble"),
         tail: makeTag(container, key, "tail"),
-        label: makeTag(container, key, "label"),
+        label: makeTag(container, key, "label", "button"),
         icon: makeIconCell(container, key, "icon"),
         role: makeIconCell(container, key, "role"),
       };
@@ -156,7 +160,9 @@ export function createOverlay(
       hidden: !f.visible || f.label === "" || fit.small,
       zIndex,
       maxWidth: boxWidthPx,
+      ariaLabel: `${f.label} · ${f.folder}`,
     });
+    entry.label.el.classList.toggle(cls("selected"), f.key === selectedKey);
     writeRoleIcon(f, entry.role, at, zIndex, stamp);
   }
 
@@ -208,6 +214,17 @@ export function createOverlay(
         removeEntry(entry);
         entries.delete(key);
         labelFitter.release(key);
+      }
+    },
+    setSelected(key) {
+      if (key === selectedKey) return;
+      const prev = selectedKey;
+      selectedKey = key;
+      if (prev !== null) {
+        entries.get(prev)?.label.el.classList.remove(cls("selected"));
+      }
+      if (key !== null) {
+        entries.get(key)?.label.el.classList.add(cls("selected"));
       }
     },
     destroy() {

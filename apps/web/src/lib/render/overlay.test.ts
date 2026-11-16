@@ -40,6 +40,7 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     bubble: "auth.ts 읽는 중",
     status: "working",
     label: "app",
+    folder: "app",
     visible: true,
     roleIcon: "ring",
     lead: false,
@@ -234,4 +235,29 @@ it("destroy는 모든 요소를 지운다", () => {
   overlay.destroy();
 
   expect(container.children).toHaveLength(0);
+});
+
+it("이름표는 BUTTON·type=button·data-agent-key, aria-label에 역할과 폴더", () => {
+  overlay.update([frame({ label: "구현", folder: "office-3d" })], big);
+
+  const label = labelOf();
+  expect(label.tagName).toBe("BUTTON");
+  expect((label as HTMLButtonElement).type).toBe("button");
+  expect(label.getAttribute("data-agent-key")).toBe("a");
+  expect(label.getAttribute("aria-label")).toBe("구현 · office-3d");
+});
+
+it("setSelected(key) 뒤 그 이름표만 선택 클래스, null이면 지운다", () => {
+  overlay.update([frame({ key: "a" }), frame({ key: "b" })], big);
+
+  overlay.setSelected("a");
+  expect(labelOf("a").classList.contains(cls("selected"))).toBe(true);
+  expect(labelOf("b").classList.contains(cls("selected"))).toBe(false);
+
+  overlay.setSelected("b");
+  expect(labelOf("a").classList.contains(cls("selected"))).toBe(false);
+  expect(labelOf("b").classList.contains(cls("selected"))).toBe(true);
+
+  overlay.setSelected(null);
+  expect(labelOf("b").classList.contains(cls("selected"))).toBe(false);
 });

@@ -37,6 +37,7 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     bubble: "auth.ts 읽는 중",
     status: "working",
     label: "app",
+    folder: "app",
     visible: true,
     roleIcon: "hammer",
     lead: false,

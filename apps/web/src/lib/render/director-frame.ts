@@ -33,6 +33,8 @@ export interface CharacterFrame {
   readonly bubble: string;
   readonly status: Status;
   readonly label: string;
+  /** 프로젝트 이름(폴더) — 이름표 접근 이름·기록 창 머리에 쓴다. */
+  readonly folder: string;
   readonly visible: boolean;
   /** 역할 아이콘(설계 §3.2) — `roleOf(...).icon`. */
   readonly roleIcon: RoleIcon;

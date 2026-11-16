@@ -18,6 +18,7 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     bubble: "",
     status: "working",
     label: "",
+    folder: "app",
     visible: true,
     roleIcon: "compass",
     lead: false,

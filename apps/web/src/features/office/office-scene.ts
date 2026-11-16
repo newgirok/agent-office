@@ -12,14 +12,30 @@ import type { AgentView } from "@agent-office/shared/screen";
 import type { OfficeStore } from "../../lib/office/office-store.ts";
 import type { HiddenTeams } from "../../lib/office/office-summary.ts";
 import { NO_HIDDEN_TEAMS } from "../../lib/office/office-summary.ts";
+import { pickCharacter } from "../../lib/render/character-pick.ts";
 import type { CharacterFrame } from "../../lib/render/director.ts";
 import { createDirector } from "../../lib/render/director.ts";
 import { createOverlay } from "../../lib/render/overlay.ts";
+import { headPoint } from "../../lib/render/overlay-points.ts";
 import type { OfficeRenderer } from "../../lib/render/office-renderer.ts";
-import { fitView, type ViewFit } from "../../lib/render/view-fit.ts";
+import { zoneOfDesk } from "../../lib/render/team-colors.ts";
+import {
+  fitView,
+  type ScreenPoint,
+  type ViewFit,
+} from "../../lib/render/view-fit.ts";
+
+/** 누른(또는 Enter·Space로 고른) 캐릭터 — 기록 창(Task B3)이 어디·누구를 열지 안다. */
+export interface CharacterPick {
+  readonly key: string;
+  readonly at: ScreenPoint;
+  readonly zone: number | null;
+}
 
 export interface OfficeScene {
   destroy(): void;
+  /** 기록 창이 연 에이전트의 이름표에 선택 테두리 — `null`이면 지운다. */
+  setSelected(key: string | null): void;
 }
 
 export interface OfficeSceneOptions {
@@ -38,9 +54,11 @@ export interface OfficeSceneOptions {
   signal?: AbortSignal;
   /** 숨은 팀 수·기다림 여부 — 보드 값이 바뀔 때만(제목 띠 칩용). */
   onHiddenTeams?: (hidden: HiddenTeams) => void;
+  /** 이름표·캐릭터 몸을 눌렀을 때(기록 창을 여닫는 일은 호출하는 쪽이 한다). */
+  onSelect?: (pick: CharacterPick | null) => void;
 }
 
-const NOOP_SCENE: OfficeScene = { destroy: () => {} };
+const NOOP_SCENE: OfficeScene = { destroy: () => {}, setSelected: () => {} };
 
 /**
  * 스토어는 소켓이 열릴 때 처음과 **같은** 빈 배열로 "연결됨"만 알리고, 그 뒤
@@ -116,23 +134,31 @@ export async function startOfficeScene(
     for (const cleanup of cleanups.splice(0).reverse()) cleanup();
   }
 
+  let attached: Attached;
   try {
-    attach(options, renderer, initialAgents, cleanups);
+    attached = attach(options, renderer, initialAgents, cleanups);
   } catch (error) {
     // 시작 단계가 던지면 구독·리스너·ticker가 남지 않게 모두 풀고 다시 던진다.
     teardown();
     throw error;
   }
-  return { destroy: teardown };
+  return {
+    destroy: teardown,
+    setSelected: (key) => attached.setSelected(key),
+  };
 }
 
-/** 감독·오버레이·구독·배율·ticker·탭 숨김을 붙이고, 풀 일을 `cleanups`에 쌓는다. */
+interface Attached {
+  setSelected(key: string | null): void;
+}
+
+/** 감독·오버레이·구독·배율·ticker·탭 숨김·누르기를 붙이고, 풀 일을 `cleanups`에 쌓는다. */
 function attach(
   options: OfficeSceneOptions,
   renderer: OfficeRenderer,
   initialAgents: readonly AgentView[],
   cleanups: (() => void)[],
-): void {
+): Attached {
   const {
     host,
     overlayHost,
@@ -140,6 +166,7 @@ function attach(
     document: doc,
     bridge,
     onHiddenTeams,
+    onSelect,
   } = options;
   const director = createDirector({
     now: options.now(),
@@ -218,4 +245,29 @@ function attach(
     cleanups.push(unsubscribe);
   }
   updateVisibility();
+
+  /** 누른 캐릭터를 찾는다 — 이름표 버튼(`data-agent-key`)이면 그 key, 아니면
+   * 몸 판정(`pickCharacter`)을 화면 좌표(`offsetX`·`offsetY`)로. */
+  function pickFrom(event: MouseEvent): CharacterPick | null {
+    const target = event.target;
+    const tag =
+      target instanceof Element ? target.closest("[data-agent-key]") : null;
+    const key =
+      tag !== null
+        ? tag.getAttribute("data-agent-key")
+        : pickCharacter(frames, fit, event.offsetX, event.offsetY);
+    const f = key === null ? undefined : frames.find((fr) => fr.key === key);
+    if (f === undefined) return null;
+    return { key: f.key, at: headPoint(f, fit), zone: zoneOfDesk(f.deskId) };
+  }
+
+  function handleClick(event: MouseEvent): void {
+    if (onSelect !== undefined) onSelect(pickFrom(event));
+  }
+  host.addEventListener("click", handleClick);
+  cleanups.push(() => host.removeEventListener("click", handleClick));
+
+  return {
+    setSelected: (key) => overlay.setSelected(key),
+  };
 }

@@ -144,6 +144,7 @@ export function createDirector(options: {
       bubble: c.target.bubble,
       status: c.target.status,
       label: role.text,
+      folder: c.target.folder,
       visible: leaving || seat.kind !== "hidden",
       roleIcon: role.icon,
       lead: c.target.agentId === null,
