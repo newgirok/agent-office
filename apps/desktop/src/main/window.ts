@@ -23,9 +23,9 @@ const SAVE_DEBOUNCE_MS = 500;
 /**
  * Windows 기본 창 버튼(Window Controls Overlay) — 높이는 Windows 표준 제목 표시줄 32px
  * (Microsoft Learn "Windows app title bar"). 색은 화면이 그리는 제목 표시줄 띠(web
- * `app-title-bar.module.css`)와 같아 버튼 자리와 띠가 한 줄로 이어진다. 두 색은 사무실 벽
- * 팔레트(`apps/web/src/lib/render/sprites/palette.ts`)에서 그대로 가져왔다 — `color`는 벽 맨 위
- * 몰딩(차콜, `X`), `symbolColor`는 벽지(크림, `C`). web 코드를 main에 번들하지 않으려고 복사해
+ * `app-title-bar.module.css`)와 같아 버튼 자리와 띠가 한 줄로 이어진다. 두 색은 4단계 사무실
+ * 벽 팔레트의 X·C 값(5단계에서 파일 삭제)을 그대로 가져왔다 — `color`는 벽 맨 위 몰딩(차콜,
+ * `X`), `symbolColor`는 벽지(크림, `C`). web 코드를 main에 번들하지 않으려고 복사해
  * 둔 값(`window-scale-seam.test.ts`와 같은 이유).
  */
 export const TITLE_BAR_OVERLAY = {
