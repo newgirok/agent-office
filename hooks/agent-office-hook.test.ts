@@ -456,8 +456,21 @@ describe("agent-office-hook.mjs", () => {
     // 벽시계 기준이라 기준선을 빼지 않는다. 검출력: 워치독이 없으면 stdin이
     // 영영 안 끝나 5000ms(기본 테스트 시간 제한)에 걸려 실패하므로 그대로다.
     expect(result.elapsedMs).toBeGreaterThanOrEqual(1400);
-    // 상한은 기준선 보정 후 값으로 — MAX_ELAPSED_MS(1500)보다 여유 있게 잡는다.
-    expect(result.elapsedMs - baselineMs).toBeLessThan(2000);
+    // 상한 = 워치독(1500ms) + 근거 있는 여유(WATCHDOG_UPPER_MARGIN_MS, 아래).
+    // 기준선(baselineMs)은 hook을 spawn하기 '직전' 단일 측정이라, 그 뒤 동시
+    // 검사 부하가 더 세지면 보정이 실제보다 덜 깎여 보정값이 부풀 수 있다 —
+    // 실패 사례(동시 검사 부하 2회차, 3회 재시도 모두): 2082ms·2081ms·2051ms
+    // (옛 상한 2000ms 대비 51~82ms 초과). S8(서버가 꺼져 있거나 느려도 Claude
+    // Code를 기다리게 하지 않는다)의 핵심은 "워치독이 유한한 시간 안에 끝낸다"는
+    // 것이지 그 시간이 정확히 몇 ms인지가 아니다 — 워치독이 없거나 고장 나면
+    // stdin이 끝없이 열려 있어 기본 테스트 시간 제한(5000ms)에 걸려 실패하므로,
+    // 상한을 WATCHDOG_UPPER_MARGIN_MS로 넉넉히 잡아도 "정상 종료(수 초 안)"와
+    // "고장(5000ms 타임아웃)"을 가르는 검출력은 그대로 남는다.
+    const WATCHDOG_UPPER_MARGIN_MS = 1300; // 1500 + 1300 = 2800, 관찰된 최대
+    // 초과(82ms)보다 한참 넉넉하면서도 5000ms 타임아웃과는 2200ms 틈을 둔다.
+    expect(result.elapsedMs - baselineMs).toBeLessThan(
+      1500 + WATCHDOG_UPPER_MARGIN_MS,
+    );
   });
 
   describe("이상한 설정이면 요청 없이 조용히 끝난다", () => {
