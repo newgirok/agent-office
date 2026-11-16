@@ -1441,6 +1441,16 @@ describe("redactAndTruncate", () => {
         "A2 \\n-p*66666": "\n-p".repeat(66666),
         "A2 \\n-px*50000+mysql": "\n-px".repeat(50000) + " mysql",
         "A2 공백20만+-px mysql": " ".repeat(200000) + "-px mysql",
+        // A2 수정 1차: 홀로 선 CR·U+2028·U+2029 뒤 `-p` 반복(줄 시작 정의와 앞보기 범위가 어긋나
+        // 제곱 시간이 나던 자리). 보이지 않는 글자는 코드로 만든다.
+        "A2 CR-px*50000": (String.fromCharCode(0x0d) + "-px").repeat(50000),
+        "A2 CR -p*50000": (String.fromCharCode(0x0d) + " -p").repeat(50000),
+        "A2 U+2028-px*50000": (String.fromCharCode(0x2028) + "-px").repeat(
+          50000,
+        ),
+        "A2 U+2029-px*50000": (String.fromCharCode(0x2029) + "-px").repeat(
+          50000,
+        ),
         // Task2: 지우는 정규식도 단일 문자 클래스라 선형이어야 한다 — 글 방향·서식 제어 문자
         // 20만 개짜리 적대적 입력.
         "Task2 U+202E*200000": "\u202e".repeat(200000),

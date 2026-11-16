@@ -31,7 +31,14 @@
  *   가려짐    `-phunter2 mysql -u root` — 줄 맨 앞 `-p<값>`, 같은 줄에 mysql·mariadb·sshpass가 있을 때만
  *   안 가려짐 `ssh -p 2222 host`(값이 붙지 않은 `-p`·문맥 밖), `-phunter2 ssh host`(같은 줄에 명령 없음),
  *             `mysql '-p'`(값 없는 비밀번호 묻기), `'-p$PW'`(placeholder)
- *   과잉 가림 대입 값 꼬리가 공백까지라 `{"password":"x","user":"bob"}`는 `{"password":[가림]`이 된다
+ *   남는 누수 `sshpass '-p' hunter2 ssh host`(따옴표 안 빈 `-p` + 공백 뒤 값), 줄 맨 앞
+ *             `-p hunter2 sshpass …`(공백 뒤 값 — 줄 맨 앞은 붙은 값만 본다), 줄 이어 쓰기
+ *             (`mysql -u root \` 다음 줄의 `-phunter2` — 같은 줄 조건 밖), 홀로 선 `\r`·U+2028·U+2029
+ *             뒤의 `-p<값>`(줄은 위 mysql 규칙처럼 `\n`으로만 나눈다)
+ *   과잉 가림 대입 값 꼬리가 공백까지라 `{"password":"x","user":"bob"}`는 `{"password":[가림]`이 된다.
+ *             값 뒤의 닫는 따옴표도 새 인용 시작으로 읽혀 `"api_key=\w+" 찾는 중`은
+ *             `"api_key=[가림]`(뒤 글 사라짐), `echo "api_key=abc" > .env; echo done`은 뒤가 모두 사라진다
+ *             (비밀은 안 샌다 — 받아들인 쪽)
  *   빈 일치  `replaceMatches`·`maskAttachedP`는 빈 일치면 한 칸 전진한다(지금 정규식은 빈 일치가 없다)
  */
 
@@ -865,12 +872,15 @@ const rules: readonly Rule[] = [
     // 뒤만 본다)이 못 봤다. 같은 줄에 위 두 규칙의 명령 이름(mysql·mariadb 계열·sshpass)이
     // 있을 때만 그 첫 토큰을 가린다 — 같은 문맥 조건이다(`-phunter2 ssh host`는 그대로). 값은
     // mysql처럼 붙은 꼴만(`'-p…'`·`"-p…"` 포함), 가리는 일은 `maskAttachedToken`이 한다.
-    // 선형: `^`(`m`)는 줄 시작에서만 서고, 앞보기 둘은 `-p`를 먼저 싸게 확인한 뒤 그 줄을 한 번만
-    // 훑으며(이름 쪽 반복은 상한 20자), 토큰은 정규식 맨 끝이다(L3).
+    // 선형: 줄 시작은 `(?<![^\n])`(문자열 처음 또는 `\n` 뒤)로, 앞보기의 `[^\n]`과 같은 글자
+    // 집합이다 — `m` 플래그의 `^`는 `\r`·U+2028·U+2029 뒤에서도 서는데 앞보기는 그 글자를
+    // 지나쳐 남은 글 전체를 훑어 제곱 시간이 났다(`"\r-px"` 반복 40만 자 9초, 수정 1차). 앞보기
+    // 둘은 `-p`를 먼저 싸게 확인한 뒤 그 줄(다음 `\n`까지)을 한 번만 훑으며(이름 쪽 반복은 상한
+    // 20자), 토큰은 정규식 맨 끝이다(L3).
     name: "attached-password",
     regex: new RegExp(
-      String.raw`^([ \t]*)(?=['"]?-p)(?=[^\n]*?\b(?:${MYSQL_COMMAND_SOURCE}|${SSHPASS_COMMAND_SOURCE})\b)(${attachedTokenSource("")})`,
-      "gm",
+      String.raw`(?<![^\n])([ \t]*)(?=['"]?-p)(?=[^\n]*?\b(?:${MYSQL_COMMAND_SOURCE}|${SSHPASS_COMMAND_SOURCE})\b)(${attachedTokenSource("")})`,
+      "g",
     ),
     replace: (_m, indent, token) =>
       `${indent}${maskAttachedToken(token, 0, false) ?? token}`,
