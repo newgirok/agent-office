@@ -2,26 +2,23 @@
  * 리드 이름표 — 같은 구역에 리드가 둘 이상이면 브랜치 꼬리로 구분한다(설계 §3.2).
  *
  * `branchTail`은 브랜치 이름의 마지막 `/` 뒤(세션 cwd의 git 브랜치, 서버가 그대로
- * 보낸다 — S5: DOM에는 `textContent`로만 올라간다)를 `middleEllipsis`로 8자까지
- * 줄인다. `labelLeads`는 보이는 리드를 구역별로 묶어, 둘 이상이고 모든 꼬리가
- * 서로 다르면 꼬리를, 아니면 "리드 1"·"리드 2"…(프레임 순서)를 이름표 글로 쓴다.
- * 안 바뀌는 프레임은 같은 객체를 그대로 돌려줘(Review Focus 6) 가만히 있는
- * 장면에서 DOM 쓰기가 생기지 않는다.
+ * 보낸다 — S5: DOM에는 `textContent`로만 올라간다)를 그대로 돌려준다 — 줄이지
+ * 않는다. 감독은 렌더러·글 폭 재기를 모른다(렌더러 경계): 실제 칸 폭에 맞춰
+ * 가운데를 줄이는 일은 `overlay-label-fit.ts`(오버레이 쪽)가 맡는다. `labelLeads`는
+ * 보이는 리드를 구역별로 묶어, 둘 이상이고 모든 꼬리가 서로 다르면 꼬리를, 아니면
+ * "리드 1"·"리드 2"…(프레임 순서)를 이름표 글로 쓴다. 안 바뀌는 프레임은 같은
+ * 객체를 그대로 돌려줘(Review Focus 6) 가만히 있는 장면에서 DOM 쓰기가 생기지 않는다.
  */
 
 import type { CharacterFrame } from "./director-frame.ts";
-import { middleEllipsis } from "./middle-ellipsis.ts";
 import { zoneOfDesk } from "./team-colors.ts";
 
-export const BRANCH_TAIL_MAX = 8;
-
-/** 브랜치 이름의 마지막 `/` 뒤를 8자까지 가운데 줄임. 없거나 빈 꼬리면 null. */
+/** 브랜치 이름의 마지막 `/` 뒤. 끝이 `/`(꼬리 없음)·빈 글·null이면 null. */
 export function branchTail(branch: string | null): string | null {
   if (branch === null || branch === "") return null;
   const i = branch.lastIndexOf("/");
   const tail = i === -1 ? branch : branch.slice(i + 1);
-  if (tail === "") return null;
-  return middleEllipsis(tail, BRANCH_TAIL_MAX, (s) => Array.from(s).length);
+  return tail === "" ? null : tail;
 }
 
 function labelsFor(

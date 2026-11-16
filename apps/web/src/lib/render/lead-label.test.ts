@@ -25,8 +25,8 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
 }
 
 describe("branchTail", () => {
-  it("긴 꼬리는 8자로 가운데 줄임", () => {
-    expect(branchTail("stage-5/office-3d")).toBe("offi…-3d");
+  it("슬래시 뒤를 줄이지 않고 그대로(칸에 맞추는 일은 오버레이 쪽)", () => {
+    expect(branchTail("stage-5/office-3d")).toBe("office-3d");
   });
 
   it("슬래시 없는 짧은 이름은 그대로", () => {
@@ -57,7 +57,7 @@ describe("labelLeads", () => {
       branchMap({ a: "main", b: "stage-5/office-3d" }),
     );
     expect(result.find((f) => f.key === "a")?.label).toBe("main");
-    expect(result.find((f) => f.key === "b")?.label).toBe("offi…-3d");
+    expect(result.find((f) => f.key === "b")?.label).toBe("office-3d");
   });
 
   it("같은 브랜치면 번호로", () => {

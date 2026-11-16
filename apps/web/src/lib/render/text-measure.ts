@@ -55,3 +55,37 @@ export function offscreenMeasure(): (text: string, status: Status) => number {
     return ctx.measureText(text).width + INNER_PADDING + border;
   };
 }
+
+/** `.label`의 CSS 글꼴(11px, 굵기 없음, `OVERLAY_FONT_FAMILY`)과 같은 캔버스 `font`. */
+export function measureLabelFont(): string {
+  return `11px ${OVERLAY_FONT_FAMILY}`;
+}
+
+/** 이름표 순수 글 폭(패딩·테두리 없음 — 칸 폭 계산은 `overlay-label-fit.ts`가 맡는다).
+ * `OffscreenCanvas`가 없으면(jsdom) 글자 수 × 4로 어림잡는다 — 실제 브라우저는 늘 있다. */
+export function offscreenLabelMeasure(): (text: string) => number {
+  const fallback = (text: string): number => text.length * 4;
+  if (typeof OffscreenCanvas === "undefined") return fallback;
+  const ctx = new OffscreenCanvas(1, 1).getContext("2d");
+  if (ctx === null) return fallback;
+  return (text) => {
+    ctx.font = measureLabelFont();
+    return ctx.measureText(text).width;
+  };
+}
+
+/** `raw`를 글(text)만으로 캐시한다 — 이름표 폭은 상태에 안 걸린다. */
+export function createLabelMeasurer(
+  raw: (text: string) => number,
+  limit = 512,
+): (text: string) => number {
+  const cache = new Map<string, number>();
+  return (text) => {
+    const cached = cache.get(text);
+    if (cached !== undefined) return cached;
+    if (cache.size >= limit) cache.clear();
+    const value = raw(text);
+    cache.set(text, value);
+    return value;
+  };
+}

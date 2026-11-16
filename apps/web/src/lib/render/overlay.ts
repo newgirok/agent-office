@@ -10,12 +10,15 @@
  * 한 요소의 상태 보관(`Tag`)·DOM 쓰기(`write`)는 `overlay-tag.ts`에, 말풍선
  * 한 틀 준비·쓰기는 `overlay-bubble.ts`에, 겹침 배치(§3.8)는
  * `bubble-layout.ts`에 있다. 폭은 글이 바뀔 때만 재서 `text-measure.ts`의
- * 캐시로 매 틱 레이아웃 읽기를 피한다(S5 전역 제약).
+ * 캐시로 매 틱 레이아웃 읽기를 피한다(S5 전역 제약). 이름표 글은 실제 칸 폭에
+ * 맞춰 `overlay-label-fit.ts`가 가운데를 줄인다(CSS 끝 말줄임만으로는 브랜치
+ * 꼬리 같은 구분 글이 뭉개진다).
  */
 
 import type { Status } from "@agent-office/shared/screen";
 import { layoutBubbles, type BubbleRequest } from "./bubble-layout.ts";
 import type { CharacterFrame } from "./director.ts";
+import { createLabelFitter, type LabelFitter } from "./overlay-label-fit.ts";
 import {
   prepareBubble,
   writeBubbleEntry,
@@ -33,7 +36,12 @@ import { zoneOfDesk } from "./team-colors.ts";
 import type { Entry } from "./overlay-tag.ts";
 import { makeTag, write } from "./overlay-tag.ts";
 import type { ScreenPoint, ViewFit } from "./view-fit.ts";
-import { createTextMeasurer, offscreenMeasure } from "./text-measure.ts";
+import {
+  createLabelMeasurer,
+  createTextMeasurer,
+  offscreenLabelMeasure,
+  offscreenMeasure,
+} from "./text-measure.ts";
 import styles from "./overlay.module.css";
 
 export interface Overlay {
@@ -94,10 +102,16 @@ function removeEntry(entry: Entry): void {
 
 export function createOverlay(
   container: HTMLElement,
-  options?: { measure?: (text: string, status: Status) => number },
+  options?: {
+    measure?: (text: string, status: Status) => number;
+    labelMeasure?: (text: string) => number;
+  },
 ): Overlay {
   const entries = new Map<string, Entry>();
   const measure = options?.measure ?? createTextMeasurer(offscreenMeasure());
+  const labelFitter: LabelFitter = createLabelFitter(
+    options?.labelMeasure ?? createLabelMeasurer(offscreenLabelMeasure()),
+  );
   const stamp: IconStamp = createIconStamp(container.ownerDocument);
   // 지난 update에 자리를 받은 key — 같은 순위에서 깜빡임(좌우로 튐)을 막는다.
   let shownBefore = new Set<string>();
@@ -130,13 +144,14 @@ export function createOverlay(
       x: Math.round(foot.x - 2 * scale),
       y: Math.round(foot.y + LABEL_GAP * scale),
     };
+    const boxWidthPx = Math.round(LABEL_MAX_LOGICAL * scale);
     write(entry.label, {
-      text: f.label,
+      text: labelFitter.fit(f.key, f.label, boxWidthPx),
       transform: `translate(${at.x}px, ${at.y}px)`,
       className: labelClassOf(f.status, f.deskId),
       hidden: !f.visible || f.label === "" || fit.small,
       zIndex,
-      maxWidth: Math.round(LABEL_MAX_LOGICAL * scale),
+      maxWidth: boxWidthPx,
     });
     writeRoleIcon(f, entry.role, at, zIndex, stamp);
   }
@@ -188,6 +203,7 @@ export function createOverlay(
         if (seen.has(key)) continue;
         removeEntry(entry);
         entries.delete(key);
+        labelFitter.release(key);
       }
     },
     destroy() {

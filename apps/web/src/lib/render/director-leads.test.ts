@@ -20,7 +20,7 @@ describe("createDirector — 리드 이름표(Task 14)", () => {
     ]);
     const frames = director.tick(0);
     expect(frameOf(frames, "s1").label).toBe("main");
-    expect(frameOf(frames, "s2").label).toBe("offi…-3d");
+    expect(frameOf(frames, "s2").label).toBe("office-3d");
   });
 
   it("메인이 하나뿐이면 그대로 '리드'", () => {
