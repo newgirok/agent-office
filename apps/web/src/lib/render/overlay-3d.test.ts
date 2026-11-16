@@ -239,7 +239,7 @@ it.each([
   }
 });
 
-it("작은 창은 폭 720에서 정확히 갈린다 — 719는 working 말풍선 숨김, 720은 보임", () => {
+it("작은 창은 폭 720일 때의 방 배율 미만(fit.small)에서 정확히 갈린다 — 719는 working 말풍선 숨김, 720은 보임", () => {
   overlay.update([frame()], fitView(719, 432));
   expect(part("bubble").hidden).toBe(true);
   expect(part("label").hidden).toBe(true);

@@ -1,51 +1,79 @@
 /**
  * 이름표 글 줄임 — `overlay.ts`가 CSS `max-width`로 쓰는 칸 폭에서
- * `overlay.module.css`의 `.tag` 테두리·`.label` 패딩을 뺀 실제 글 칸에 맞춰
+ * `overlay.module.css`의 테두리·`.label` 패딩을 뺀 실제 글 칸에 맞춰
  * `middleEllipsis`로 가운데를 줄인다. 리드 브랜치 꼬리처럼 앞·뒤를 함께 남겨야
  * 구분이 되는 글은 CSS 끝 말줄임(`.oneLine`)만으로 두면 구분이 사라지므로, 칸
- * 폭을 실제로 재서 맞춘다(CSS 말줄임은 그 뒤에도 안전망으로 남는다). 글이나 칸
- * 폭이 지난 호출과 같으면 다시 안 재고 그대로 돌려준다(키별 캐시 — 매 틱
- * 레이아웃 읽기 금지, S5 전역 제약). 리뷰에서 지적된 걱정(Task 14 fix round 1)을
- * 고치려고 새로 뺐다.
+ * 폭을 실제로 재서 맞춘다(CSS 말줄임은 그 뒤에도 안전망으로 남는다). 상태에 따라
+ * 글꼴(`.waiting`은 굵게)과 오른쪽 테두리(상태 규칙은 2px)가 달라 상태를 함께
+ * 받는다. 글·칸 폭·글꼴·여백이 지난 호출과 같으면 다시 안 재고 그대로 돌려준다
+ * (키별 캐시 — 매 틱 레이아웃 읽기 금지, S5 전역 제약). 값은 `overlay-css.test.ts`가
+ * CSS와 묶는다.
  */
 
+import type { Status } from "@agent-office/shared/screen";
 import { middleEllipsis } from "./middle-ellipsis.ts";
+import { statusBorderPx, TAG_BORDER_PX } from "./status-border.ts";
 
-/** `overlay.module.css` `.tag` 테두리(기본 1px, `.label`만 왼쪽 3px) + `.label`
- * 패딩(0 4px) 좌우 합 — `box-sizing: border-box`인 칸 폭(maxWidth)에서 이 값을
- * 빼면 글이 실제로 들어갈 칸 폭. */
-export const LABEL_BOX_INSET_PX = 3 + 1 + 4 + 4;
+/** `.label`의 `padding: 0 4px` — 한쪽. */
+export const LABEL_PADDING_X_PX = 4;
+/** `.label`의 `border-left-width: 3px`(팀 띠). */
+export const LABEL_BORDER_LEFT_PX = 3;
+
+/** 상태 규칙이 없는 이름표의 여백 — 왼쪽 띠 3 + 오른쪽 `.tag` 테두리 1 + 패딩 4 + 4.
+ * `box-sizing: border-box`인 칸 폭(maxWidth)에서 이 값을 빼면 글이 실제로 들어갈 칸 폭. */
+export const LABEL_BOX_INSET_PX =
+  LABEL_BORDER_LEFT_PX + TAG_BORDER_PX + 2 * LABEL_PADDING_X_PX;
+
+/** 이름표가 굵은 상태 — `.waiting`만(`.bubble.failed`의 굵게는 말풍선 전용). */
+const BOLD_LABEL: ReadonlySet<Status> = new Set(["waiting"]);
+
+export function labelIsBold(status: Status): boolean {
+  return BOLD_LABEL.has(status);
+}
+
+/** 상태별 여백 — 오른쪽 테두리만 상태 규칙(2px)을 따른다(왼쪽은 늘 팀 띠 3px). */
+export function labelBoxInset(status: Status): number {
+  return LABEL_BORDER_LEFT_PX + statusBorderPx(status) + 2 * LABEL_PADDING_X_PX;
+}
+
+/** 글 폭 측정기 — `bold`면 굵은 글꼴로 잰다. */
+export type LabelMeasure = (text: string, bold: boolean) => number;
 
 interface Fit {
   readonly label: string;
   readonly boxWidthPx: number;
+  readonly bold: boolean;
+  readonly inset: number;
   readonly text: string;
 }
 
 export interface LabelFitter {
-  /** key의 이름표 글을 칸 폭(`maxWidth`, CSS px)에 맞춰 줄인다. */
-  fit(key: string, label: string, boxWidthPx: number): string;
+  /** key의 이름표 글을 칸 폭(`maxWidth`, CSS px)·상태(글꼴·여백)에 맞춰 줄인다. */
+  fit(key: string, label: string, boxWidthPx: number, status: Status): string;
   /** key가 사라지면 캐시도 지운다(overlay.ts가 entry를 지울 때 함께 부른다). */
   release(key: string): void;
 }
 
-export function createLabelFitter(
-  measure: (text: string) => number,
-): LabelFitter {
+export function createLabelFitter(measure: LabelMeasure): LabelFitter {
   const cache = new Map<string, Fit>();
   return {
-    fit(key, label, boxWidthPx) {
+    fit(key, label, boxWidthPx, status) {
+      const bold = labelIsBold(status);
+      const inset = labelBoxInset(status);
       const prev = cache.get(key);
       if (
         prev !== undefined &&
         prev.label === label &&
-        prev.boxWidthPx === boxWidthPx
+        prev.boxWidthPx === boxWidthPx &&
+        prev.bold === bold &&
+        prev.inset === inset
       ) {
         return prev.text;
       }
-      const contentWidth = boxWidthPx - LABEL_BOX_INSET_PX;
-      const text = middleEllipsis(label, contentWidth, measure);
-      cache.set(key, { label, boxWidthPx, text });
+      const text = middleEllipsis(label, boxWidthPx - inset, (t) =>
+        measure(t, bold),
+      );
+      cache.set(key, { label, boxWidthPx, bold, inset, text });
       return text;
     },
     release(key) {

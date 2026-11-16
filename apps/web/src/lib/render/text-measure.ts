@@ -6,14 +6,9 @@
  */
 
 import type { Status } from "@agent-office/shared/screen";
+import type { LabelMeasure } from "./overlay-label-fit.ts";
 import { OVERLAY_FONT_FAMILY } from "./overlay-font.ts";
-
-/** `.bubble` 테두리가 굵은(2px) 상태(overlay.module.css) — 나머지는 1px. */
-const THICK_BORDER: ReadonlySet<Status> = new Set([
-  "waiting",
-  "failed",
-  "done",
-]);
+import { statusBorderPx } from "./status-border.ts";
 /** `.bubble` 양옆 안쪽 여백(패딩 2px 6px) 합 논리 px. */
 const INNER_PADDING = 12;
 /** `.bubble`이 굵은 상태(overlay.module.css `.waiting`·`.bubble.failed`). */
@@ -51,41 +46,43 @@ export function offscreenMeasure(): (text: string, status: Status) => number {
   if (ctx === null) return fallback;
   return (text, status) => {
     ctx.font = measureFont(status);
-    const border = (THICK_BORDER.has(status) ? 2 : 1) * 2;
+    const border = statusBorderPx(status) * 2;
     return ctx.measureText(text).width + INNER_PADDING + border;
   };
 }
 
-/** `.label`의 CSS 글꼴(11px, 굵기 없음, `OVERLAY_FONT_FAMILY`)과 같은 캔버스 `font`. */
-export function measureLabelFont(): string {
-  return `11px ${OVERLAY_FONT_FAMILY}`;
+/** `.label`의 CSS 글꼴(11px, `OVERLAY_FONT_FAMILY`, `.waiting`이면 굵게)과 같은 캔버스 `font`. */
+export function measureLabelFont(bold = false): string {
+  return `${bold ? "bold " : ""}11px ${OVERLAY_FONT_FAMILY}`;
 }
 
 /** 이름표 순수 글 폭(패딩·테두리 없음 — 칸 폭 계산은 `overlay-label-fit.ts`가 맡는다).
  * `OffscreenCanvas`가 없으면(jsdom) 글자 수 × 4로 어림잡는다 — 실제 브라우저는 늘 있다. */
-export function offscreenLabelMeasure(): (text: string) => number {
+export function offscreenLabelMeasure(): LabelMeasure {
   const fallback = (text: string): number => text.length * 4;
   if (typeof OffscreenCanvas === "undefined") return fallback;
   const ctx = new OffscreenCanvas(1, 1).getContext("2d");
   if (ctx === null) return fallback;
-  return (text) => {
-    ctx.font = measureLabelFont();
+  return (text, bold) => {
+    ctx.font = measureLabelFont(bold);
     return ctx.measureText(text).width;
   };
 }
 
-/** `raw`를 글(text)만으로 캐시한다 — 이름표 폭은 상태에 안 걸린다. */
+/** `raw`를 (굵기, 글) 조합으로 캐시한다 — 이름표 글꼴은 기다림일 때만 굵다. */
 export function createLabelMeasurer(
-  raw: (text: string) => number,
+  raw: LabelMeasure,
   limit = 512,
-): (text: string) => number {
+): LabelMeasure {
   const cache = new Map<string, number>();
-  return (text) => {
-    const cached = cache.get(text);
+  return (text, bold) => {
+    // 앞 두 글자가 굵기 표시라 서로 다른 (굵기, 글)이 같은 키가 되지 않는다.
+    const key = `${bold ? "b" : "r"}:${text}`;
+    const cached = cache.get(key);
     if (cached !== undefined) return cached;
     if (cache.size >= limit) cache.clear();
-    const value = raw(text);
-    cache.set(text, value);
+    const value = raw(text, bold);
+    cache.set(key, value);
     return value;
   };
 }

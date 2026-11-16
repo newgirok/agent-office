@@ -3,6 +3,7 @@ import { expect, it } from "vitest";
 import type { Anchor } from "./overlay-anchor.ts";
 import {
   boxFromAnchor,
+  bubbleBoxHeight,
   bubbleRank,
   layoutBubbles,
   type BubbleRequest,
@@ -21,6 +22,7 @@ function req(over: Partial<BubbleRequest> = {}): BubbleRequest {
     x: 200,
     head: 100,
     width: WIDTH,
+    height: bubbleBoxHeight("working"),
     ...over,
   };
 }
@@ -152,4 +154,35 @@ it("boxFromAnchor — start·center·end 정렬로 가로 범위를 만든다", 
     width: 40,
     height: 22,
   });
+});
+
+it("bubbleBoxHeight — 줄 16 + 패딩 2×2 + 테두리, 상태 테두리(2px)면 24, 아니면 22", () => {
+  expect(bubbleBoxHeight("working")).toBe(22);
+  expect(bubbleBoxHeight("idle")).toBe(22);
+  for (const status of ["waiting", "failed", "done"] as const) {
+    expect(bubbleBoxHeight(status)).toBe(24);
+  }
+});
+
+it("2px 테두리 말풍선 둘이 22px 간격이면 겹침 — 작은 창(forceWaiting false)에서 뒤 기다림은 숨긴다", () => {
+  const height = bubbleBoxHeight("waiting");
+  const result = layout(
+    [
+      req({ key: "a", rank: 0, head: 100, height }),
+      req({ key: "b", rank: 0, head: 122, height }),
+    ],
+    { forceWaiting: false },
+  );
+
+  expect([...result.keys()]).toEqual(["a"]);
+});
+
+it("1px 테두리 말풍선 둘은 22px 간격이면 맞닿기만 — 둘 다 가운데", () => {
+  const result = layout([
+    req({ key: "a", head: 100 }),
+    req({ key: "b", head: 122 }),
+  ]);
+
+  expect(result.get("a")?.anchor.align).toBe("center");
+  expect(result.get("b")?.anchor.align).toBe("center");
 });

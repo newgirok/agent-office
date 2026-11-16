@@ -7,7 +7,11 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CharacterFrame } from "./director.ts";
-import { createLabelFitter, LABEL_BOX_INSET_PX } from "./overlay-label-fit.ts";
+import {
+  createLabelFitter,
+  LABEL_BOX_INSET_PX,
+  labelBoxInset,
+} from "./overlay-label-fit.ts";
 import { createOverlay, type Overlay } from "./overlay.ts";
 import { fitView } from "./view-fit.ts";
 
@@ -18,14 +22,14 @@ describe("createLabelFitter", () => {
   it("칸에 맞는 글은 그대로", () => {
     const measure = vi.fn(charWidth);
     const fitter = createLabelFitter(measure);
-    expect(fitter.fit("a", "짧음", 100)).toBe("짧음");
+    expect(fitter.fit("a", "짧음", 100, "working")).toBe("짧음");
   });
 
   it("칸보다 길면 …를 품고 앞·뒤가 원문, 잰 폭 ≤ 칸 폭", () => {
     const fitter = createLabelFitter(charWidth);
     const label = "abcdefghij";
     const boxWidthPx = 52; // 글 칸 = 52 - LABEL_BOX_INSET_PX(12) = 40px
-    const text = fitter.fit("a", label, boxWidthPx);
+    const text = fitter.fit("a", label, boxWidthPx, "working");
 
     expect(text).toContain("…");
     expect(text).not.toBe(label);
@@ -41,9 +45,9 @@ describe("createLabelFitter", () => {
     const measure = vi.fn(charWidth);
     const fitter = createLabelFitter(measure);
 
-    fitter.fit("a", "abcdefghij", 52);
+    fitter.fit("a", "abcdefghij", 52, "working");
     const callsAfterFirst = measure.mock.calls.length;
-    fitter.fit("a", "abcdefghij", 52);
+    fitter.fit("a", "abcdefghij", 52, "working");
 
     expect(measure.mock.calls.length).toBe(callsAfterFirst);
   });
@@ -52,13 +56,13 @@ describe("createLabelFitter", () => {
     const measure = vi.fn(charWidth);
     const fitter = createLabelFitter(measure);
 
-    fitter.fit("a", "abcdefghij", 52);
+    fitter.fit("a", "abcdefghij", 52, "working");
     const callsAfterFirst = measure.mock.calls.length;
-    fitter.fit("a", "abcdefghik", 52);
+    fitter.fit("a", "abcdefghik", 52, "working");
     expect(measure.mock.calls.length).toBeGreaterThan(callsAfterFirst);
 
     const callsAfterSecond = measure.mock.calls.length;
-    fitter.fit("a", "abcdefghik", 80);
+    fitter.fit("a", "abcdefghik", 80, "working");
     expect(measure.mock.calls.length).toBeGreaterThan(callsAfterSecond);
   });
 
@@ -66,12 +70,67 @@ describe("createLabelFitter", () => {
     const measure = vi.fn(charWidth);
     const fitter = createLabelFitter(measure);
 
-    fitter.fit("a", "abcdefghij", 52);
+    fitter.fit("a", "abcdefghij", 52, "working");
     const callsAfterFirst = measure.mock.calls.length;
     fitter.release("a");
-    fitter.fit("a", "abcdefghij", 52);
+    fitter.fit("a", "abcdefghij", 52, "working");
 
     expect(measure.mock.calls.length).toBeGreaterThan(callsAfterFirst);
+  });
+});
+
+describe("createLabelFitter — 상태별 글꼴·여백(.waiting 굵게, 상태 오른쪽 테두리 2px)", () => {
+  /** 굵으면 글자마다 1px 더 넓은 가짜 측정기. */
+  const boldAware = (text: string, bold: boolean): number =>
+    Array.from(text).length * (bold ? 11 : 10);
+  const LABEL = "abcdefghij"; // 보통 100px
+  const BOX = 112; // 보통 글 칸 112 - 12 = 100px — 일하는 중이면 딱 맞는다
+
+  it("상태 여백 — 일하는 중 12, 기다림·막힘·끝남은 오른쪽 테두리가 2px라 13", () => {
+    expect(labelBoxInset("working")).toBe(LABEL_BOX_INSET_PX);
+    expect(labelBoxInset("idle")).toBe(LABEL_BOX_INSET_PX);
+    for (const status of ["waiting", "failed", "done"] as const) {
+      expect(labelBoxInset(status)).toBe(LABEL_BOX_INSET_PX + 1);
+    }
+  });
+
+  it("일하는 중은 그대로, 기다림은 굵은 글꼴로 재서 13px 여백 안에 줄인다", () => {
+    const measure = vi.fn(boldAware);
+    const fitter = createLabelFitter(measure);
+    expect(fitter.fit("a", LABEL, BOX, "working")).toBe(LABEL);
+
+    const text = fitter.fit("b", LABEL, BOX, "waiting");
+    expect(text).toContain("…");
+    expect(boldAware(text, true)).toBeLessThanOrEqual(
+      BOX - labelBoxInset("waiting"),
+    );
+    expect(measure).toHaveBeenCalledWith(expect.any(String), true);
+  });
+
+  it("막힘은 굵지 않게 재지만 여백 하나 더(13) — 100px 글이 99px 칸에 줄어든다", () => {
+    const measure = vi.fn(boldAware);
+    const fitter = createLabelFitter(measure);
+    const text = fitter.fit("a", LABEL, BOX, "failed");
+    expect(text).toContain("…");
+    expect(boldAware(text, false)).toBeLessThanOrEqual(BOX - 13);
+    expect(measure.mock.calls.every(([, bold]) => !bold)).toBe(true);
+  });
+
+  it("같은 key·글·칸 폭이어도 상태가 바뀌면 다시 맞춘다", () => {
+    const fitter = createLabelFitter(boldAware);
+    expect(fitter.fit("a", LABEL, BOX, "working")).toBe(LABEL);
+    expect(fitter.fit("a", LABEL, BOX, "waiting")).toContain("…");
+    expect(fitter.fit("a", LABEL, BOX, "working")).toBe(LABEL);
+  });
+
+  it("같은 상태를 반복하면 측정 0", () => {
+    const measure = vi.fn(boldAware);
+    const fitter = createLabelFitter(measure);
+    fitter.fit("a", LABEL, BOX, "waiting");
+    const callsAfterFirst = measure.mock.calls.length;
+    fitter.fit("a", LABEL, BOX, "waiting");
+    fitter.fit("a", LABEL, BOX, "waiting");
+    expect(measure.mock.calls.length).toBe(callsAfterFirst);
   });
 });
 
@@ -142,5 +201,20 @@ describe("overlay.ts에 걸린 이름표 줄임", () => {
     overlay.update([frame()], fit);
 
     expect(labelMeasure.mock.calls.length).toBe(callsAfterFirst);
+  });
+
+  it("기다림 이름표는 굵은 글꼴로 재고, 상태 여백(13) 안에 들어간다", () => {
+    const labelMeasure = vi.fn(
+      (text: string, bold: boolean) => charWidth(text) + (bold ? 5 : 0),
+    );
+    overlay = createOverlay(container, { labelMeasure });
+    overlay.update([frame({ status: "waiting" })], fitView(720, 432));
+
+    expect(labelMeasure).toHaveBeenCalledWith(expect.any(String), true);
+    const text = labelOf().textContent ?? "";
+    expect(charWidth(text) + 5).toBeLessThanOrEqual(
+      Number(labelOf().style.maxWidth.replace("px", "")) -
+        labelBoxInset("waiting"),
+    );
   });
 });

@@ -27,7 +27,7 @@
 
 .bubble {
   padding: 2px 6px;
-  /* 알약형 — 한 줄 높이 22(BUBBLE_BOX_HEIGHT)의 절반. */
+  /* 알약형 — 기본 한 줄 높이 22(bubble-layout.ts bubbleBoxHeight)의 절반. */
   border-radius: 11px;
   font-size: 12px;
   line-height: 16px;

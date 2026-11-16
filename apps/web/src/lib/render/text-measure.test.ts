@@ -3,8 +3,10 @@
 import { expect, it, vi } from "vitest";
 import { OVERLAY_FONT_FAMILY } from "./overlay-font.ts";
 import {
+  createLabelMeasurer,
   createTextMeasurer,
   measureFont,
+  measureLabelFont,
   offscreenMeasure,
 } from "./text-measure.ts";
 
@@ -59,4 +61,21 @@ it("measureFont — 기다림·막힘만 굵게, 모두 오버레이 글꼴(OVER
   for (const status of ["waiting", "failed", "working"] as const) {
     expect(measureFont(status).endsWith(OVERLAY_FONT_FAMILY)).toBe(true);
   }
+});
+
+it("measureLabelFont — 기다림 이름표(bold)만 굵게, 11px 오버레이 글꼴", () => {
+  expect(measureLabelFont()).toBe(`11px ${OVERLAY_FONT_FAMILY}`);
+  expect(measureLabelFont(true)).toBe(`bold 11px ${OVERLAY_FONT_FAMILY}`);
+});
+
+it("createLabelMeasurer — 같은 글이라도 굵기가 다르면 따로 재고, 같으면 한 번", () => {
+  const raw = vi.fn(
+    (text: string, bold: boolean) => text.length + (bold ? 1 : 0),
+  );
+  const measure = createLabelMeasurer(raw);
+
+  expect(measure("abc", false)).toBe(3);
+  expect(measure("abc", true)).toBe(4);
+  measure("abc", true);
+  expect(raw).toHaveBeenCalledTimes(2);
 });

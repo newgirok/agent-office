@@ -7,7 +7,15 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { STATUSES } from "@agent-office/shared/screen";
+import { BUBBLE_LINE_HEIGHT_PX, BUBBLE_PADDING_Y_PX } from "./bubble-layout.ts";
 import { OVERLAY_FONT_FAMILY } from "./overlay-font.ts";
+import {
+  LABEL_BORDER_LEFT_PX,
+  LABEL_PADDING_X_PX,
+  labelIsBold,
+} from "./overlay-label-fit.ts";
+import { statusBorderPx, TAG_BORDER_PX } from "./status-border.ts";
 import { TEAM_COLORS } from "./team-colors.ts";
 
 const CSS = readFileSync(
@@ -28,10 +36,15 @@ describe("overlay.module.css의 .team<z> 테두리색", () => {
 });
 
 /** 선택자가 줄 맨 앞(".bubble.waiting"·".tail.waiting"이 아니라 ".waiting" 그 자체)인 규칙만. */
-function ruleBody(selector: string): string {
+function findRule(selector: string): string | null {
   const match = new RegExp(`(?:^|\\n)\\.${selector}\\s*{([^}]*)}`).exec(CSS);
-  if (match === null) throw new Error(`.${selector} 규칙 없음`);
-  return match[1] ?? "";
+  return match === null ? null : (match[1] ?? "");
+}
+
+function ruleBody(selector: string): string {
+  const body = findRule(selector);
+  if (body === null) throw new Error(`.${selector} 규칙 없음`);
+  return body;
 }
 
 describe("overlay.module.css의 상태(.waiting·.failed·.done) 테두리", () => {
@@ -77,5 +90,53 @@ describe("overlay.module.css의 글꼴·막힘 말풍선 칠(Task 13)", () => {
   it(".bubble.failed는 굵게, 이름표 .failed는 칠하지 않는다(테두리만)", () => {
     expect(ruleBody("bubble\\.failed")).toMatch(/font-weight:\s*bold;/);
     expect(ruleBody("failed")).not.toMatch(/background/);
+  });
+});
+
+describe("overlay.module.css와 크기 재기 상수(이름표 글 칸·말풍선 높이)", () => {
+  it(".tag 테두리 1px = TAG_BORDER_PX", () => {
+    expect(ruleBody("tag")).toMatch(
+      new RegExp(`border:\\s*${TAG_BORDER_PX}px solid`),
+    );
+  });
+
+  it(".label 패딩 0 4px·왼쪽 띠 3px = LABEL_PADDING_X_PX·LABEL_BORDER_LEFT_PX", () => {
+    const body = ruleBody("label");
+    expect(body).toMatch(new RegExp(`padding:\\s*0 ${LABEL_PADDING_X_PX}px;`));
+    expect(body).toMatch(
+      new RegExp(`border-left-width:\\s*${LABEL_BORDER_LEFT_PX}px;`),
+    );
+  });
+
+  it.each([...STATUSES])(
+    "%s — 상태 규칙의 위·오른쪽·아래 테두리 폭 = statusBorderPx(규칙이 없으면 .tag 기본)",
+    (status) => {
+      const body = findRule(status);
+      if (body === null) {
+        expect(statusBorderPx(status)).toBe(TAG_BORDER_PX);
+        return;
+      }
+      for (const side of ["top", "right", "bottom"]) {
+        expect(body).toMatch(
+          new RegExp(`border-${side}:\\s*${statusBorderPx(status)}px solid`),
+        );
+      }
+    },
+  );
+
+  it.each([...STATUSES])(
+    "%s — 상태 규칙의 굵기 = labelIsBold(이름표 폭을 굵은 글꼴로 잴지)",
+    (status) => {
+      const bold = /font-weight:\s*bold;/.test(findRule(status) ?? "");
+      expect(labelIsBold(status)).toBe(bold);
+    },
+  );
+
+  it(".bubble 줄 높이 16px·위아래 패딩 2px = BUBBLE_LINE_HEIGHT_PX·BUBBLE_PADDING_Y_PX", () => {
+    const body = ruleBody("bubble");
+    expect(body).toMatch(
+      new RegExp(`line-height:\\s*${BUBBLE_LINE_HEIGHT_PX}px;`),
+    );
+    expect(body).toMatch(new RegExp(`padding:\\s*${BUBBLE_PADDING_Y_PX}px `));
   });
 });

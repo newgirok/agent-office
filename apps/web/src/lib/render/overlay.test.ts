@@ -197,7 +197,7 @@ it("같은 글·같은 위치면 DOM에 다시 쓰지 않는다", () => {
   expect(bubble.firstChild).toBe(textNode);
 });
 
-it("사무실 폭 720 미만이면 작은 창 규칙(최대 폭 축소, 기다림·막힘만), 그 이상이면 지금 규칙(설계 §3.7)", () => {
+it("폭 720일 때의 방 배율 미만(fit.small)이면 작은 창 규칙(최대 폭 축소, 기다림·막힘만), 그 이상이면 지금 규칙(설계 §3.7)", () => {
   overlay.update(
     [frame({ key: "w", status: "waiting" }), frame({ key: "k" })],
     fitView(480, 288),

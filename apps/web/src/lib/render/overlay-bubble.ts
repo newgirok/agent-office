@@ -8,6 +8,7 @@
 
 import type { Status } from "@agent-office/shared/screen";
 import {
+  bubbleBoxHeight,
   bubbleRank,
   type BubblePlacement,
   type BubbleRequest,
@@ -119,6 +120,7 @@ export function prepareBubble(
     x,
     head: head.y - ICON_ROOM_PX - room,
     width,
+    height: bubbleBoxHeight(f.status),
   };
   return { prepared, request };
 }

@@ -18,7 +18,11 @@
 import type { Status } from "@agent-office/shared/screen";
 import { layoutBubbles, type BubbleRequest } from "./bubble-layout.ts";
 import type { CharacterFrame } from "./director.ts";
-import { createLabelFitter, type LabelFitter } from "./overlay-label-fit.ts";
+import {
+  createLabelFitter,
+  type LabelFitter,
+  type LabelMeasure,
+} from "./overlay-label-fit.ts";
 import {
   prepareBubble,
   writeBubbleEntry,
@@ -104,7 +108,7 @@ export function createOverlay(
   container: HTMLElement,
   options?: {
     measure?: (text: string, status: Status) => number;
-    labelMeasure?: (text: string) => number;
+    labelMeasure?: LabelMeasure;
   },
 ): Overlay {
   const entries = new Map<string, Entry>();
@@ -146,7 +150,7 @@ export function createOverlay(
     };
     const boxWidthPx = Math.round(LABEL_MAX_LOGICAL * scale);
     write(entry.label, {
-      text: labelFitter.fit(f.key, f.label, boxWidthPx),
+      text: labelFitter.fit(f.key, f.label, boxWidthPx, f.status),
       transform: `translate(${at.x}px, ${at.y}px)`,
       className: labelClassOf(f.status, f.deskId),
       hidden: !f.visible || f.label === "" || fit.small,
@@ -159,7 +163,7 @@ export function createOverlay(
   return {
     update(frames, fit) {
       const officeWidth = fit.cssWidth;
-      // 작은 창(사무실 CSS 폭 720 미만, §3.7): 말풍선 최대 폭은 min(192, 사무실 CSS 폭 × 0.3).
+      // 작은 창(폭 720일 때의 방 배율 미만 — fit.small, §3.7): 말풍선 최대 폭은 min(192, 사무실 CSS 폭 × 0.3).
       const maxWidth = fit.small
         ? Math.min(BUBBLE_MAX_WIDTH, officeWidth * 0.3)
         : BUBBLE_MAX_WIDTH;

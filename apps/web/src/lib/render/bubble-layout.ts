@@ -9,10 +9,20 @@
 import type { Status } from "@agent-office/shared/screen";
 import type { Anchor } from "./overlay-anchor.ts";
 import { TAIL_INSET, anchor } from "./overlay-anchor.ts";
+import { statusBorderPx } from "./status-border.ts";
 
-/** `.bubble`의 CSS 높이(line-height+padding+border, overlay.module.css) — 말풍선끼리
- * 겹치는지 재는 상자 높이. */
-export const BUBBLE_BOX_HEIGHT = 22;
+/** `.bubble`의 `line-height: 16px`(overlay.module.css, overlay-css.test.ts가 묶음). */
+export const BUBBLE_LINE_HEIGHT_PX = 16;
+/** `.bubble`의 `padding: 2px 6px` — 위·아래 한쪽. */
+export const BUBBLE_PADDING_Y_PX = 2;
+
+/** `.bubble`의 CSS 높이(line-height + 위아래 padding + 위아래 테두리) — 말풍선끼리
+ * 겹치는지 재는 상자 높이. 상태 테두리(기다림·막힘·끝남 2px)면 24, 아니면 22. */
+export function bubbleBoxHeight(status: Status): number {
+  return (
+    BUBBLE_LINE_HEIGHT_PX + 2 * BUBBLE_PADDING_Y_PX + 2 * statusBorderPx(status)
+  );
+}
 
 export interface Rect {
   readonly x: number;
@@ -56,6 +66,8 @@ export interface BubbleRequest {
   readonly head: number;
   /** 잰 폭을 최대 폭으로 자른 값, CSS px. */
   readonly width: number;
+  /** 상자 높이, CSS px(`bubbleBoxHeight` — 상태 테두리에 따라 다르다). */
+  readonly height: number;
 }
 
 export interface BubblePlacement {
@@ -104,12 +116,7 @@ function candidatesFor(
 }
 
 function bubbleBox(at: Anchor, req: BubbleRequest): Rect {
-  return boxFromAnchor(
-    at,
-    req.width,
-    req.head - BUBBLE_BOX_HEIGHT,
-    BUBBLE_BOX_HEIGHT,
-  );
+  return boxFromAnchor(at, req.width, req.head - req.height, req.height);
 }
 
 export function layoutBubbles(
