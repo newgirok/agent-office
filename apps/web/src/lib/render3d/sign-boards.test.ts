@@ -129,6 +129,35 @@ describe("createSignBoards", () => {
     expect(opsOf(ops, t2)).toBe(c2);
   });
 
+  it("invalidate 뒤 같은 보드 — 보이는 면만 다시 그리고 version이 오르며, 보임 결과는 그대로", () => {
+    const { make, ops } = countingCanvas();
+    const { boards, zones, plaque } = setup(make);
+    const withPlaque = board(AB.zones, 2);
+    boards.update(withPlaque);
+    const t0 = faceTexture(zones[0]);
+    const t1 = faceTexture(zones[1]);
+    const tp = faceTexture(plaque);
+    const v0 = t0?.version ?? -1;
+    const vp = tp?.version ?? -1;
+    const v1 = t1?.version;
+    const c0 = opsOf(ops, t0) ?? 0;
+    const c1 = opsOf(ops, t1);
+
+    boards.invalidate();
+    expect(boards.update(withPlaque)).toBe(false);
+
+    expect(t0?.version).toBe(v0 + 1);
+    expect(tp?.version).toBe(vp + 1);
+    expect(opsOf(ops, t0)).toBeGreaterThan(c0);
+    expect(t1?.version).toBe(v1); // 빈 구역(숨은 판)은 그리지 않는다
+    expect(opsOf(ops, t1)).toBe(c1);
+    expect(zones.map((z) => z?.visible)).toEqual([true, false, true, false]);
+    expect(plaque?.visible).toBe(true);
+
+    expect(boards.update(withPlaque)).toBe(false); // 한 번 다시 그린 뒤엔 또 안 그린다
+    expect(t0?.version).toBe(v0 + 1);
+  });
+
   it("숨은 팀이 생기면 +N팀 판이 보이고 true", () => {
     const { boards, plaque } = setup();
     boards.update(AB);

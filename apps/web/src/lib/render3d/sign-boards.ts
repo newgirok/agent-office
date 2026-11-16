@@ -67,6 +67,9 @@ export interface SignBoards {
   readonly group: Group;
   /** 보드대로 판을 보이고 숨기고 바뀐 면만 다시 그린다. 어느 판이든 보임이 바뀌면 true. */
   update(board: OfficeBoard): boolean;
+  /** 모든 면의 지난 키를 비운다 — 다음 `update`가 보이는 면을 다시 그린다(WebGL
+   * 컨텍스트 복구 뒤 텍스처를 다시 올리려고). 보임은 건드리지 않는다. */
+  invalidate(): void;
   dispose(): void;
 }
 
@@ -194,6 +197,9 @@ export function createSignBoards(options: Options): SignBoards {
         );
       }
       return changed;
+    },
+    invalidate() {
+      for (const board of [...zones, plaque]) board.key = "";
     },
     dispose() {
       const materials = new Set<Material>();

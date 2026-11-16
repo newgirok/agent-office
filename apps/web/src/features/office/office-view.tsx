@@ -8,6 +8,7 @@
 import {
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -134,6 +135,8 @@ function OfficeStage(props: {
     return () => {
       controller.abort();
       scene?.destroy();
+      // 다음 장면은 숨은 팀이 바뀔 때만 알린다 — 지난 장면의 칩이 남지 않게 비운다.
+      setHidden(NO_HIDDEN_TEAMS);
     };
   }, [store, mode]);
 
@@ -198,14 +201,17 @@ export function OfficeView(props: {
     props.store.getSnapshot,
   );
   const mode = props.mode ?? "browser";
-  const counts = countStatuses(snapshot.agents);
+  const counts = useMemo(
+    () => countStatuses(snapshot.agents),
+    [snapshot.agents],
+  );
 
   useEffect(() => {
     document.title = windowTitle(
       mode === "app" ? APP_TITLE : TITLE_BASE,
-      countStatuses(snapshot.agents),
+      counts,
     );
-  }, [snapshot.agents, mode]);
+  }, [counts, mode]);
 
   return (
     <OfficeErrorBoundary store={props.store}>

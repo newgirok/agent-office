@@ -117,9 +117,11 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
   // 컨텍스트가 복구되면(드라이버 리셋·GPU TDR) three는 needsUpdate=false를 그대로 되살려
-  // 그림자 맵이 빈 채로 남는다 — three의 복구 리스너 뒤에 돌며 다시 굽게 한다.
+  // 그림자 맵이 빈 채로 남는다 — three의 복구 리스너 뒤에 돌며 다시 굽게 한다. 팻말 면도
+  // 키를 비워 다음 setBoard가 캔버스를 다시 그려 텍스처를 새로 올리게 한다.
   const rebakeShadows = (): void => {
     renderer.shadowMap.needsUpdate = true;
+    signs.invalidate();
   };
   canvas.addEventListener("webglcontextrestored", rebakeShadows);
 
