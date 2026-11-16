@@ -110,6 +110,12 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
   // 정적 그림자 — 지금 한 번 굽고, 가구가 오면 다시 한 번.
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
+  // 컨텍스트가 복구되면(드라이버 리셋·GPU TDR) three는 needsUpdate=false를 그대로 되살려
+  // 그림자 맵이 빈 채로 남는다 — three의 복구 리스너 뒤에 돌며 다시 굽게 한다.
+  const rebakeShadows = (): void => {
+    renderer.shadowMap.needsUpdate = true;
+  };
+  canvas.addEventListener("webglcontextrestored", rebakeShadows);
 
   // 구도는 장면이 곧바로 부르는 setViewport가 정한다.
   const camera = new OrthographicCamera();
@@ -184,6 +190,7 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
       pool?.dispose(); // 모델 복제는 에셋과 모양·재질을 같이 쓴다 — 에셋 쪽에서 놓는다.
       disposeObject(scene);
       if (assets !== null) disposeAssets(assets);
+      canvas.removeEventListener("webglcontextrestored", rebakeShadows);
       renderer.dispose();
       canvas.remove();
     },
