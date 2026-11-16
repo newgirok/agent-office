@@ -5,6 +5,8 @@ function lastPathSegment(path: string): string {
   return segments[segments.length - 1] ?? path;
 }
 
+const FORMAT_CHARS_RE = /\p{Cf}/gu;
+
 function firstLine(text: string): string {
   return text.split(/\r?\n/)[0] ?? text;
 }
@@ -51,7 +53,9 @@ export function summarizeTool(
     const description = input.description
       ? firstLine(input.description).trim()
       : "";
-    if (description) {
+    // 서식 문자(U+200B 등)뿐인 description은 서버 가리기에서 지워져 빈 말풍선이 된다 — 지운 뒤
+    // 비면 명령 첫 줄로 간다.
+    if (description.replace(FORMAT_CHARS_RE, "").trim()) {
       return description;
     }
     if (input.command) {

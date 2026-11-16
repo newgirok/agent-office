@@ -59,6 +59,16 @@ describe("summarizeTool", () => {
     );
   });
 
+  it("description이 서식 문자뿐이면 명령 첫 줄(가리기에서 지워져 빈 말풍선이 되지 않게)", () => {
+    const zwsp = String.fromCharCode(0x200b);
+    expect(
+      summarizeTool("Bash", {
+        command: "pnpm test",
+        description: ` ${zwsp}${zwsp} `,
+      }),
+    ).toBe("pnpm test 실행 중");
+  });
+
   it("summarizes WebSearch by query", () => {
     expect(summarizeTool("WebSearch", { query: "foo" })).toBe("웹 검색: foo");
   });
