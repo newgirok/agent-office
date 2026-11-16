@@ -9,6 +9,7 @@ import { SIGN_FRAME } from "../render/world-heights.ts";
 import {
   drawPlaqueFace,
   drawZoneFace,
+  FACE_COLORS,
   faceSize,
   plaqueFaceKey,
   type SignContext,
@@ -134,6 +135,15 @@ describe("drawPlaqueFace", () => {
       calls.some((c) => c.op === "fillRect" && c.fillStyle === "#ffd23f"),
     ).toBe(true);
     expect(texts(calls)).toEqual(["!+3팀"]);
+  });
+
+  it("숨은 팀 3·기다림 없음 → 크림 판 바탕 +3팀", () => {
+    const { ctx, calls } = fakeContext();
+    drawPlaqueFace(ctx, SIZE, { hiddenTeams: 3, waiting: false });
+    const background = calls.find((c) => c.op === "fillRect");
+    expect(background?.fillStyle).toBe(FACE_COLORS.plate);
+    expect(calls.some((c) => c.fillStyle === FACE_COLORS.waiting)).toBe(false);
+    expect(texts(calls)).toEqual(["+3팀"]);
   });
 });
 

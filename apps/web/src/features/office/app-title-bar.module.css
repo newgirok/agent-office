@@ -36,10 +36,9 @@
 .title {
   min-width: 0;
   overflow: hidden;
-  font:
-    12px "Segoe UI Variable Text",
-    "Segoe UI",
-    system-ui;
+  /* 글꼴은 오버레이와 같은 글(overlay-font.ts OVERLAY_FONT_FAMILY, app-title-bar-css.test.ts). */
+  font-size: 12px;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -56,10 +55,9 @@
   flex: none;
   padding: 0 6px;
   border-radius: 4px;
-  font:
-    12px/20px "Segoe UI Variable Text",
-    "Segoe UI",
-    system-ui;
+  font-size: 12px;
+  line-height: 20px;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
 }
 
 .chipWaiting {

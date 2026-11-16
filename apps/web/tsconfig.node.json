@@ -9,6 +9,7 @@
     "vite.config.ts",
     "vite.config.test.ts",
     "src/lib/render3d/asset-files.test.ts",
-    "src/lib/render/overlay-css.test.ts"
+    "src/lib/render/overlay-css.test.ts",
+    "src/features/office/app-title-bar-css.test.ts"
   ]
 }

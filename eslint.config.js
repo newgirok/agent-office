@@ -56,6 +56,7 @@ export default defineConfig([
             // Node fs로 에셋 폴더·CSS 글을 읽는 테스트 — tsconfig.node.json이 맡는다.
             "apps/web/src/lib/render3d/asset-files.test.ts",
             "apps/web/src/lib/render/overlay-css.test.ts",
+            "apps/web/src/features/office/app-title-bar-css.test.ts",
           ],
           defaultProject: "apps/web/tsconfig.node.json",
         },
