@@ -1,5 +1,6 @@
-/* 사무실 화면 — 설계 §5.7·§6. 스크롤 영역(.viewport) 크기로 정수 배율을 정하고,
-   캔버스(.stage)는 가운데. 1×보다 작으면 margin: auto가 0이 되어 스크롤된다. */
+/* 사무실 화면 — 5단계 설계 §5.2. 캔버스(.stage)가 사무실 영역(.viewport) 전체를 덮고,
+   카메라가 방 전체가 드는 가장 큰 확대로 맞춘다. 남는 곳은 방 밖 배경색
+   (render3d/room.ts ROOM_BACKGROUND와 같은 값이어야 한다). */
 
 .connection {
   margin: 0 0 0.5em;
@@ -8,18 +9,16 @@
 }
 
 .viewport {
-  display: flex;
+  position: relative;
   height: calc(100vh - 9rem);
   min-height: 288px;
-  overflow: auto;
-  /* 스크롤바가 생겼다 사라지며 폭이 바뀌어 배율이 오르내리는 고리를 막는다. */
-  scrollbar-gutter: stable;
+  overflow: hidden;
+  background: #2a2833;
 }
 
 .stage {
-  position: relative;
-  flex: none;
-  margin: auto;
+  position: absolute;
+  inset: 0;
 }
 
 /* 캔버스 왼쪽 위가 말풍선 좌표의 기준점 — 캔버스와 같은 상자. */
@@ -40,7 +39,7 @@
 }
 
 /* 앱 모드(설계 §3.7) — 창 전체를 위 제목 표시줄 띠(app-title-bar.module.css)와 그 아래
-   사무실 영역으로 나눈다. 사무실은 남는 영역 가운데, 남는 공간은 바닥색(palette.ts L).
+   사무실 영역으로 나눈다. 사무실 영역은 캔버스가 꽉 채우고, 방 밖은 배경색.
    끌기 영역은 띠뿐이다(사무실 영역은 끌지 않음). */
 .appWindow {
   display: flex;
@@ -51,11 +50,10 @@
 
 .appViewport {
   position: relative;
-  display: flex;
   flex: 1 1 auto;
   min-height: 288px;
   overflow: hidden;
-  background: #c98e57;
+  background: #2a2833;
 }
 
 .reconnecting {

@@ -3,8 +3,8 @@
  *
  * 스토어 → 감독(`director.setAgents`) → ticker마다 `director.tick(now())` →
  * 렌더러 `draw` + 말풍선 오버레이 `update`. 탭이 숨으면 ticker를 멈추고,
- * host 부모(스크롤 영역) 크기나 dpr(화면 배율)이 바뀌면 기기 픽셀 기준
- * 정수 배율을 다시 정한다. React 밖의 명령형 모듈이라 jsdom에서 가짜
+ * host 부모(사무실 영역) 크기나 dpr(화면 배율)이 바뀌면 방 전체가 꽉 차게
+ * 다시 맞춘다(`fitView`). React 밖의 명령형 모듈이라 jsdom에서 가짜
  * 렌더러로 테스트한다.
  */
 
@@ -12,18 +12,17 @@ import type { AgentView } from "@agent-office/shared/screen";
 import type { OfficeStore } from "../../lib/office/office-store.ts";
 import type { CharacterFrame } from "../../lib/render/director.ts";
 import { createDirector } from "../../lib/render/director.ts";
-import { OFFICE_WIDTH } from "../../lib/render/office-layout.ts";
 import { createOverlay } from "../../lib/render/overlay.ts";
 import { createSignOverlay } from "../../lib/render/overlay-signs.ts";
 import type { OfficeRenderer } from "../../lib/render/office-renderer.ts";
-import { fitDeviceScale } from "../../lib/render/scale.ts";
+import { fitView } from "../../lib/render/view-fit.ts";
 
 export interface OfficeScene {
   destroy(): void;
 }
 
 export interface OfficeSceneOptions {
-  /** 캔버스를 붙일 곳. 그 부모가 배율을 정하는 스크롤 영역이다. */
+  /** 캔버스를 붙일 곳. 그 부모가 크기를 정하는 사무실 영역이다. */
   host: HTMLElement;
   /** 말풍선·이름표를 둘 곳 — 캔버스 왼쪽 위와 같은 기준점. */
   overlayHost: HTMLElement;
@@ -70,22 +69,6 @@ function watchSize(viewport: HTMLElement, onResize: () => void): () => void {
   }
   view?.addEventListener("resize", onResize);
   return () => view?.removeEventListener("resize", onResize);
-}
-
-/**
- * 캔버스(host)를 기기 픽셀 경계에 맞춘다 — host의 페이지 위치가 분수 CSS px면
- * (예: `margin: auto` 가운데 정렬) 합성기가 다시 샘플링해 1기기픽셀이 흔들린다
- * (Ruling 16). host를 살짝 평행이동해 보정하면 overlayHost(host의 자식)도
- * 같은 기준점을 그대로 쓴다.
- */
-function alignToDevicePixel(host: HTMLElement, dpr: number): void {
-  host.style.transform = "";
-  const rect = host.getBoundingClientRect();
-  const dx = Math.round(rect.left * dpr) / dpr - rect.left;
-  const dy = Math.round(rect.top * dpr) / dpr - rect.top;
-  if (dx !== 0 || dy !== 0) {
-    host.style.transform = `translate(${dx}px, ${dy}px)`;
-  }
 }
 
 /**
@@ -158,7 +141,7 @@ function attach(
   cleanups.push(() => signs.destroy());
   const viewport = host.parentElement ?? host;
   const view = viewport.ownerDocument.defaultView;
-  /** 오버레이용 CSS 배율(= fit.scale/dpr) — 기기 픽셀 정수 배율과 다를 수 있다. */
+  /** 오버레이용 배율(논리 px → CSS px) — 오버레이가 3D 투영(fit.project)을 쓰기 전까지 임시. */
   let scale = 1;
   let frames: readonly CharacterFrame[] = [];
   let reported = false;
@@ -168,17 +151,11 @@ function attach(
   feed(store.getSnapshot().agents);
 
   function resize(): void {
-    // fitDeviceScale과 같은 안전한 dpr(0·NaN → 1)을 alignToDevicePixel에도 넘긴다.
     const rawDpr = view?.devicePixelRatio ?? 1;
     const dpr = Number.isFinite(rawDpr) && rawDpr > 0 ? rawDpr : 1;
-    const fit = fitDeviceScale(
-      viewport.clientWidth,
-      viewport.clientHeight,
-      dpr,
-    );
-    scale = fit.cssWidth / OFFICE_WIDTH;
-    renderer.setScale(fit);
-    alignToDevicePixel(host, dpr);
+    const fit = fitView(viewport.clientWidth, viewport.clientHeight);
+    scale = fit.logicalScale;
+    renderer.setViewport(fit, dpr);
     overlay.update(frames, scale);
     signs.update(director.board(), scale);
   }

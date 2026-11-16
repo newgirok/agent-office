@@ -5,7 +5,7 @@
  */
 
 import type { CharacterFrame } from "./director.ts";
-import type { ScaleFit } from "./scale.ts";
+import type { ViewFit } from "./view-fit.ts";
 
 /** 그리기 루프 — 더한 함수들을 프레임 상한에 맞춰 부른다. */
 export interface FrameTicker {
@@ -17,8 +17,8 @@ export interface FrameTicker {
 
 export interface OfficeRenderer {
   draw(frames: readonly CharacterFrame[]): void;
-  /** 캔버스 CSS 크기는 fit.cssWidth/Height. */
-  setScale(fit: ScaleFit): void;
+  /** 캔버스 CSS 크기는 fit.cssWidth/Height, 카메라는 fit 구도. dpr은 화면 배율(정상 값). */
+  setViewport(fit: ViewFit, dpr: number): void;
   readonly ticker: FrameTicker;
   destroy(): void;
 }

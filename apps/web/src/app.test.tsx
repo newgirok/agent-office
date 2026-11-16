@@ -10,7 +10,7 @@ vi.mock("./lib/render3d/three-renderer.ts", () => ({
   mountThreeRenderer: () =>
     Promise.resolve({
       draw: () => {},
-      setScale: () => {},
+      setViewport: () => {},
       ticker: { add: () => {}, start: () => {}, stop: () => {}, started: true },
       destroy: () => {},
     }),

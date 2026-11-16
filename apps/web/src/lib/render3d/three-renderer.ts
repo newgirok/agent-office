@@ -1,35 +1,34 @@
 /**
  * three.js 렌더러 — 화면(`office-view.tsx`)이 동적 import로만 부른다(별도 청크).
- * 지금은 뼈대: 방(`room.ts`)을 고정 직교 카메라로 30fps 상한 루프에서 그린다.
+ * 방(`room.ts`)을 창에 꽉 차게 맞춘 직교 카메라(`camera-rig.ts`)로 30fps 상한 루프에서 그린다.
  * 가구·캐릭터 에셋은 마운트 뒤 기다리지 않고 읽기 시작한다(로딩 중에도 방은 그려진다).
  * WebGL이 없는 jsdom에서는 테스트하지 않는다(실제 브라우저 스크린숏으로 확인).
  * WebGL 컨텍스트를 못 만들면 reject — 화면의 에러 경계가 받는다.
  */
 
 import {
+  ACESFilmicToneMapping,
   type BufferGeometry,
   Color,
+  Light,
   type Material,
   Mesh,
   type Object3D,
   OrthographicCamera,
+  PCFShadowMap,
   Scene,
   Texture,
-  Vector3,
   WebGLRenderer,
 } from "three";
 import type { OfficeRenderer } from "../render/office-renderer.ts";
-import type { ScaleFit } from "../render/scale.ts";
+import type { ViewFit } from "../render/view-fit.ts";
 import { loadOfficeAssets, type OfficeAssets } from "./asset-loader.ts";
+import { applyViewFit } from "./camera-rig.ts";
 import { createFrameLoop, MAX_FPS } from "./frame-loop.ts";
-import { buildRoom } from "./room.ts";
+import { buildRoom, ROOM_BACKGROUND } from "./room.ts";
 
-/** 카메라가 방을 내려다보는 방향(시제품 값). */
-const CAMERA_DIRECTION = new Vector3(1, 0.86, 1).normalize();
-const CAMERA_DISTANCE = 60;
-/** 고정 구도 — 30×18 바닥(대각 투영 반폭 약 17)이 5:3 화면에 들어온다. */
-const VIEW_HALF_WIDTH = 18;
-const VIEW_HALF_HEIGHT = (VIEW_HALF_WIDTH * 3) / 5;
+/** 기기 픽셀 비율 상한 — 고배율 화면에서 GPU 부담을 묶는다. */
+const MAX_PIXEL_RATIO = 2;
 
 function isMesh(
   object: Object3D,
@@ -39,6 +38,7 @@ function isMesh(
 
 function disposeObject(root: Object3D): void {
   root.traverse((object) => {
+    if (object instanceof Light) object.dispose(); // 해의 그림자 맵
     if (!isMesh(object)) return;
     object.geometry.dispose();
     const materials = Array.isArray(object.material)
@@ -46,7 +46,7 @@ function disposeObject(root: Object3D): void {
       : [object.material];
     for (const material of materials) {
       if ("map" in material && material.map instanceof Texture) {
-        material.map.dispose(); // 캐릭터 GLB의 colormap 텍스처
+        material.map.dispose(); // 캐릭터 colormap·바닥 판자 텍스처
       }
       material.dispose();
     }
@@ -72,24 +72,21 @@ function mount(host: HTMLElement): OfficeRenderer {
     antialias: true,
     powerPreference: "low-power",
   });
+  // 시제품 값 — 따뜻한 빛 셋이 하얗게 날리지 않게 톤 매핑, 해 그림자.
+  renderer.toneMapping = ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
   const canvas = renderer.domElement;
   canvas.style.display = "block";
   host.appendChild(canvas);
 
   const scene = new Scene();
-  scene.background = new Color("#3a4052");
+  scene.background = new Color(ROOM_BACKGROUND);
   scene.add(buildRoom());
 
-  const camera = new OrthographicCamera(
-    -VIEW_HALF_WIDTH,
-    VIEW_HALF_WIDTH,
-    VIEW_HALF_HEIGHT,
-    -VIEW_HALF_HEIGHT,
-    0.1,
-    200,
-  );
-  camera.position.copy(CAMERA_DIRECTION).multiplyScalar(CAMERA_DISTANCE);
-  camera.lookAt(0, 0, 0);
+  // 구도는 장면이 곧바로 부르는 setViewport가 정한다.
+  const camera = new OrthographicCamera();
 
   // 에셋은 기다리지 않는다 — 다 읽기 전에도 방은 그려진다. 장면에 놓는 일은 가구·캐릭터
   // 단계가 한다. loadOfficeAssets는 reject하지 않는다(실패한 파일만 빠진다).
@@ -114,9 +111,11 @@ function mount(host: HTMLElement): OfficeRenderer {
     draw() {
       render();
     },
-    setScale(fit: ScaleFit) {
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    setViewport(fit: ViewFit, dpr: number) {
+      const ratio = Number.isFinite(dpr) && dpr > 0 ? dpr : 1;
+      renderer.setPixelRatio(Math.min(ratio, MAX_PIXEL_RATIO));
       renderer.setSize(fit.cssWidth, fit.cssHeight);
+      applyViewFit(camera, fit);
       render(); // 크기를 바꾸면 버퍼가 비므로 — 멈춘 동안에도 빈 화면이 남지 않게.
     },
     ticker,
