@@ -25,3 +25,33 @@ describe("overlay.module.css의 .team<z> 테두리색", () => {
     },
   );
 });
+
+/** 선택자가 줄 맨 앞(".bubble.waiting"·".tail.waiting"이 아니라 ".waiting" 그 자체)인 규칙만. */
+function ruleBody(selector: string): string {
+  const match = new RegExp(`(?:^|\\n)\\.${selector}\\s*{([^}]*)}`).exec(CSS);
+  if (match === null) throw new Error(`.${selector} 규칙 없음`);
+  return match[1] ?? "";
+}
+
+describe("overlay.module.css의 상태(.waiting·.failed·.done) 테두리", () => {
+  it.each(["waiting", "failed", "done"] as const)(
+    ".%s(이름표·말풍선 공통)이 border-left를 정하지 않는다 — 이름표 팀 띠가 안 덮인다",
+    (status) => {
+      const body = ruleBody(status);
+      expect(body).not.toMatch(/\bborder\s*:/); // 숏핸드는 네 변을 같이 정한다
+      expect(body).not.toMatch(/border-left/);
+    },
+  );
+
+  it.each([
+    ["waiting", "#2b1d1a"],
+    ["failed", "#c2413a"],
+    ["done", "#4e7447"],
+  ] as const)(
+    ".bubble.%s가 왼쪽 테두리를 %s로 온전히 되돌린다(말풍선엔 팀 띠가 없다)",
+    (status, color) => {
+      const body = ruleBody(`bubble\\.${status}`);
+      expect(body).toMatch(new RegExp(`border-left:\\s*2px solid ${color};`));
+    },
+  );
+});

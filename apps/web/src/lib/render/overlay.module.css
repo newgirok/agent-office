@@ -164,20 +164,41 @@
 }
 
 /* 기다림 — 장면에서 가장 먼저 보이게 노랑(4단계 팔레트 J)으로 채운다.
-   바닥·크림 말풍선 사이에서 밝기로 튀고, 진갈 글자는 노랑 위에서 대비가 크다. */
+   바닥·크림 말풍선 사이에서 밝기로 튀고, 진갈 글자는 노랑 위에서 대비가 크다.
+   왼쪽은 안 건드린다 — 이름표의 팀 띠(§2.3 .team0~.team3)가 왼쪽을 쓴다, 띠가
+   없는 말풍선은 아래 .bubble.waiting 등이 왼쪽까지 온전히 되돌린다. */
 .waiting {
   color: #2b1d1a;
   background: #ffd23f;
-  border: 2px solid #2b1d1a;
+  border-top: 2px solid #2b1d1a;
+  border-right: 2px solid #2b1d1a;
+  border-bottom: 2px solid #2b1d1a;
   font-weight: bold;
 }
 
 .failed {
-  border: 2px solid #c2413a;
+  border-top: 2px solid #c2413a;
+  border-right: 2px solid #c2413a;
+  border-bottom: 2px solid #c2413a;
 }
 
 .done {
-  border: 2px solid #4e7447;
+  border-top: 2px solid #4e7447;
+  border-right: 2px solid #4e7447;
+  border-bottom: 2px solid #4e7447;
+}
+
+/* 말풍선은 띠가 없다 — 상태 테두리를 왼쪽까지 온전히(이름표만 왼쪽이 팀 띠). */
+.bubble.waiting {
+  border-left: 2px solid #2b1d1a;
+}
+
+.bubble.failed {
+  border-left: 2px solid #c2413a;
+}
+
+.bubble.done {
+  border-left: 2px solid #4e7447;
 }
 
 /* 상태 테두리는 꼬리에서 오른쪽·아래만. */
