@@ -7,5 +7,6 @@
 | ADR | 제목 | 상태 |
 |---|---|---|
 | [ADR 001](./001-local-only-hook-events.md) | 로컬 전용 — Claude Code hook 이벤트를 127.0.0.1 서버가 받아 화면으로 중계한다 | Accepted |
-| [ADR 002](./002-stage-0-stack.md) | 0단계 스택 — hook·화면·서버 기술 선택과 이벤트 분류 | Accepted |
+| [ADR 002](./002-stage-0-stack.md) | 0단계 스택 — hook·화면·서버 기술 선택과 이벤트 분류 | Accepted (렌더러 결정만 Superseded (ADR 004)) |
 | [ADR 003](./003-stage-3-desktop-stack.md) | 3단계 데스크톱 스택 — Electron 45·electron-vite·electron-builder·@electron/fuses | Accepted |
+| [ADR 004](./004-stage-5-three-renderer.md) | 5단계 렌더러 — PixiJS 8 → three.js r187 저폴리 디오라마 | Accepted |

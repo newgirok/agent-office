@@ -1,6 +1,6 @@
 # agent-office
 
-Claude Code 에이전트(메인·서브에이전트·병렬 세션)가 일하는 모습을 **픽셀아트 사무실**로 보여 주는 **로컬 전용** 웹 화면.
+Claude Code 에이전트(메인·서브에이전트·병렬 세션)가 일하는 모습을 **3D 사무실**로 보여 주는 **로컬 전용** 웹 화면.
 에이전트가 파일을 읽으면 서류를 뒤적이고, 코드를 쓰면 타이핑하고, 승인을 기다리면 손을 든다. 무엇을 하는지는 말풍선으로 보여 준다.
 
 이 파일은 이 저장소에서 일하는 모든 에이전트가 먼저 읽는 규칙이다. 자세한 내용은 아래 문서에 있고, 문서와 이 파일이 다르면 문서를 고치고 이 파일도 맞춘다.
@@ -18,7 +18,7 @@ Claude Code 에이전트(메인·서브에이전트·병렬 세션)가 일하는
 | 서버·hook 규칙 | [docs/backend/conventions.md](docs/backend/conventions.md) |
 | **로컬 데이터 보안 규칙** | [docs/security/local-data.md](docs/security/local-data.md) |
 | 테스트 | [docs/testing/strategy.md](docs/testing/strategy.md) |
-| 픽셀아트 에셋 출처 | [docs/operations/asset-provenance.md](docs/operations/asset-provenance.md) |
+| 에셋 출처 | [docs/operations/asset-provenance.md](docs/operations/asset-provenance.md) |
 
 ## 명령어
 

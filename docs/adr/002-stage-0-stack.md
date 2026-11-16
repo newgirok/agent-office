@@ -47,3 +47,5 @@
 이후 바뀐 점(2단계 전 작업, 머지 뒤 docs-writer): MCP 동사 규칙을 글자 포함(`edit`·`get` 같은 짧은 동사가 이름 중간 글자와도 맞던 문제)이 아니라 **단어 단위**로 고쳤다 — 이름을 `_`·`-`·대문자 경계로 나눠 단어마다 비교한다([백엔드 규칙](../backend/conventions.md)). 분류 순서·동사 목록은 그대로다.
 
 이후 바뀐 점(2단계, 머지 뒤 docs-writer, 2026-11-13): PixiJS는 2026-11 재조사에도 그대로 골랐다(ADR은 바꾸지 않음) — 실제 설치 버전 `8.22.0`, `@pixi/react`는 쓰지 않는다(결정 그대로). `lib/render/pixi-renderer.ts` 한 파일에서만 import하고, 동적 `import()`로 불러 약 256kB 별도 빌드 청크로 뗐다. 실측: 12fps·`document.hidden`이면 ticker 정지로 전력은 보일 때 17.7ms/s, 가렸을 때 0.8ms/s. 의존성이 들고 온 Agent Skill은 꺼 둔다(`pnpm-workspace.yaml` `skills.dirs: []`).
+
+이후 바뀐 점(5단계, 머지 뒤 docs-writer, 2026-11-16): **렌더러 결정(PixiJS 8)은 [ADR 004](./004-stage-5-three-renderer.md)로 대체됐다** — three.js r187 저폴리 디오라마, `pixi.js`는 지웠다. 말풍선을 DOM 오버레이(`textContent`만)로 두는 결정은 그대로이고, 팀 팻말 글만 3D 판 텍스처(`fillText`)로 그린다. 이 ADR의 hook·서버·이벤트 분류 결정은 그대로다.
