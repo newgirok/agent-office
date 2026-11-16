@@ -1,6 +1,6 @@
 # 에셋 출처 대장
 
-픽셀아트(캐릭터·타일·가구)·소리·글꼴의 출처와 라이선스를 한곳에 모은다. 새 에셋은 **저장소에 넣기 전에** 여기 먼저 적는다(승인 필수 영역).
+그림·3D 모델(캐릭터·가구)·소리·글꼴의 출처와 라이선스를 한곳에 모은다(4단계까지는 픽셀아트, 5단계부터 3D). 새 에셋은 **저장소에 넣기 전에** 여기 먼저 적는다(승인 필수 영역).
 
 ## 넣어도 되는 것
 
@@ -22,12 +22,16 @@
 
 | 에셋 (경로) | 만든 방법 · 출처 | 라이선스 | 표기 의무 | 증빙 | 넣은 날 |
 |---|---|---|---|---|---|
-| `apps/web/src/lib/render/sprites/**/*.ts`(하위 `office/`·`character/` 포함 — 사무실·캐릭터 픽셀 배열) | 직접 제작(코드 속 픽셀 배열, Claude Code가 그림). **4단계까지 사용, 5단계에서 은퇴(코드는 이 단계에서 지움). 머리 위·역할 아이콘 그림은 DOM 아이콘으로 계속 씀(`lib/render/icon-art.ts`)** | 저장소 라이선스와 같음 | 없음 | 커밋 해시(`git log -- apps/web/src/lib/render/sprites`) | 2026-11-13 |
+| `apps/web/src/lib/render/sprites/**/*.ts`(하위 `office/`·`character/` 포함 — 사무실·캐릭터 픽셀 배열) | 직접 제작(코드 속 픽셀 배열, Claude Code가 그림). **4단계까지 사용, 5단계에서 은퇴(코드는 이 단계에서 지움). 머리 위·역할 아이콘 그림은 DOM 아이콘으로 계속 씀(`lib/render/head-icon-art.ts`·`role-icon-art.ts`)** | 저장소 라이선스와 같음 | 없음 | 커밋 해시(`git log -- apps/web/src/lib/render/sprites`) | 2026-11-13 |
 | `apps/desktop/src/main/tray-icons.ts`(트레이 아이콘 4상태 — 없음·일함·기다림·오류, 16·32px) | 직접 제작(코드 속 글자 배열, Claude Code가 그림. web sprite 형식을 참고해 트레이용으로 작게 다시 씀 — 2단계 에셋과 무관한 새 그림) | 저장소 라이선스와 같음 | 없음 | 커밋 해시(`git log -- apps/desktop/src/main/tray-icons.ts`) | 2026-11-14 |
-| `apps/web/src/lib/render/sprites/character/role-icons.ts`·`rest-poses.ts`, `sprites/office/team-signs.ts`, `desks.ts`의 `chair-lead`(4단계 — 역할 아이콘 8개 7×7, 소파에 앉은 자세, 팻말 64×10, `+N팀` 판 22×12, 리드 의자 20×13) | 직접 제작(코드 속 픽셀 배열, Claude Code가 그림. 기존 팔레트만 씀). **4단계까지 사용, 5단계에서 은퇴(코드는 이 단계에서 지움). 머리 위·역할 아이콘 그림은 DOM 아이콘으로 계속 씀(`lib/render/icon-art.ts`)** | 저장소 라이선스와 같음 | 없음 | 커밋 해시(`git log -- apps/web/src/lib/render/sprites`) | 2026-11-14 |
+| `apps/web/src/lib/render/sprites/character/role-icons.ts`·`rest-poses.ts`, `sprites/office/team-signs.ts`, `desks.ts`의 `chair-lead`(4단계 — 역할 아이콘 8개 7×7, 소파에 앉은 자세, 팻말 64×10, `+N팀` 판 22×12, 리드 의자 20×13) | 직접 제작(코드 속 픽셀 배열, Claude Code가 그림. 기존 팔레트만 씀). **4단계까지 사용, 5단계에서 은퇴(코드는 이 단계에서 지움). 머리 위·역할 아이콘 그림은 DOM 아이콘으로 계속 씀(`lib/render/head-icon-art.ts`·`role-icon-art.ts`)** | 저장소 라이선스와 같음 | 없음 | 커밋 해시(`git log -- apps/web/src/lib/render/sprites`) | 2026-11-14 |
 | `apps/web/src/assets/office-3d/furniture/**`(5단계 3D 가구 GLB 31개 + 동봉 `License.txt`) | Kenney **Furniture Kit 2.0**(https://kenney.nl/assets/furniture-kit — 공식 페이지 Download(기부 없이 계속)로 받은 `kenney_furniture-kit.zip`의 `Models/GLTF format/*.glb`). 쓰는 모델만 골라 넣고 이름만 kebab-case로 바꿈(예 `chairDesk.glb` → `chair-desk.glb`). 파일 내용은 그대로 | CC0 1.0(동봉 `apps/web/src/assets/office-3d/furniture/License.txt`) | 없음 | 동봉 라이선스 파일 + 받은 날 2026-11-15 | 2026-11-16 |
 | `apps/web/src/assets/office-3d/characters/**`(5단계 3D 사람 캐릭터 GLB 13개 `character-female-a`~`f`·`character-male-a`~`g`, 같이 쓰는 텍스처 `colormap.png`, 동봉 `License.txt`) | Kenney **Mini Characters 2.0**(https://kenney.nl/assets/mini-characters — 공식 페이지 Download(기부 없이 계속)로 받은 `kenney_mini-characters.zip`의 `Models/GLB format/`). 사람 캐릭터만 골라 넣음, 파일 이름·내용 그대로(형태·색·클립 변경 없음). GLB가 가리키는 `Textures/colormap.png`는 같은 폴더의 `colormap.png`로 두고 로더가 파일 이름으로 찾음 | CC0 1.0(동봉 `apps/web/src/assets/office-3d/characters/License.txt`) | 없음 | 동봉 라이선스 파일 + 받은 날 2026-11-15 | 2026-11-16 |
 
-같이 쓰는 팔레트(`sprites/palette.ts`)는 28색(32색 이하 — 노랑 `J` 기다림 전용으로 추가).
+같이 쓰던 팔레트(`sprites/palette.ts`, 28색 — 노랑 `J` 기다림 전용으로 추가)는 4단계까지 썼고 5단계에서 `sprites/`와 함께 지웠다. DOM 아이콘 그림이 쓰는 글자의 색만 `head-icon-art.ts` 색 표로 옮겼다(상태색 글자는 오버레이 CSS 상태색과 같은 값).
+
+3D 에셋 폴더의 동봉 라이선스 파일 이름 `License.txt`는 kebab-case 규칙의 **예외**다 — 받은 zip의 원본 이름 그대로 두어 원본 파일과 대조(증빙)할 수 있게 한다. 가구 GLB는 이름만 kebab-case로 바꿨다(내용 그대로).
+
+5단계에서 코드로 만든 도형·무늬는 그림 파일이 아니라 따로 줄을 두지 않는다 — 바닥 판자 무늬(`render3d/room.ts`, 시제품 코드 그대로), 구역 깔개(`zone-rugs.ts`)·팻말·`+N팀` 판(`signs.ts`)·북쪽 벽 물건(게시판·시계·우편함·화이트보드, `wall-boards.ts`), 발밑 블롭(`character-parts.ts`). 팻말 글·제목 띠·말풍선 글꼴은 시스템 글꼴뿐이다(글꼴 파일 없음).
 
 4단계 앱 모드 제목 표시줄 아이콘(`apps/web/src/features/office/app-title-bar.tsx`)은 새 그림이 아니다 — 트레이 아이콘 "none"(빈 책상, `apps/desktop/src/main/tray-icons.ts`)의 픽셀 배열을 16×16 그대로 복사해 썼다.

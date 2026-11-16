@@ -9,7 +9,8 @@
 | 2. 사무실 | PRD 상태·활동 → 행동 표의 모든 행이 보인다 | 화면 재생 테스트 + playwright-cli 스크린숏 | **완료** — `?demo=cycle`로 설계 §5.1 표 14가지를 상태 변화 감지 방식으로 찍은 스크린숏 + 실제 세션 스크린숏, 전력 측정(보일 때 17.7ms/s·가렸을 때 0.8ms/s) |
 | 3. 데스크톱 앱 | 트레이에서 켜고 끌 수 있다, 트레이 아이콘·알림이 상태를 따라간다 | 순수 모듈 단위 테스트 + 설치판 수동 확인 | **완료**(2026-11-14) — [로드맵](../roadmap.md) 참고 |
 | 4. 여럿 | 세션 2개 + 서브에이전트가 맞게 나뉜다 | 팀 배정 순수 모듈 단위 테스트 + 감독·재생 테스트(여러 세션 기록) + 데모 테스트 + 설치판 실제 worktree 세션 수동 확인 | **완료**(2026-11-15) — [로드맵](../roadmap.md) 참고 |
-| 5. 다듬기 | 사용자 확인 | impeccable 점검 + 스크린숏 | 시작 전 |
+| 5. 3D 사무실 | 데모가 3D로 4단계와 같은 장면, 실제 세션이 맞게 나뉨, 기본 창에서 이름표·말풍선이 보이고 최대화해도 꽉 참, CPU·GPU 측정, 바깥 요청 0 | 투영·맞춤·그리기 순수 함수 단위 테스트 + three 객체 테스트(WebGL 없이) + CSS 이음새 테스트 + CSP 확인(절차 B) + 데모 스크린숏 + 설치판 실제 세션·측정 + impeccable 재점검 | **완료**(2026-11-16) — [로드맵](../roadmap.md#5단계-측정2026-11-16) 참고 |
+| 6. 다듬기 | 사용자 확인 | impeccable 점검 + 스크린숏 | 시작 전 |
 
 ## 무엇을 테스트하나
 
@@ -38,16 +39,18 @@
 - 서버가 꺼져 있을 때: 시간 제한 안에 끝나고, 종료 코드 0, stdout 비어 있음
 - 입력에 셸 특수문자가 있어도 아무것도 실행되지 않음
 - 시간(워치독·시간 제한) 관련 단언은 환경에 따라 흔들릴 수 있어 `it(..., { retry: 2 })`로 한 번 더 재볼 기회를 둔다
+- "표준 입력을 끝내지 않아도 워치독이 끝낸다"의 상한은 **워치독 1500 + 여유 1300 = 2800ms**(기준선 보정 뒤) — 지키는 성질은 "유한한 시간 안에 끝난다"이고, 워치독이 없거나 고장 나면 기본 시간 제한 5000ms에 걸려 실패하므로 검출력은 그대로다(하한 1400ms는 벽시계 기준). 대신 워치독이 1500에서 2000~2700ms로 슬쩍 커지는 것은 이 테스트가 못 잡아, 상수 선언 원문(`WATCHDOG_MS = 1500`·`REQUEST_TIMEOUT_MS = 700`)을 직접 읽어 확인하는 `agent-office-hook-limits.test.ts`가 따로 있다(5단계, push 전 검사 부하에서 흔들려 고침)
 
 ### 데스크톱 (`apps/desktop`, 단위) — 3단계
-- Electron을 부르지 않는 **순수 함수만** 테스트한다: `window-state.ts`(저장값이 어느 모니터에도 안 보이면 기본 위치, 저장값 없을 때 기기 픽셀 960×576(4단계, 넓어진 480×288 사무실의 2배) + 제목 띠 32를 배율로 나눈 크기 — 올림이라 125%·175%에서도 기기 픽셀 기준 2배 유지, 최소 480×288 + 띠 32, `titleBar` 저장 형식·이전 저장값 복원)·`settings.ts`·`login-item.ts`(OS 로그인 항목 값과 저장값 맞추기)·`notify-decider.ts`(기다림 시작만, 쿨다운 15초는 종류별, 첫 스냅샷 제외, 묶기)·`tray-state.ts`(우선순위 오류>기다림>일함>없음)·`tray-icons.ts`(픽셀 배열→RGBA)·`app-security.ts`(앱 주소 판별·원격 디버깅 스위치 감지)·`json-file.ts`.
+- Electron을 부르지 않는 **순수 함수만** 테스트한다: `window-state.ts`(저장값이 어느 모니터에도 안 보이면 기본 위치, 저장값 없을 때 **CSS 960 × (576 + 띠 32)** — 5단계부터 OS 배율과 무관, 최소 CSS 480 × (288 + 32), `titleBar`·`version`(지금 2) 저장 형식, `version`이 없는 이전 판(기기 픽셀 기준으로 저장된 값)이 기본 크기보다 작으면 저장값 없을 때처럼 열고 `alwaysOnTop`만 유지, 그 밖의 `version`은 버림)·`window-scale-seam.test.ts`(이음새 — 작업 영역 100%~250% 배율에서 기본 창의 사무실 영역이 web `isSmallOffice`에 안 걸리고, 최소 창은 걸린다. web 코드는 테스트에서만 import)·`settings.ts`·`login-item.ts`(OS 로그인 항목 값과 저장값 맞추기)·`notify-decider.ts`(기다림 시작만, 쿨다운 15초는 종류별, 첫 스냅샷 제외, 묶기)·`tray-state.ts`(우선순위 오류>기다림>일함>없음)·`tray-icons.ts`(픽셀 배열→RGBA)·`app-security.ts`(앱 주소 판별·원격 디버깅 스위치 감지)·`json-file.ts`.
 - Electron 접착 코드(`index.ts`·`window.ts`·`tray.ts`·`notifier.ts`·`settings-file.ts`)는 단위 테스트가 없다 — 판단은 위 순수 모듈에, 접착은 설치판 수동 확인([로드맵](../roadmap.md))으로 본다.
 - 서버 `apps/server`: 읽기 토큰(맞음·틀림·없음·순서는 Origin·Host 뒤), 허용 Origin 목록, 정적 서빙(경로 밖 차단·`/events`·`/ws`와 안 겹침), `subscribe`(등록 즉시 한 번·그 뒤 바뀐 전체 목록).
 
 ### 시간 관련 테스트의 기준선·배수 판정 — turbo 동시 부하 대응
 - hook 시간 테스트(`hooks/agent-office-hook.test.ts`)는 고정 ms 상한이 아니라, hook을 띄우기 직전에 Node를 한 번 더 띄워 잰 **기동 기준선**을 뺀 값으로 판정한다 — turbo 동시 부하로 기계가 통째로 느려져도 hook 자체가 느려진 것만 잡는다.
 - 비밀값 가리기 성능 판정(위 "비밀값 가리기")도 고정 100ms 대신 `max(100ms, 같은 입력의 선형 기준 작업 시간 × 50)`로 — 부하 중의 정상적인 느려짐은 통과시키고 재앙적 백트래킹(수 초 단위)만 잡는다.
-- Node 24.15.0 + Windows에서 vitest 워커가 드물게(0.1~0.3%) `0xC0000409`로 비정상 종료한다(libuv 1.51의 Windows TCP 버그로 보임 — 순수 `http`+`fetch`로도 재현, Electron 내장 Node 24.22.2에서는 재현 안 됨, 저장소 코드로는 못 고친다). turbo 전체 검사가 이 때문에 가끔 재시도가 필요할 수 있다 — Node 24.16+로 올리는 것이 후속 과제([로드맵](../roadmap.md)).
+- Node 24.15.0 + Windows에서 vitest 워커가 드물게(0.1~0.3%) `0xC0000409`로 비정상 종료한다(libuv 1.51의 Windows TCP 버그로 보임 — 순수 `http`+`fetch`로도 재현, Electron 내장 Node 24.22.2에서는 재현 안 됨, 저장소 코드로는 못 고친다). turbo 전체 검사가 이 때문에 가끔 재시도가 필요할 수 있다 — server 패키지 워커가 이것으로 죽으면(종료 코드 3221226505) 다시 돌린다. Node 24.16+로 올리는 것이 후속 과제([로드맵](../roadmap.md)).
+- hooks `install.test.ts`는 설치기·제거기를 자식 프로세스로 띄워 실제 디스크 I/O를 해 동시 부하에서 기본 5000ms를 넘긴 적이 있다(`canPurgeHome` 8180ms) — 이 파일만 `vi.setConfig({ testTimeout: 20000 })`(5단계, 동작 코드는 그대로).
 
 ### 설치·제거기 (`hooks/`, 통합)
 - `runCli`(install.mjs·uninstall.mjs를 자식 프로세스로 실행)는 `AGENT_OFFICE_CLAUDE_SETTINGS`·`AGENT_OFFICE_HOME`을 둘 다 받지 않으면 **던진다** — 실제 `~/.claude/settings.json`·`~/.agent-office/`를 실수로 건드리는 테스트를 막는 안전장치
@@ -58,14 +61,23 @@
 - 승인 대기(`waiting`) 장면은 bypass 모드에서 실제로 멈춰 세우기 어려워, **단위·데모 테스트로 대신**한다 — 숨은 팀·팀원이 기다릴 때 `!+N`·`!+N팀` 노랑이 뜨는지는 `team-seating.test.ts`·`demo-teams.test.ts`가 보고, 실제 설치판에서는 눈으로 뜨는지만 확인한다.
 
 ### 화면 (`apps/web`)
-- **단위 테스트** — 픽셀 배열(줄 길이·팔레트), `pose-for` 표 전부, 책상·구역 칸 배정, 경로 찾기, 캐릭터 감독(`director.ts` — 최소 표시 600ms·`waiting` 즉시·걷는 중 목적지 바꾸기·등장·퇴장·안내 장면), 배율(`fitScale`), 말풍선 오버레이(`textContent`로만 들어가는지, 기본 문구, 정렬)
+- **단위 테스트** — 아이콘 그림(`icon-art.test.ts` — 머리 위 6종·역할 8종, 역할 아이콘끼리 서로 다름·상태색 없음·머리 위 아이콘과 다름), `pose-for` 표 전부, 책상·구역 칸 배정, 경로 찾기, 캐릭터 감독(`director.ts` — 최소 표시 600ms·`waiting` 즉시·걷는 중 목적지 바꾸기·등장·퇴장·안내 장면), 화면 맞춤(`view-fit`), 말풍선 오버레이(`textContent`로만 들어가는지, 기본 문구, 정렬)
 - **팀 배정 순수 모듈 단위 테스트**(4단계) — `team-key.test.ts`(메인·서브를 같은 프로젝트로 묶기, 메인이 늦게 와도 한 번만 옮기기), `zone-seating.test.ts`(머리 자리는 리드만, 숨은 기다림만 자리를 바꾸는 히스테리시스), `team-seating.test.ts`(구역 배정, 같은 입력을 섞거나 100번 넣어도 결과가 그대로 — 이벤트 폭주 방어), `role.test.ts`(`agentType` → 아이콘·글자 표), `rest.test.ts`(10분 벽시계 판정, 쉼 칸 배정). 감독 연결은 `director-teams.test.ts`·`director-rest.test.ts`(밀려난 팀이 그 틱에 안 보이고 문에서 재등장).
 - **재생 테스트**(`lib/render/replay-kit.ts` + `replay.test.ts`·`replay-teams.test.ts`) — 가짜 소켓으로 스토어에 시각을 단 `ScreenMessage` 열(질문→Esc→끝남, 빠른 연속 읽기, 검색→고치기, 서브에이전트 부르기, 걷는 중 기다림, 4단계는 여러 세션·프로젝트가 섞여 메인보다 서브가 먼저 오는 경우까지)을 흘리고, 스토어 변경마다 감독에 넘기며 가짜 시계로 tick해 캐릭터 상태·말풍선·팀 자리가 차례대로 맞게 바뀌는지 본다. 렌더러 없이 스토어 + 감독만으로 돈다
 - **데모 모드 스크린숏** — 개발 서버에서 `?demo=cycle`로 설계 §5.1 표의 (상태, 활동) 조합을 하나씩 바꿔 가며, 이전 틱과 바뀐 상태를 감지해 그 순간을 playwright-cli로 찍는다(간격 8000ms, 4단계에서 걷기 1.5배·사무실이 넓어져 늘어난 값 — 고정 대기가 아니라 상태 변화 감지라 타이밍에 덜 흔들림) — 2단계 완료 기준("메인 하나로 모두 보인다")의 증거. `demo-teams.test.ts`는 `?demo=all`·`?demo=cycle`의 팀 장면(구역 넷·숨은 팀·`+N`·`+N팀`·소파 쉬기)을 가짜 시계로 고정해 본다.
-- **전력** — 데모 페이지를 띄운 브라우저 프로세스의 CPU 시간 증가량을 (a) 보이는 상태 (b) 다른 탭에 가린 상태로 재서 (b)가 (a)보다 확실히 작은지 확인(12fps, `document.hidden`이면 ticker 정지)
+- **전력** — 데모 페이지를 띄운 브라우저 프로세스의 CPU 시간 증가량을 (a) 보이는 상태 (b) 다른 탭에 가린 상태로 재서 (b)가 (a)보다 확실히 작은지 확인(2단계 12fps — 5단계부터 30fps, `document.hidden`이면 그리기 루프 정지). 5단계부터는 설치판에서 기본 창·최대화·최소화를 30초씩 `Get-Counter`로 재 CPU와 GPU 3D를 함께 본다(창이 다른 창에 가려지지 않은 상태로 — 가리면 0 근처로 떨어져 잘못 잰다)
 - **스모크** — Playwright로 화면을 띄워 이벤트 하나를 넣으면 캐릭터가 나타나는지
 - **눈으로 확인** — playwright-cli 스크린숏을 리뷰 리포트에 붙이고 impeccable로 디자인 점검
 - 말풍선에 `<img src=x onerror=…>`가 들어와도 글자로만 보이는지(S5)
+- **5단계(3D)**:
+  - 투영·맞춤은 three 없는 순수 함수로 — `view-fit.test.ts`(방 상자 꼭짓점이 모두 화면 안, 가장 큰 확대, 가운데, `SMALL_PX_PER_UNIT`·`isSmallOffice`, 창 크기 극단에서 NaN 없음)·`overlay-points.test.ts`·`overlay-3d.test.ts`(정수 CSS px, 폭 720 경계). `camera-rig.test.ts`는 three 카메라 투영이 `fit.project`와 1e-6 안에서 같은지 본다. `pixel-budget.test.ts`는 기본 창 2·최대화 예산·1 밑으로 안 내려감·NaN에도 유한한 값.
+  - three 객체 테스트는 jsdom·node에서 **WebGL 없이** — 가구(`furniture.test.ts` 인스턴싱·합치기·없는 모델 건너뛰기), 캐릭터(`character-view.test.ts` 모델 없으면 캡슐·클립이 없어도 안 던짐, `character-pool.test.ts` 보이는 것만), 클립 표(`clip-table.test.ts`), 외형(`look.test.ts` 같은 key 같은 외형·8가지 이상), 팻말 판(`sign-boards.test.ts`), 에셋 로더(`asset-loader.test.ts` 실패한 파일만 빠지고 reject 안 함), 그리기 루프(`frame-loop.test.ts` 가짜 rAF로 30fps). `WebGLRenderer`는 테스트하지 않고 스크린숏으로 본다.
+  - 캔버스 그리기는 **가짜 2D 컨텍스트**(호출을 기록하고 글 폭 = 글자 수 × 50)로 순수 함수 테스트 — `sign-face.test.ts`(가운데 줄임·칩·노랑·HTML 같은 이름도 글자 그대로(S5)·글꼴·면 키).
+  - **CSS 값 이음새 테스트** — Node `fs`로 CSS 글을 직접 읽어 TS 상수와 같은지 본다: `overlay-css.test.ts`(팀 띠 색 = `TEAM_COLORS`, 상태 테두리·이름표 패딩·말풍선 줄 높이 = 크기 재기 상수, 글꼴 = `OVERLAY_FONT_FAMILY`, 막힘 칠), `app-title-bar-css.test.ts`(제목 띠 글꼴). 렌더링 없이 값만 묶어 CSS만 바꾸고 폭 재기가 어긋나는 것을 막는다.
+  - **에셋 파일 검사**(`asset-files.test.ts`, Node `fs`로 GLB 헤더·JSON 청크만) — 폴더 합계 5 MB 이하, 박힌 이미지·`data:`·`http` URI 없음, Draco·Meshopt·Basis 압축 없음, 클립 표의 클립이 실제로 있음, 하위 폴더마다 동봉 라이선스, manifest와 폴더가 서로 맞음, 외형 8가지 이상.
+  - **데모 빠짐 검사**(`demo-all.test.ts`) — `?demo=all`에 waiting·done·failed와 일하는 중 활동이 모두 있는지(4단계 완료 기준을 데모 문구를 바꾸다 조용히 깨지 않게).
+  - **CSP 확인(절차 B)** — 렌더러·에셋을 건드리면: `web build` → `web preview`(4281, 빌드된 번들 — 데모는 없지만 렌더러·에셋 로딩은 다 돈다), playwright-cli `run-code`로 모든 응답에 앱 CSP 헤더(`app-security.ts`의 `CSP` 그대로)를 붙이고 `securitypolicyviolation`·요청 URL을 모아 5초 → **위반 0**, `/ws` 말고 실패한 요청 0, 모든 요청이 `http://127.0.0.1:4281/`(바깥 요청 0), 스크린숏.
+  - 화면 확인(절차 A)은 앱 모드를 흉내 낸 새 context(`window.agentOffice` 주입, 배율 흉내 없음)로 960×608·480×320·1920×1009·1920×420 네 크기를 찍는다. 실제 OS 배율은 설치판 창에서만 본다.
 - 시간(최소 표시 시간·걷기 속도 등) 관련 단언은 노트북 성능 제한(배터리 낮음·부하 중 CPU 스로틀링) 상태에서는 흔들려 실패할 수 있다 — 충전·부하 없는 상태에서 다시 확인한다(hook 스크립트 시간 테스트와 같은 성격의 한계)
 
 ## 테스트 데이터
