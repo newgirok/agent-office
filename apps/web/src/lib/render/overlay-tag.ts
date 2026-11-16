@@ -48,22 +48,23 @@ export interface TagState {
 
 /**
  * `part` 칸은 보통 `div`지만, 이름표(`"label"`)는 `button`으로 만들어 누르기·
- * 키보드(Enter·Space)가 되게 한다(설계 §3.2). `data-agent-key`는 장면의
- * 클릭 판정(`office-scene.ts`)이 이름표를 찾는 표식.
+ * 키보드(Enter·Space)가 되게 한다(설계 §3.2). `data-agent-key`는 장면의 클릭
+ * 판정(`office-pick.ts`)이 찾는 표식 — 이름표(버튼이라 자동) 말고도 역할
+ * 아이콘처럼 누르기만 되는 칸은 `pickable`로 켠다(버튼은 아니라 키보드 대상이
+ * 안 됨, 이름표만 Tab이 간다).
  */
 export function makeTag(
   container: HTMLElement,
   key: string,
   part: string,
   tagName: "div" | "button" = "div",
+  pickable: boolean = tagName === "button",
 ): Tag {
   const el = container.ownerDocument.createElement(tagName);
   el.dataset.key = key;
   el.dataset.part = part;
-  if (tagName === "button") {
-    (el as HTMLButtonElement).type = "button";
-    el.dataset.agentKey = key;
-  }
+  if (tagName === "button") (el as HTMLButtonElement).type = "button";
+  if (pickable) el.dataset.agentKey = key;
   container.appendChild(el);
   return {
     el,

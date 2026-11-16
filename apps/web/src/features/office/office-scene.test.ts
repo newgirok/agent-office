@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { CharacterFrame } from "../../lib/render/director.ts";
 import { createOfficeStore } from "../../lib/office/office-store.ts";
 import type { OfficeStore } from "../../lib/office/office-store.ts";
 import { DESKS, DOOR } from "../../lib/render/office-layout.ts";
 import type { OfficeRenderer } from "../../lib/render/office-renderer.ts";
+import { footPoint, headPoint } from "../../lib/render/overlay-points.ts";
 import styles from "../../lib/render/overlay.module.css";
+import { zoneOfDesk } from "../../lib/render/team-colors.ts";
+import { fitView } from "../../lib/render/view-fit.ts";
 import type { CharacterPick } from "./office-scene.ts";
 import { startOfficeScene } from "./office-scene.ts";
+import type { FakeRenderer } from "./office-scene-test-kit.ts";
 import { agent, fakeRenderer, manualStore } from "./office-scene-test-kit.ts";
 
 function cls(name: string): string {
@@ -18,6 +23,10 @@ let host: HTMLDivElement;
 let overlayHost: HTMLDivElement;
 let hidden = false;
 
+// 이름표가 숨지 않는(fit.small이 아닌) 실제 사무실 크기 — 5단계 기본 창과 같다.
+const OFFICE_WIDTH = 960;
+const OFFICE_HEIGHT = 576;
+
 beforeEach(() => {
   viewport = document.createElement("div");
   host = document.createElement("div");
@@ -25,6 +34,14 @@ beforeEach(() => {
   host.appendChild(overlayHost);
   viewport.appendChild(host);
   document.body.appendChild(viewport);
+  Object.defineProperty(viewport, "clientWidth", {
+    configurable: true,
+    get: () => OFFICE_WIDTH,
+  });
+  Object.defineProperty(viewport, "clientHeight", {
+    configurable: true,
+    get: () => OFFICE_HEIGHT,
+  });
   hidden = false;
   Object.defineProperty(document, "hidden", {
     configurable: true,
@@ -77,7 +94,20 @@ it("스토어가 바뀐 뒤 ticker가 돌면 draw가 그 key 프레임을, 오�
   expect(overlayHost.textContent).toContain("auth.ts 읽는 중");
 });
 
-it("이름표 버튼 click → onSelect({key, at})", async () => {
+/** 실제 투영(`fitView(960, 576)`) — `office-scene.ts`가 내부에서 쓰는 것과 같다. */
+const FIT = fitView(OFFICE_WIDTH, OFFICE_HEIGHT);
+
+function frameOf(fake: FakeRenderer, key: string): CharacterFrame {
+  const frame = fake.draw.mock.lastCall?.[0].find((f) => f.key === key);
+  if (frame === undefined) throw new Error(`${key} 프레임이 없다`);
+  return frame;
+}
+
+function expectPick(f: CharacterFrame) {
+  return { key: f.key, at: headPoint(f, FIT), zone: zoneOfDesk(f.deskId) };
+}
+
+it("이름표 버튼 click → onSelect({key, at, zone})", async () => {
   const fake = fakeRenderer();
   const onSelect = vi.fn<(pick: CharacterPick | null) => void>();
   const store = manualStore({ connection: "open", agents: [agent("a")] });
@@ -97,11 +127,11 @@ it("이름표 버튼 click → onSelect({key, at})", async () => {
   button?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
 
   expect(onSelect).toHaveBeenCalledTimes(1);
-  expect(onSelect.mock.calls[0]?.[0]?.key).toBe("a");
+  expect(onSelect).toHaveBeenCalledWith(expectPick(frameOf(fake, "a")));
   scene.destroy();
 });
 
-it("캔버스 빈 곳 click → onSelect(null)", async () => {
+it("역할 아이콘(이름표 바로 왼쪽)을 눌러도 같은 key — 캔버스로 안 빠진다(Minor 5 리뷰)", async () => {
   const fake = fakeRenderer();
   const onSelect = vi.fn<(pick: CharacterPick | null) => void>();
   const store = manualStore({ connection: "open", agents: [agent("a")] });
@@ -116,8 +146,71 @@ it("캔버스 빈 곳 click → onSelect(null)", async () => {
   );
   fake.fire();
 
+  const role = overlayHost.querySelector<HTMLElement>(
+    '[data-key="a"][data-part="role"]',
+  );
+  expect(role?.getAttribute("data-agent-key")).toBe("a");
+  role?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+
+  expect(onSelect).toHaveBeenCalledWith(expectPick(frameOf(fake, "a")));
+  scene.destroy();
+});
+
+it("캐릭터 몸(머리~발 사이) 좌표를 누르면 pickCharacter 경로로 같은 key", async () => {
+  const fake = fakeRenderer();
+  const onSelect = vi.fn<(pick: CharacterPick | null) => void>();
+  const store = manualStore({ connection: "open", agents: [agent("a")] });
+  const scene = await startOfficeScene(
+    options(
+      store,
+      () => Promise.resolve(fake.renderer),
+      undefined,
+      undefined,
+      onSelect,
+    ),
+  );
+  fake.fire();
+
+  const frame = frameOf(fake, "a");
+  const head = headPoint(frame, FIT);
+  const foot = footPoint(frame, FIT);
+  const midY = Math.round((head.y + foot.y) / 2);
+  // host에 바로 dispatch(이름표·역할 아이콘이 아닌 몸)해 pickCharacter로 간다.
   host.dispatchEvent(
-    new MouseEvent("click", { bubbles: true, clientX: 99999, clientY: 99999 }),
+    new MouseEvent("click", {
+      bubbles: true,
+      clientX: foot.x,
+      clientY: midY,
+    }),
+  );
+
+  expect(onSelect).toHaveBeenCalledWith(expectPick(frame));
+  scene.destroy();
+});
+
+it("사무실 안의 실제 빈 바닥을 누르면 onSelect(null)", async () => {
+  const fake = fakeRenderer();
+  const onSelect = vi.fn<(pick: CharacterPick | null) => void>();
+  const store = manualStore({ connection: "open", agents: [agent("a")] });
+  const scene = await startOfficeScene(
+    options(
+      store,
+      () => Promise.resolve(fake.renderer),
+      undefined,
+      undefined,
+      onSelect,
+    ),
+  );
+  fake.fire();
+
+  const foot = footPoint(frameOf(fake, "a"), FIT);
+  // 사무실 폭(960)·높이(576) 안이지만 캐릭터 상자에서 한참 떨어진 빈 바닥.
+  host.dispatchEvent(
+    new MouseEvent("click", {
+      bubbles: true,
+      clientX: Math.min(OFFICE_WIDTH - 1, foot.x + 300),
+      clientY: Math.min(OFFICE_HEIGHT - 1, foot.y + 150),
+    }),
   );
 
   expect(onSelect).toHaveBeenCalledWith(null);

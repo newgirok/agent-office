@@ -7,23 +7,20 @@
  * 다시 맞춘다(`fitView`). React 밖의 명령형 모듈이라 jsdom에서 가짜
  * 렌더러로 테스트한다.
  */
-
 import type { AgentView } from "@agent-office/shared/screen";
 import type { OfficeStore } from "../../lib/office/office-store.ts";
 import type { HiddenTeams } from "../../lib/office/office-summary.ts";
 import { NO_HIDDEN_TEAMS } from "../../lib/office/office-summary.ts";
-import { pickCharacter } from "../../lib/render/character-pick.ts";
 import type { CharacterFrame } from "../../lib/render/director.ts";
 import { createDirector } from "../../lib/render/director.ts";
 import { createOverlay } from "../../lib/render/overlay.ts";
-import { headPoint } from "../../lib/render/overlay-points.ts";
 import type { OfficeRenderer } from "../../lib/render/office-renderer.ts";
-import { zoneOfDesk } from "../../lib/render/team-colors.ts";
 import {
   fitView,
   type ScreenPoint,
   type ViewFit,
 } from "../../lib/render/view-fit.ts";
+import { attachPick } from "./office-pick.ts";
 
 /** 누른(또는 Enter·Space로 고른) 캐릭터 — 기록 창(Task B3)이 어디·누구를 열지 안다. */
 export interface CharacterPick {
@@ -134,31 +131,25 @@ export async function startOfficeScene(
     for (const cleanup of cleanups.splice(0).reverse()) cleanup();
   }
 
-  let attached: Attached;
+  let setSelected: OfficeScene["setSelected"] = () => {};
   try {
-    attached = attach(options, renderer, initialAgents, cleanups);
+    setSelected = attach(options, renderer, initialAgents, cleanups);
   } catch (error) {
     // 시작 단계가 던지면 구독·리스너·ticker가 남지 않게 모두 풀고 다시 던진다.
     teardown();
     throw error;
   }
-  return {
-    destroy: teardown,
-    setSelected: (key) => attached.setSelected(key),
-  };
+  return { destroy: teardown, setSelected };
 }
 
-interface Attached {
-  setSelected(key: string | null): void;
-}
-
-/** 감독·오버레이·구독·배율·ticker·탭 숨김·누르기를 붙이고, 풀 일을 `cleanups`에 쌓는다. */
+/** 감독·오버레이·구독·배율·ticker·탭 숨김·누르기를 붙이고, 풀 일을 `cleanups`에 쌓는다.
+ * 돌려주는 함수는 `OfficeScene.setSelected` 그대로(오버레이에 바로 위임). */
 function attach(
   options: OfficeSceneOptions,
   renderer: OfficeRenderer,
   initialAgents: readonly AgentView[],
   cleanups: (() => void)[],
-): Attached {
+): OfficeScene["setSelected"] {
   const {
     host,
     overlayHost,
@@ -246,28 +237,14 @@ function attach(
   }
   updateVisibility();
 
-  /** 누른 캐릭터를 찾는다 — 이름표 버튼(`data-agent-key`)이면 그 key, 아니면
-   * 몸 판정(`pickCharacter`)을 화면 좌표(`offsetX`·`offsetY`)로. */
-  function pickFrom(event: MouseEvent): CharacterPick | null {
-    const target = event.target;
-    const tag =
-      target instanceof Element ? target.closest("[data-agent-key]") : null;
-    const key =
-      tag !== null
-        ? tag.getAttribute("data-agent-key")
-        : pickCharacter(frames, fit, event.offsetX, event.offsetY);
-    const f = key === null ? undefined : frames.find((fr) => fr.key === key);
-    if (f === undefined) return null;
-    return { key: f.key, at: headPoint(f, fit), zone: zoneOfDesk(f.deskId) };
-  }
+  cleanups.push(
+    attachPick({
+      host,
+      getFrames: () => frames,
+      getFit: () => fit,
+      onSelect,
+    }),
+  );
 
-  function handleClick(event: MouseEvent): void {
-    if (onSelect !== undefined) onSelect(pickFrom(event));
-  }
-  host.addEventListener("click", handleClick);
-  cleanups.push(() => host.removeEventListener("click", handleClick));
-
-  return {
-    setSelected: (key) => overlay.setSelected(key),
-  };
+  return overlay.setSelected;
 }

@@ -261,3 +261,13 @@ it("setSelected(key) 뒤 그 이름표만 선택 클래스, null이면 지운다
   overlay.setSelected(null);
   expect(labelOf("b").classList.contains(cls("selected"))).toBe(false);
 });
+
+it("역할 아이콘도 같은 key로 data-agent-key — 캔버스로 안 빠지고 누를 수 있다(Minor 5 리뷰)", () => {
+  overlay.update([frame()], big);
+
+  const role = container.querySelector<HTMLElement>(
+    '[data-key="a"][data-part="role"]',
+  );
+  expect(role?.getAttribute("data-agent-key")).toBe("a");
+  expect(role?.tagName).toBe("DIV"); // 버튼은 아니다 — 키보드 대상은 이름표만.
+});

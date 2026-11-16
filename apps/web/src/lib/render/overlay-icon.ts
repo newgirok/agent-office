@@ -72,12 +72,14 @@ export function createIconStamp(doc: Document): IconStamp {
   };
 }
 
+/** `pickable`이면 누르기 판정이 찾는 `data-agent-key`를 심는다(역할 아이콘만 — 설계 §3.2). */
 export function makeIconCell(
   container: HTMLElement,
   key: string,
   part: string,
+  pickable = false,
 ): IconCell {
-  return { tag: makeTag(container, key, part), art: null };
+  return { tag: makeTag(container, key, part, "div", pickable), art: null };
 }
 
 type BoxState = Omit<TagState, "text" | "maxWidth">;

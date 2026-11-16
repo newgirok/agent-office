@@ -32,71 +32,35 @@ import {
   createIconStamp,
   makeIconCell,
   writeHeadIcon,
-  writeRoleIcon,
   type IconStamp,
 } from "./overlay-icon.ts";
+import { withSelectedClass, writeLabel } from "./overlay-label.ts";
 import { footPoint, headPoint } from "./overlay-points.ts";
-import { zoneOfDesk } from "./team-colors.ts";
 import type { Entry } from "./overlay-tag.ts";
 import { makeTag, write } from "./overlay-tag.ts";
-import type { ScreenPoint, ViewFit } from "./view-fit.ts";
+import type { ViewFit } from "./view-fit.ts";
 import {
   createLabelMeasurer,
   createTextMeasurer,
   offscreenLabelMeasure,
   offscreenMeasure,
 } from "./text-measure.ts";
-import styles from "./overlay.module.css";
 
 export interface Overlay {
   update(frames: readonly CharacterFrame[], fit: ViewFit): void;
   destroy(): void;
-  /** 이름표에 선택 테두리(설계 §3.3) — `null`이면 모두 지운다. */
-  setSelected(key: string | null): void;
+  /** 이름표에 선택 테두리(설계 §3.3) — `null`이면 모두 지운다. `this`를 안 써서
+   * `office-scene.ts`가 메서드 참조를 그대로 돌려줘도 안전(`this: void`). */
+  setSelected(this: void, key: string | null): void;
 }
 
-/** 발 점에서 이름표 위끝까지 논리 px(× `logicalScale`). */
-const LABEL_GAP = 1;
 /**
  * 말풍선 최대 폭(CSS px) — 요소에 직접 넣어 이 값 하나만 쓴다. 가장자리에서는
  * 정렬 기준을 바꿔(`overlay-anchor.ts`) 사무실 밖으로 나가지 않게 한다(왼쪽은
  * 잘리고, 오른쪽은 스크롤바를 만들어 배율이 오르내리는 고리를 막음).
  */
 export const BUBBLE_MAX_WIDTH = 192;
-/** 이름표 최대 폭(논리 px, 설계 §3.2) — `logicalScale`을 곱해서 쓴다. 이름표는 늘
- * 왼쪽 정렬이라 가장자리 고리가 필요 없다. */
-export const LABEL_MAX_LOGICAL = 28;
-
-/** CSS Modules 이름 — 없는 이름이면 빈 글(타입상 `string | undefined`라 한 번 접는다). */
-function cls(name: string): string {
-  return styles[name] ?? "";
-}
-
-// 이름표는 늘 왼쪽 정렬(§3.2)이라 start 하나만 쓴다 — center·end는 안 만든다.
-const LABEL_CLASSES = [
-  cls("tag"),
-  cls("label"),
-  cls("oneLine"),
-  cls("alignStart"),
-];
-
-const STATUS_CLASS: Partial<Record<Status, string>> = {
-  waiting: cls("waiting"),
-  failed: cls("failed"),
-  done: cls("done"),
-};
-
-function classOf(base: readonly string[], status: Status): string {
-  const extra = STATUS_CLASS[status];
-  return (extra === undefined ? base : [...base, extra]).join(" ");
-}
-
-/** 이름표 왼쪽 띠 — 책상의 구역 색(`cls("team0")`~`cls("team3")`), 책상이 없으면 그대로(기본 진갈). */
-function labelClassOf(status: Status, deskId: number | null): string {
-  const zone = zoneOfDesk(deskId);
-  const base = classOf(LABEL_CLASSES, status);
-  return zone === null ? base : `${base} ${cls(`team${zone}`)}`.trim();
-}
+export { LABEL_MAX_LOGICAL } from "./overlay-label.ts";
 
 function removeEntry(entry: Entry): void {
   entry.bubble.el.remove();
@@ -132,38 +96,12 @@ export function createOverlay(
         tail: makeTag(container, key, "tail"),
         label: makeTag(container, key, "label", "button"),
         icon: makeIconCell(container, key, "icon"),
-        role: makeIconCell(container, key, "role"),
+        // 이름표 바로 왼쪽 역할 아이콘도 같은 key를 누를 수 있게(Minor 5 리뷰).
+        role: makeIconCell(container, key, "role", true),
       };
       entries.set(key, entry);
     }
     return entry;
-  }
-
-  /** 이름표(작은 창이면 글자 숨김)와 그 왼쪽 역할 아이콘(작은 창에서도 보임). */
-  function writeLabel(
-    f: CharacterFrame,
-    entry: Entry,
-    foot: ScreenPoint,
-    fit: ViewFit,
-    zIndex: string,
-  ): void {
-    const scale = fit.logicalScale;
-    const at: ScreenPoint = {
-      x: Math.round(foot.x - 2 * scale),
-      y: Math.round(foot.y + LABEL_GAP * scale),
-    };
-    const boxWidthPx = Math.round(LABEL_MAX_LOGICAL * scale);
-    write(entry.label, {
-      text: labelFitter.fit(f.key, f.label, boxWidthPx, f.status),
-      transform: `translate(${at.x}px, ${at.y}px)`,
-      className: labelClassOf(f.status, f.deskId),
-      hidden: !f.visible || f.label === "" || fit.small,
-      zIndex,
-      maxWidth: boxWidthPx,
-      ariaLabel: `${f.label} · ${f.folder}`,
-    });
-    entry.label.el.classList.toggle(cls("selected"), f.key === selectedKey);
-    writeRoleIcon(f, entry.role, at, zIndex, stamp);
   }
 
   return {
@@ -193,7 +131,16 @@ export function createOverlay(
         prepared.push(next.prepared);
         if (next.request !== null) requests.push(next.request);
         const zIndex = next.prepared.zIndex;
-        writeLabel(f, entry, footPoint(f, fit), fit, zIndex);
+        writeLabel(
+          f,
+          entry,
+          footPoint(f, fit),
+          fit,
+          zIndex,
+          selectedKey,
+          labelFitter,
+          stamp,
+        );
         writeHeadIcon(f, entry.icon, head, stamp);
       }
 
@@ -220,11 +167,24 @@ export function createOverlay(
       if (key === selectedKey) return;
       const prev = selectedKey;
       selectedKey = key;
-      if (prev !== null) {
-        entries.get(prev)?.label.el.classList.remove(cls("selected"));
-      }
-      if (key !== null) {
-        entries.get(key)?.label.el.classList.add(cls("selected"));
+      // 다음 update(틱)를 안 기다리고 바로 반영 — write()를 한 번 더 불러서
+      // (클래스 계산은 같은 길, `Tag` 캐시도 같이 갱신돼 다음 틱과 어긋나지 않는다).
+      for (const [k, selected] of [
+        [prev, false],
+        [key, true],
+      ] as const) {
+        if (k === null) continue;
+        const label = entries.get(k)?.label;
+        if (label === undefined) continue;
+        write(label, {
+          text: label.text ?? "",
+          transform: label.transform,
+          className: withSelectedClass(label.className, selected),
+          hidden: label.hidden ?? true,
+          zIndex: label.zIndex,
+          maxWidth: label.maxWidth,
+          ariaLabel: label.ariaLabel,
+        });
       }
     },
     destroy() {
