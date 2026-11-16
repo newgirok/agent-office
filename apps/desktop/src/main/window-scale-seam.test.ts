@@ -1,9 +1,10 @@
 /**
- * 이음새 테스트 — desktop이 정한 기본 창 크기(OS 배율 무관, CSS px)가 web의 작은 창 판정
- * (`isSmallOffice`)에 걸리지 않는지, 최소 창은 실제로 걸리는지 본다. web 코드는 **테스트
- * 파일에서만** import한다(main 번들에는 들어가지 않는다 — `index.ts`에서 닿지 않음). 창은
- * 테두리가 없고, 앱 모드 화면은 위 32px 제목 표시줄 띠 아래 남는 영역 전체를 사무실 영역으로
- * 쓴다 — 그 영역의 `clientWidth`·`clientHeight`는 창 CSS 크기에서 띠 높이만 뺀 값이다.
+ * 이음새 테스트 — desktop이 정한 기본 창 크기(OS 배율 무관, CSS px)의 사무실 영역이 web의
+ * 작은 창 판정(`isSmallOffice`, 방 배율 기준)에 걸리지 않는지, 최소 창은 실제로 걸리는지
+ * 본다. web 코드는 **테스트 파일에서만** import한다(main 번들에는 들어가지 않는다 —
+ * `index.ts`에서 닿지 않음). 창은 테두리가 없고, 앱 모드 화면은 위 32px 제목 표시줄 띠 아래
+ * 남는 영역 전체를 사무실 영역으로 쓴다 — 그 영역의 `clientWidth`·`clientHeight`는 창 CSS
+ * 크기에서 띠 높이만 뺀 값이다.
  */
 
 import { describe, expect, it } from "vitest";
@@ -27,7 +28,9 @@ describe("기본 창의 사무실 영역은 작은 창 판정에 걸리지 않�
   for (const workArea of WORK_AREAS) {
     it(`작업 영역 ${workArea.width}×${workArea.height}`, () => {
       const bounds = restoreBounds(null, [workArea], { workArea });
-      expect(isSmallOffice(bounds.width)).toBe(false);
+      expect(
+        isSmallOffice(bounds.width, bounds.height - TITLE_BAR_HEIGHT),
+      ).toBe(false);
       expect(bounds.height - TITLE_BAR_HEIGHT).toBeGreaterThanOrEqual(288);
     });
   }
@@ -43,10 +46,18 @@ describe("기본 창의 사무실 영역은 작은 창 판정에 걸리지 않�
       legacy: true,
     };
     const bounds = restoreBounds(saved, [workArea], { workArea });
-    expect(isSmallOffice(bounds.width)).toBe(false);
+    expect(isSmallOffice(bounds.width, bounds.height - TITLE_BAR_HEIGHT)).toBe(
+      false,
+    );
   });
 
   it("최소 창은 작은 창 판정에 걸린다 — 규칙이 실제로 갈린다", () => {
-    expect(isSmallOffice(MIN_SIZE.width)).toBe(true);
+    expect(
+      isSmallOffice(MIN_SIZE.width, MIN_SIZE.height - TITLE_BAR_HEIGHT),
+    ).toBe(true);
+  });
+
+  it("넓기만 한 창도 방이 작으면 작은 창 — 1920×420 창", () => {
+    expect(isSmallOffice(1920, 420 - TITLE_BAR_HEIGHT)).toBe(true);
   });
 });

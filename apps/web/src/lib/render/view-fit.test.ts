@@ -5,6 +5,7 @@ import {
   CAMERA_DIRECTION,
   FIT_PADDING,
   ROOM,
+  SMALL_PX_PER_UNIT,
   fitView,
   isSmallOffice,
   worldOf,
@@ -112,9 +113,26 @@ it.each([
   for (const value of values) expect(Number.isFinite(value)).toBe(true);
 });
 
-it("작은 창은 사무실 CSS 폭 720 미만 — 720에서 정확히 갈린다", () => {
-  expect(isSmallOffice(719)).toBe(true);
-  expect(isSmallOffice(720)).toBe(false);
-  expect(fitView(960, 576).small).toBe(false);
-  expect(fitView(480, 288).small).toBe(true);
+it("SMALL_PX_PER_UNIT은 폭 720·충분히 높은 창에서 방이 폭에 맞을 때의 배율", () => {
+  expect(SMALL_PX_PER_UNIT).toBeCloseTo(fitView(720, 10000).pxPerUnit, 9);
+});
+
+describe.each([
+  [720, 10000, false],
+  [719, 10000, true],
+  [1920, 388, true],
+  [1200, 288, true],
+  [960, 576, false],
+  [960, 560, false],
+  [3840, 600, false],
+  [480, 288, true],
+  [Number.NaN, Number.NaN, true],
+])("isSmallOffice(%s, %s)", (width, height, expected) => {
+  it(`→ ${expected}`, () => {
+    expect(isSmallOffice(width, height)).toBe(expected);
+  });
+
+  it("fitView(...).small과 같다", () => {
+    expect(fitView(width, height).small).toBe(isSmallOffice(width, height));
+  });
 });

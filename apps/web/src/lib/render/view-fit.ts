@@ -61,12 +61,8 @@ const AXIS_Y = cross(AXIS_Z, AXIS_X);
 
 /** 방 상자 둘레의 여유 배율 — 가장자리가 화면 끝에 붙지 않게. */
 export const FIT_PADDING = 1.04;
-/** 사무실 영역 CSS 폭이 이보다 작으면 작은 창 규칙(이름표·일하는 중 말풍선 숨김). */
+/** 작은 창 기준 배율(`SMALL_PX_PER_UNIT`)을 정할 때 쓰는 기준 폭. */
 export const SMALL_OFFICE_CSS_WIDTH = 720;
-
-export function isSmallOffice(cssWidth: number): boolean {
-  return cssWidth < SMALL_OFFICE_CSS_WIDTH;
-}
 
 /** 논리 px(바닥 평면) → 월드 — x는 x, 논리 y는 z, `height`는 y. */
 export function worldOf(p: Point, height = 0): WorldPoint {
@@ -128,6 +124,9 @@ function boxExtent(): { readonly x: number; readonly y: number } {
 
 const EXTENT = boxExtent();
 
+/** 사무실 CSS 폭이 720일 때, 방이 폭에 맞으면(창이 충분히 높으면) 되는 방 배율. */
+export const SMALL_PX_PER_UNIT = SMALL_OFFICE_CSS_WIDTH / (2 * EXTENT.x);
+
 export function fitView(cssWidth: number, cssHeight: number): ViewFit {
   const width = safeSize(cssWidth);
   const height = safeSize(cssHeight);
@@ -145,7 +144,7 @@ export function fitView(cssWidth: number, cssHeight: number): ViewFit {
     halfHeight,
     pxPerUnit,
     logicalScale: pxPerUnit / TILE,
-    small: isSmallOffice(width),
+    small: pxPerUnit < SMALL_PX_PER_UNIT - 1e-9,
     project(p) {
       const d = minus(p, TARGET);
       return {
@@ -154,4 +153,9 @@ export function fitView(cssWidth: number, cssHeight: number): ViewFit {
       };
     },
   };
+}
+
+/** 방 배율이 폭 720일 때의 배율(`SMALL_PX_PER_UNIT`) 밑이면 작은 창(이름표·일하는 중 말풍선 숨김). */
+export function isSmallOffice(cssWidth: number, cssHeight: number): boolean {
+  return fitView(cssWidth, cssHeight).small;
 }
