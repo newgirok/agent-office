@@ -204,3 +204,39 @@ it("한 캐릭터만 x + 16 움직이면 그 key의 칸만 다시 쓴다", () =>
     expect(target?.closest("[data-key]")?.getAttribute("data-key")).toBe("s3");
   }
 });
+
+// Review Focus 2 — 창 크기 극단(0×0은 숨김 중)에서도 모든 칸이 정수 px, NaN 없음.
+it.each([
+  [480, 288],
+  [1920, 1009],
+  [3840, 600],
+  [300, 2000],
+  [0, 0],
+])("%i×%i — 모든 칸의 위치는 정수 px translate, 최대 폭에 NaN 없음", (w, h) => {
+  overlay.update(
+    [
+      frame({ key: "k", x: 60, y: 270 }),
+      frame({ key: "w", x: 470, y: 10, status: "waiting", icon: "alert" }),
+      frame({ key: "f", x: 240, y: 144, status: "failed", icon: "cross" }),
+    ],
+    fitView(w, h),
+  );
+  const shown = [...container.querySelectorAll<HTMLElement>("[data-part]")];
+  const written = shown.filter((el) => el.style.transform !== "");
+  expect(written.length).toBeGreaterThanOrEqual(9);
+  for (const el of written) {
+    expect(el.style.transform).not.toContain("NaN");
+    expect(el.style.transform).toMatch(/^translate\(-?\d+px, -?\d+px\)/);
+    expect(el.style.maxWidth).not.toContain("NaN");
+  }
+});
+
+it("작은 창은 폭 720에서 정확히 갈린다 — 719는 working 말풍선 숨김, 720은 보임", () => {
+  overlay.update([frame()], fitView(719, 432));
+  expect(part("bubble").hidden).toBe(true);
+  expect(part("label").hidden).toBe(true);
+
+  overlay.update([frame()], fitView(720, 432));
+  expect(part("bubble").hidden).toBe(false);
+  expect(part("label").hidden).toBe(false);
+});
