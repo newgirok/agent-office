@@ -56,8 +56,9 @@ export const POSE_CLIPS: Readonly<Record<Pose, readonly ClipChoice[]>> = {
   "sit-think": [IDLE], // 앉아 숨쉬며 생각
   "sit-raise-hand": [RAISE_HAND, loop("holding-left")], // 기다림
   "sit-lean": [IDLE], // 한가함 — 앉아 숨쉬기
-  "sit-lean-mug": [loop("emote-yes")], // 끝남 — 엄지척이 없어 끄덕임(기쁨)
-  "sit-slump": [loop("emote-no")], // 막힘 — 고개 젓기
+  // 끝남 — 엄지척이 없어 끄덕임(기쁨). 한 번만 하고 끝 자세에서 멈춘다(쉬기 전까지 반복 안 함).
+  "sit-lean-mug": [{ clip: "emote-yes", loop: false }],
+  "sit-slump": [loop("emote-no")], // 막힘 — 고개 젓기, 해결 전까지 알리게 반복
   "sofa-rest": [IDLE], // 소파에서 숨쉬며 쉼
   "stand-shelf": [REACH],
   "stand-window": [IDLE], // 창밖을 봄

@@ -46,6 +46,17 @@ describe("POSE_CLIPS·resolveClip", () => {
     expect(resolveClip("walk-left", two)?.clip).toBe("idle");
   });
 
+  it("끝남 끄덕임은 한 번만(끝 자세에서 멈춤), 막힘 고개 젓기는 해결 전까지 반복", () => {
+    expect(POSE_CLIPS["sit-lean-mug"][0]).toEqual({
+      clip: "emote-yes",
+      loop: false,
+    });
+    expect(POSE_CLIPS["sit-slump"][0]).toEqual({
+      clip: "emote-no",
+      loop: true,
+    });
+  });
+
   it("클립이 하나도 없거나 모르는 자세여도 던지지 않는다 — 없으면 null", () => {
     for (const pose of POSES) expect(resolveClip(pose, new Set())).toBeNull();
     const unknown = "dance" as Pose;
