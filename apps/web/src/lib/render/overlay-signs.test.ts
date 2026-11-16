@@ -1,9 +1,18 @@
 // @vitest-environment jsdom
-// 팀 팻말·+N·+N팀 DOM — task-6-brief.md Step 1.
+// 팀 팻말·+N·+N팀 DOM — 4단계 task-6-brief.md Step 1, 기준점은 3D 투영(5단계 Task 7).
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { OfficeBoard } from "./team-seating.ts";
 import { createSignOverlay, type SignOverlay } from "./overlay-signs.ts";
 import { WAITING_Z } from "./overlay-bubble.ts";
+import {
+  SIGN_TEXT_WIDTH,
+  signPoint,
+  teamOverflowPoint,
+} from "./overlay-points.ts";
+import { fitView } from "./view-fit.ts";
+
+const big = fitView(960, 576);
+const small = fitView(480, 288);
 
 let container: HTMLDivElement;
 let overlay: SignOverlay;
@@ -62,7 +71,7 @@ it("팻말은 textContent만 적고 자식이 생기지 않는다(S5) — +N은 
         null,
       ],
     }),
-    1,
+    small,
   );
 
   const sign = signOf(0);
@@ -81,57 +90,66 @@ it("팻말은 textContent만 적고 자식이 생기지 않는다(S5) — +N은 
 it("+N은 hidden이 0이면 숨는다", () => {
   overlay.update(
     board({ zones: [{ name: "app", hidden: 0, hiddenWaiting: false }] }),
-    1,
+    small,
   );
 
   expect(zoneOverflowOf(0).hidden).toBe(true);
 });
 
 it("+N팀은 숨은 기다림이 있으면 !+N팀과 waiting, 없으면 +N팀만", () => {
-  overlay.update(board({ hiddenTeams: 3, hiddenTeamsWaiting: false }), 1);
+  overlay.update(board({ hiddenTeams: 3, hiddenTeamsWaiting: false }), small);
   const teamOverflow = teamOverflowOf();
   expect(teamOverflow.textContent).toBe("+3팀");
   expect(teamOverflow.className).not.toContain("waiting");
   expect(teamOverflow.hidden).toBe(false);
 
-  overlay.update(board({ hiddenTeams: 3, hiddenTeamsWaiting: true }), 1);
+  overlay.update(board({ hiddenTeams: 3, hiddenTeamsWaiting: true }), small);
   expect(teamOverflowOf().textContent).toBe("!+3팀");
   expect(teamOverflowOf().className).toContain("waiting");
 });
 
 it("+N팀이 0이면 숨는다", () => {
-  overlay.update(board({ hiddenTeams: 0 }), 1);
+  overlay.update(board({ hiddenTeams: 0 }), small);
   expect(teamOverflowOf().hidden).toBe(true);
 });
 
-it("배율 1에서 팻말 maxWidth 50px(못 점 사이), 배율 2에서 100px·transform에 x 198px·세로 가운데", () => {
+it("팻말 글은 3D 판 글 시작점(signPoint)에 세로 가운데로, 폭은 판 글 칸", () => {
   const withZone0 = board({
     zones: [{ name: "app", hidden: 0, hiddenWaiting: false }],
   });
 
-  overlay.update(withZone0, 1);
-  expect(signOf(0).style.maxWidth).toBe("50px");
-
-  overlay.update(withZone0, 2);
-  expect(signOf(0).style.maxWidth).toBe("100px");
-  // ZONE_SIGNS[0] = (92, 155) — x: (92 + 7) × 2 = 198, y: (155 + 5) × 2 = 320.
-  expect(signOf(0).style.transform).toContain("198px");
-  expect(signOf(0).style.transform).toContain("320px");
+  overlay.update(withZone0, big);
+  const at = signPoint(0, big);
+  expect(signOf(0).style.transform).toContain(
+    `translate(${at?.x}px, ${at?.y}px)`,
+  );
   expect(signOf(0).style.transform).toContain("-50%");
+  expect(signOf(0).style.maxWidth).toBe(
+    `${Math.round(SIGN_TEXT_WIDTH * big.logicalScale)}px`,
+  );
 });
 
-it("팻말 글자 크기 — 배율 1은 작게(signLarge 없음), 배율 2부터는 signLarge(12px)", () => {
-  const withZone0 = board({
-    zones: [{ name: "app", hidden: 0, hiddenWaiting: false }],
+it("+N팀은 벽 판 가운데(teamOverflowPoint)", () => {
+  overlay.update(board({ hiddenTeams: 2 }), big);
+  const at = teamOverflowPoint(big);
+  expect(teamOverflowOf().style.transform).toContain(
+    `translate(${at.x}px, ${at.y}px)`,
+  );
+});
+
+it("작은 창에서도 팻말·+N·+N팀은 보인다(글자만 작은 클래스) — 큰 창은 signLarge", () => {
+  const b = board({
+    zones: [{ name: "app", hidden: 1, hiddenWaiting: false }],
+    hiddenTeams: 1,
   });
 
-  overlay.update(withZone0, 1);
+  overlay.update(b, small);
+  expect(signOf(0).hidden).toBe(false);
+  expect(zoneOverflowOf(0).hidden).toBe(false);
+  expect(teamOverflowOf().hidden).toBe(false);
   expect(signOf(0).className).not.toContain("signLarge");
 
-  overlay.update(withZone0, 2);
-  expect(signOf(0).className).toContain("signLarge");
-
-  overlay.update(withZone0, 3);
+  overlay.update(b, big);
   expect(signOf(0).className).toContain("signLarge");
 });
 
@@ -140,7 +158,7 @@ it("팻말 글자 z-index는 기다림 말풍선 최대값(WAITING_Z)보다 크�
     zones: [{ name: "app", hidden: 0, hiddenWaiting: false }],
   });
 
-  overlay.update(withZone0, 2);
+  overlay.update(withZone0, big);
 
   expect(Number(signOf(0).style.zIndex)).toBeGreaterThan(WAITING_Z);
 });
@@ -151,7 +169,7 @@ it("같은 board로 두 번 update하면 DOM에 다시 쓰지 않는다", () => 
     hiddenTeams: 1,
     hiddenTeamsWaiting: true,
   });
-  overlay.update(b, 2);
+  overlay.update(b, big);
 
   const observer = new MutationObserver(() => {});
   observer.observe(container, {
@@ -161,7 +179,7 @@ it("같은 board로 두 번 update하면 DOM에 다시 쓰지 않는다", () => 
     characterData: true,
   });
 
-  overlay.update(b, 2);
+  overlay.update(b, big);
 
   expect(observer.takeRecords()).toHaveLength(0);
   observer.disconnect();

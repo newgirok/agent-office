@@ -15,7 +15,7 @@ import { createDirector } from "../../lib/render/director.ts";
 import { createOverlay } from "../../lib/render/overlay.ts";
 import { createSignOverlay } from "../../lib/render/overlay-signs.ts";
 import type { OfficeRenderer } from "../../lib/render/office-renderer.ts";
-import { fitView } from "../../lib/render/view-fit.ts";
+import { fitView, type ViewFit } from "../../lib/render/view-fit.ts";
 
 export interface OfficeScene {
   destroy(): void;
@@ -141,8 +141,8 @@ function attach(
   cleanups.push(() => signs.destroy());
   const viewport = host.parentElement ?? host;
   const view = viewport.ownerDocument.defaultView;
-  /** 오버레이용 배율(논리 px → CSS px) — 오버레이가 3D 투영(fit.project)을 쓰기 전까지 임시. */
-  let scale = 1;
+  /** 지금 화면 맞춤 — 오버레이가 3D 기준점을 같은 투영으로 CSS px에 옮긴다. */
+  let fit: ViewFit = fitView(viewport.clientWidth, viewport.clientHeight);
   let frames: readonly CharacterFrame[] = [];
   let reported = false;
 
@@ -153,11 +153,10 @@ function attach(
   function resize(): void {
     const rawDpr = view?.devicePixelRatio ?? 1;
     const dpr = Number.isFinite(rawDpr) && rawDpr > 0 ? rawDpr : 1;
-    const fit = fitView(viewport.clientWidth, viewport.clientHeight);
-    scale = fit.logicalScale;
+    fit = fitView(viewport.clientWidth, viewport.clientHeight);
     renderer.setViewport(fit, dpr);
-    overlay.update(frames, scale);
-    signs.update(director.board(), scale);
+    overlay.update(frames, fit);
+    signs.update(director.board(), fit);
   }
   cleanups.push(watchSize(viewport, resize));
   cleanups.push(watchDpr(view, resize));
@@ -167,8 +166,8 @@ function attach(
     try {
       frames = director.tick(options.now());
       renderer.draw(frames, options.now());
-      overlay.update(frames, scale);
-      signs.update(director.board(), scale);
+      overlay.update(frames, fit);
+      signs.update(director.board(), fit);
     } catch {
       // 그리는 경로는 던지지 않는다 — 이 프레임만 건너뛴다. 글(말풍선 등)이
       // 섞일 수 있는 오류 내용은 남기지 않고, 같은 줄이 프레임마다 쌓이지 않게 한 번만.

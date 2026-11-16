@@ -4,7 +4,11 @@
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { CharacterFrame } from "./director.ts";
 import { createOverlay, type Overlay } from "./overlay.ts";
+import { footPoint } from "./overlay-points.ts";
 import styles from "./overlay.module.css";
+import { fitView } from "./view-fit.ts";
+
+const big = fitView(960, 576);
 
 function cls(name: string): string {
   return styles[name] ?? "없음";
@@ -54,14 +58,19 @@ function labelOf(): HTMLElement {
   return el;
 }
 
-it("이름표는 왼쪽 정렬 고정, textContent === label, 자식 없음(S5), 1.5배면 숨김", () => {
-  overlay.update([frame({ label: "<i>x</i>" })], 2);
+it("이름표는 왼쪽 정렬 고정, textContent === label, 자식 없음(S5), 작은 창이면 숨김", () => {
+  overlay.update([frame({ label: "<i>x</i>" })], big);
 
   expect(labelOf().textContent).toBe("<i>x</i>");
   expect(labelOf().children).toHaveLength(0);
-  expect(labelOf().style.transform).toContain(`${98 * 2}px`);
-  expect(labelOf().style.maxWidth).toBe("56px");
+  const foot = footPoint(frame(), big);
+  expect(labelOf().style.transform).toContain(
+    `${Math.round(foot.x - 2 * big.logicalScale)}px`,
+  );
+  expect(labelOf().style.maxWidth).toBe(
+    `${Math.round(28 * big.logicalScale)}px`,
+  );
   expect(labelOf().classList.contains(cls("alignStart"))).toBe(true);
-  overlay.update([frame()], 1.5);
+  overlay.update([frame()], fitView(700, 420));
   expect(labelOf().hidden).toBe(true);
 });

@@ -14,18 +14,19 @@ import {
 } from "./bubble-layout.ts";
 import type { CharacterFrame } from "./director.ts";
 import type { Align, Anchor } from "./overlay-anchor.ts";
+import { ICON_CSS_PIXEL } from "./overlay-icon.ts";
 import type { Entry } from "./overlay-tag.ts";
 import { write } from "./overlay-tag.ts";
-import { CHARACTER_FOOT } from "./sprites/character-sprites.ts";
+import type { ScreenPoint } from "./view-fit.ts";
 import styles from "./overlay.module.css";
 
-/** 머리(틀 위끝) 위로 띄우는 논리 px — 머리 위 아이콘(높이 11 + 빈칸)을 가리지 않게. */
-const BUBBLE_GAP = 13;
-/** 기다림 아이콘 위 말풍선만 더 띄우는 논리 px — 아이콘이 2px 튀고 꼬리가 말풍선
- * 아래로 내려와도(배율 2에서 약 3px) 배지에 닿지 않게. */
-const ALERT_BUBBLE_ROOM = 4;
-/** 기다림은 늘 맨 위 — 나머지 z-index는 발 y(0~288)라 이보다 작다. 팻말 글자(`overlay-signs.ts`)가
- * 이 값보다 위에 있어야 하는 근거로도 쓰여 export한다. */
+/** 머리 위 점에서 말풍선 아래끝까지 CSS px — 머리 위 아이콘(높이 11칸 × 2) + 틈 4. */
+const ICON_ROOM_PX = 11 * ICON_CSS_PIXEL + 4;
+/** 기다림 아이콘 위 말풍선만 더 띄우는 CSS px — 아이콘이 튀고 꼬리가 말풍선 아래로
+ * 내려와도 배지에 닿지 않게. */
+const ALERT_ROOM_PX = 8;
+/** 기다림은 늘 맨 위 — 나머지 z-index는 발 x + y(0~768)라 이보다 작다. 팻말 글자
+ * (`overlay-signs.ts`)가 이 값보다 위에 있어야 하는 근거로도 쓰여 export한다. */
 export const WAITING_Z = 1000;
 
 function cls(name: string): string {
@@ -77,31 +78,37 @@ export interface Prepared {
   readonly zIndex: string;
 }
 
+/** z-index — 기다림은 맨 위, 그 밖은 카메라에 가까울수록(발 x + y가 클수록) 위. 걷는
+ * 중의 소수 좌표는 반올림(z-index는 정수만 받는다). */
+export function zIndexOf(f: CharacterFrame): string {
+  return String(f.status === "waiting" ? WAITING_Z : Math.round(f.x + f.y));
+}
+
 /** 겹침 배치용 자료 하나를 만든다. 작은 창 규칙으로 숨을 말풍선은 겹침 배치
- * 후보에도 넣지 않는다(§3.7 — 기다림·막힘만 후보가 된다). */
+ * 후보에도 넣지 않는다(§3.7 — 기다림·막힘만 후보가 된다). `head`는 머리 위 점. */
 export function prepareBubble(
   f: CharacterFrame,
   entry: Entry,
-  scale: number,
+  head: ScreenPoint,
+  small: boolean,
   maxWidth: number,
   measure: (text: string, status: Status) => number,
 ): { prepared: Prepared; request: BubbleRequest | null } {
-  const x = f.x * scale;
+  const x = head.x;
   const text = f.bubble === "" ? (EMPTY_BUBBLE[f.status] ?? "") : f.bubble;
-  const hide = scale < 2 && f.status !== "waiting" && f.status !== "failed";
+  const hide = small && f.status !== "waiting" && f.status !== "failed";
   const bubbleHidden = !f.visible || text === "" || hide;
-  const zIndex = String(f.status === "waiting" ? WAITING_Z : f.y);
+  const zIndex = zIndexOf(f);
   const prepared: Prepared = { f, entry, x, text, bubbleHidden, zIndex };
   if (bubbleHidden) return { prepared, request: null };
-  const room = f.icon === "alert" ? ALERT_BUBBLE_ROOM : 0;
-  const head = (f.y - CHARACTER_FOOT.y - BUBBLE_GAP - room) * scale;
+  const room = f.icon === "alert" ? ALERT_ROOM_PX : 0;
   const width = Math.min(measure(text, f.status), maxWidth);
   const request: BubbleRequest = {
     key: f.key,
     rank: bubbleRank(f.status, f.lead),
     updatedAt: f.updatedAt,
     x,
-    head,
+    head: head.y - ICON_ROOM_PX - room,
     width,
   };
   return { prepared, request };

@@ -1,0 +1,206 @@
+// @vitest-environment jsdom
+// 오버레이가 3D 투영 기준점(overlay-points.ts)에 붙는지 — task-7-brief.md Step 1.
+import { afterEach, beforeEach, expect, it } from "vitest";
+import type { CharacterFrame } from "./director.ts";
+import { DESKS, DOOR } from "./office-layout.ts";
+import { createOverlay, type Overlay } from "./overlay.ts";
+import { footPoint, headPoint } from "./overlay-points.ts";
+import { fitView } from "./view-fit.ts";
+
+let container: HTMLDivElement;
+let overlay: Overlay;
+
+beforeEach(() => {
+  container = document.createElement("div");
+  document.body.appendChild(container);
+  overlay = createOverlay(container, { measure: () => 80 });
+});
+
+afterEach(() => {
+  overlay.destroy();
+  container.remove();
+});
+
+function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
+  return {
+    key: "a",
+    x: 100,
+    y: 90,
+    pose: "sit-type",
+    icon: null,
+    iconLift: 0,
+    look: 0,
+    deskId: 0,
+    monitor: "text",
+    bubble: "auth.ts 읽는 중",
+    status: "working",
+    label: "app",
+    visible: true,
+    roleIcon: "hammer",
+    lead: false,
+    updatedAt: 0,
+    ...over,
+  };
+}
+
+function part(name: string, key = "a"): HTMLElement {
+  const el = container.querySelector<HTMLElement>(
+    `[data-key="${key}"][data-part="${name}"]`,
+  );
+  if (el === null) throw new Error(`${key} ${name} 칸이 없다`);
+  return el;
+}
+
+/** 첫 `translate(xpx, ypx)`의 두 값. */
+function translateOf(el: HTMLElement): [number, number] {
+  const match = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(
+    el.style.transform,
+  );
+  if (match === null) throw new Error(`transform 없음: ${el.style.transform}`);
+  return [Number(match[1]), Number(match[2])];
+}
+
+const big = fitView(960, 576);
+const small = fitView(700, 420);
+
+it("960×576 — working 말풍선이 보이고 꼬리는 머리 위 x, 이름표는 발 점 기준", () => {
+  const f = frame();
+  overlay.update([f], big);
+
+  const head = headPoint(f, big);
+  const foot = footPoint(f, big);
+  expect(part("bubble").hidden).toBe(false);
+  expect(part("tail").style.transform).toContain(`${head.x}px`);
+  expect(part("label").hidden).toBe(false);
+  expect(translateOf(part("label"))).toEqual([
+    Math.round(foot.x - 2 * big.logicalScale),
+    Math.round(foot.y + big.logicalScale),
+  ]);
+  const [, bubbleBottom] = translateOf(part("bubble"));
+  expect(bubbleBottom).toBeLessThan(head.y);
+});
+
+it("700×420(작은 창) — working 말풍선·이름표 글자는 숨고, waiting 말풍선·역할 칸은 보인다", () => {
+  overlay.update(
+    [
+      frame({ key: "k", x: 60 }),
+      frame({ key: "w", x: 300, status: "waiting", icon: "alert" }),
+    ],
+    small,
+  );
+
+  expect(part("bubble", "k").hidden).toBe(true);
+  expect(part("bubble", "w").hidden).toBe(false);
+  expect(part("label", "k").hidden).toBe(true);
+  const role = part("role", "k");
+  expect(role.hidden).toBe(false);
+  expect(role.querySelector("svg")).not.toBeNull();
+});
+
+it("이름표 <i>x</i>는 글자 그대로, 자식 요소 없음(S5)", () => {
+  overlay.update([frame({ label: "<i>x</i>" })], big);
+
+  expect(part("label").textContent).toBe("<i>x</i>");
+  expect(part("label").children).toHaveLength(0);
+  expect(container.querySelector("i")).toBeNull();
+});
+
+it("waiting — 아이콘 칸에 svg·rect, iconLift 2는 0보다 round(2 × 배율) 위", () => {
+  const waiting = frame({ status: "waiting", icon: "alert" });
+  overlay.update([waiting], big);
+  const icon = part("icon");
+  expect(icon.hidden).toBe(false);
+  expect(icon.querySelector("svg")).not.toBeNull();
+  expect(icon.querySelectorAll("svg rect").length).toBeGreaterThan(0);
+  const [, rest] = translateOf(icon);
+
+  overlay.update([{ ...waiting, iconLift: 2 }], big);
+  const [, lifted] = translateOf(part("icon"));
+  expect(
+    Math.abs(rest - lifted - Math.round(2 * big.logicalScale)),
+  ).toBeLessThanOrEqual(1);
+});
+
+it("아이콘이 없으면 아이콘 칸은 숨는다", () => {
+  overlay.update([frame({ icon: null })], big);
+  expect(part("icon").hidden).toBe(true);
+});
+
+it("z-index — waiting은 1000, 그 밖은 x + y, 역할 칸은 이름표와 같고 머리 위 아이콘은 없음(말풍선 아래)", () => {
+  overlay.update(
+    [
+      frame({ key: "w", x: 50, y: 40, status: "waiting", icon: "alert" }),
+      frame({ key: "k", x: 300, y: 200 }),
+    ],
+    big,
+  );
+
+  expect(part("bubble", "w").style.zIndex).toBe("1000");
+  expect(part("bubble", "k").style.zIndex).toBe(String(300 + 200));
+  expect(part("label", "k").style.zIndex).toBe(String(300 + 200));
+  expect(part("role", "k").style.zIndex).toBe(String(300 + 200));
+  expect(part("icon", "w").style.zIndex).toBe("");
+});
+
+/** 보이는 24(책상마다) + 숨은 40(문 앞, visible: false). */
+function crowd(): CharacterFrame[] {
+  const shown = DESKS.map((desk, i) =>
+    frame({
+      key: `s${i}`,
+      x: desk.seat.x,
+      y: desk.seat.y,
+      status: i % 5 === 0 ? "waiting" : "working",
+      icon: i % 5 === 0 ? "alert" : null,
+      bubble: `글 ${i}`,
+    }),
+  );
+  const hidden = Array.from({ length: 40 }, (_, i) =>
+    frame({ key: `h${i}`, x: DOOR.x, y: DOOR.y, visible: false }),
+  );
+  return [...shown, ...hidden];
+}
+
+function observe(): MutationObserver {
+  const observer = new MutationObserver(() => {});
+  observer.observe(container, {
+    subtree: true,
+    attributes: true,
+    childList: true,
+    characterData: true,
+  });
+  return observer;
+}
+
+it("같은 프레임·fit으로 두 번 update하면 DOM 쓰기 0 — 보이는 24 + 숨은 40에서도", () => {
+  for (const frames of [[frame()], crowd()]) {
+    overlay.update(frames, big);
+    const observer = observe();
+    overlay.update(frames, big);
+    expect(observer.takeRecords()).toHaveLength(0);
+    observer.disconnect();
+  }
+});
+
+it("한 캐릭터만 x + 16 움직이면 그 key의 칸만 다시 쓴다", () => {
+  const frames = crowd().map((f) =>
+    f.key === "s3" ? f : { ...f, bubble: "" },
+  );
+  overlay.update(frames, big);
+  const observer = observe();
+
+  overlay.update(
+    frames.map((f) => (f.key === "s3" ? { ...f, x: f.x + 16 } : f)),
+    big,
+  );
+
+  const records = observer.takeRecords();
+  observer.disconnect();
+  expect(records.length).toBeGreaterThan(0);
+  for (const record of records) {
+    const target =
+      record.target instanceof Element
+        ? record.target
+        : record.target.parentElement;
+    expect(target?.closest("[data-key]")?.getAttribute("data-key")).toBe("s3");
+  }
+});

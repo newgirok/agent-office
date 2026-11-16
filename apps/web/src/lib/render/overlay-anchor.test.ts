@@ -3,9 +3,10 @@
 // 이름표는 늘 왼쪽 정렬(§3.2)이라 가장자리 고리가 필요 없다 — overlay.test.ts.
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { CharacterFrame } from "./director.ts";
-import { OFFICE_WIDTH } from "./office-layout.ts";
 import { BUBBLE_MAX_WIDTH, createOverlay, type Overlay } from "./overlay.ts";
+import { headPoint } from "./overlay-points.ts";
 import styles from "./overlay.module.css";
+import { fitView } from "./view-fit.ts";
 
 function cls(name: string): string {
   return styles[name] ?? "없음";
@@ -71,50 +72,67 @@ function alignOf(el: HTMLElement): string {
   return found.join(",");
 }
 
-// 1배율(CSS 배율 1)은 작은 창 규칙(§3.7)이 걸려 기다림·막힘만 보이므로,
-// 여기서는 status: "waiting"으로 말풍선을 보이게 하고 정렬만 검사한다.
-it("1배율 왼쪽 끝(x=17) — 왼쪽 정렬, 왼쪽 끝이 주인 바로 왼쪽(0 ≤ 왼쪽 ≤ x)", () => {
-  overlay.update([frame({ x: 17, status: "waiting" })], 1);
+const small = fitView(480, 288);
+const big = fitView(960, 576);
+/** 화면 왼쪽 끝 = 방 남서 모서리, 오른쪽 끝 = 북동 모서리(카메라가 남동에서 본다). */
+const WEST = { x: 10, y: 270 };
+const EAST = { x: 470, y: 10 };
 
+// 작은 창은 기다림·막힘만 보이므로(§3.7), 여기서는 status: "waiting"으로 말풍선을
+// 보이게 하고 정렬만 검사한다. 기준은 머리 위 투영 점 x.
+it("작은 창 왼쪽 끝 — 왼쪽 정렬, 왼쪽 끝이 주인 바로 왼쪽(0 ≤ 왼쪽 ≤ x)", () => {
+  const f = frame({ ...WEST, status: "waiting" });
+  overlay.update([f], small);
+  const x = headPoint(f, small).x;
+
+  expect(x).toBeLessThan(144 / 2);
   expect(alignOf(bubbleOf())).toBe("alignStart");
   expect(anchorX(bubbleOf())).toBeGreaterThanOrEqual(0);
-  expect(anchorX(bubbleOf())).toBeLessThanOrEqual(17);
-  expect(17 - anchorX(bubbleOf())).toBeLessThan(BUBBLE_MAX_WIDTH / 2);
+  expect(anchorX(bubbleOf())).toBeLessThanOrEqual(x);
+  expect(x - anchorX(bubbleOf())).toBeLessThan(BUBBLE_MAX_WIDTH / 2);
   // 작은 창 최대 폭 = min(192, 480×0.3) = 144.
   expect(bubbleOf().style.maxWidth).toBe("144px");
 });
 
-it("1배율 오른쪽 끝(x=460) — 오른쪽 정렬, x ≤ 오른쪽 끝 ≤ 사무실 폭", () => {
-  overlay.update([frame({ x: 460, status: "waiting" })], 1);
+it("작은 창 오른쪽 끝 — 오른쪽 정렬, x ≤ 오른쪽 끝 ≤ 사무실 폭", () => {
+  const f = frame({ ...EAST, status: "waiting" });
+  overlay.update([f], small);
+  const x = headPoint(f, small).x;
 
+  expect(small.cssWidth - x).toBeLessThan(144 / 2);
   expect(alignOf(bubbleOf())).toBe("alignEnd");
-  expect(anchorX(bubbleOf())).toBeLessThanOrEqual(OFFICE_WIDTH);
-  expect(anchorX(bubbleOf())).toBeGreaterThanOrEqual(460);
+  expect(anchorX(bubbleOf())).toBeLessThanOrEqual(small.cssWidth);
+  expect(anchorX(bubbleOf())).toBeGreaterThanOrEqual(x);
 });
 
-it("1배율 가운데(x=160) — 가운데 정렬, 기준점이 주인 x", () => {
-  overlay.update([frame({ x: 160, status: "waiting" })], 1);
+it("작은 창 가운데 — 가운데 정렬, 기준점이 주인 머리 위 x", () => {
+  const f = frame({ x: 240, y: 144, status: "waiting" });
+  overlay.update([f], small);
 
   expect(alignOf(bubbleOf())).toBe("alignCenter");
-  expect(anchorX(bubbleOf())).toBe(160);
+  expect(anchorX(bubbleOf())).toBe(headPoint(f, small).x);
 });
 
-it("3배율 x=17 — 화면 x 51: 말풍선(반폭 96)은 왼쪽 정렬", () => {
-  overlay.update([frame({ x: 17 })], 3);
+it("960×576 왼쪽 끝 — 말풍선(반폭 96)은 왼쪽 정렬", () => {
+  const f = frame(WEST);
+  overlay.update([f], big);
+  const x = headPoint(f, big).x;
 
-  expect(51 < BUBBLE_MAX_WIDTH / 2).toBe(true);
+  expect(x < BUBBLE_MAX_WIDTH / 2).toBe(true);
   expect(alignOf(bubbleOf())).toBe("alignStart");
-  expect(anchorX(bubbleOf())).toBeLessThanOrEqual(51);
+  expect(anchorX(bubbleOf())).toBeLessThanOrEqual(x);
 });
 
 it("꼬리는 정렬과 상관없이 주인 머리 위(화면 x)에 있고, 말풍선과 함께 숨는다", () => {
-  overlay.update([frame({ key: "l", x: 17 }), frame({ key: "r", x: 300 })], 2);
+  const l = frame({ key: "l", ...WEST });
+  const r = frame({ key: "r", x: 300, y: 90 });
+  overlay.update([l, r], big);
 
-  expect(anchorX(tailOf("l"))).toBe(34);
-  expect(anchorX(tailOf("r"))).toBe(600);
+  expect(anchorX(tailOf("l"))).toBe(headPoint(l, big).x);
+  expect(anchorX(tailOf("r"))).toBe(headPoint(r, big).x);
   expect(tailOf("l").children).toHaveLength(0);
 
-  overlay.update([frame({ key: "l", x: 17, bubble: "" })], 2);
+  overlay.update([{ ...l, bubble: "" }], big);
   expect(tailOf("l").hidden).toBe(true);
   expect(container.querySelector('[data-key="r"]')).toBeNull();
 });

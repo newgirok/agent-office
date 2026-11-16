@@ -3,7 +3,12 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CharacterFrame } from "./director.ts";
 import { createOverlay } from "./overlay.ts";
+import { headPoint } from "./overlay-points.ts";
 import { createTextMeasurer } from "./text-measure.ts";
+import { fitView } from "./view-fit.ts";
+
+const big = fitView(960, 576);
+const small = fitView(480, 288);
 
 let container: HTMLDivElement;
 
@@ -56,20 +61,20 @@ it("같은 프레임으로 update 10번 — raw measure는 글 수만큼만 불�
     frame({ key: "b", bubble: "둘" }),
   ];
 
-  for (let i = 0; i < 10; i++) overlay.update(frames, 2);
+  for (let i = 0; i < 10; i++) overlay.update(frames, big);
 
   expect(raw).toHaveBeenCalledTimes(2);
   overlay.destroy();
 });
 
-it("배율 2, 이웃(x 100·104) 둘 다 working이면 말풍선 하나는 숨긴다", () => {
+it("960×576, 이웃(x 100·104) 둘 다 working이면 말풍선 하나는 숨긴다", () => {
   const overlay = createOverlay(container, {
     measure: createTextMeasurer(() => 150),
   });
 
   overlay.update(
     [frame({ key: "a", x: 100, y: 90 }), frame({ key: "b", x: 104, y: 90 })],
-    2,
+    big,
   );
 
   expect(bubbleHidden("a")).toBe(false);
@@ -87,7 +92,7 @@ it("waiting과 working이 같은 자리면 waiting이 보이고 working은 숨�
       frame({ key: "w", status: "waiting", x: 100, y: 90 }),
       frame({ key: "k", status: "working", x: 100, y: 90 }),
     ],
-    2,
+    big,
   );
 
   expect(bubbleHidden("w")).toBe(false);
@@ -95,7 +100,7 @@ it("waiting과 working이 같은 자리면 waiting이 보이고 working은 숨�
   overlay.destroy();
 });
 
-it("배율 1이면 working은 후보에도 안 들어가 waiting이 ① 자리를 그대로 쓴다", () => {
+it("작은 창이면 working은 후보에도 안 들어가 waiting이 ① 자리를 그대로 쓴다", () => {
   const overlay = createOverlay(container, {
     measure: createTextMeasurer(() => 150),
   });
@@ -105,7 +110,7 @@ it("배율 1이면 working은 후보에도 안 들어가 waiting이 ① 자리�
       frame({ key: "w", status: "waiting", x: 100, y: 90 }),
       frame({ key: "k", status: "working", x: 100, y: 90 }),
     ],
-    1,
+    small,
   );
 
   const bubble = container.querySelector<HTMLElement>(
@@ -113,7 +118,9 @@ it("배율 1이면 working은 후보에도 안 들어가 waiting이 ① 자리�
   );
   if (bubble === null) throw new Error("waiting 말풍선이 없다");
   expect(bubble.hidden).toBe(false);
-  expect(bubble.style.transform).toContain(`${100 * 1}px`);
+  expect(bubble.style.transform).toContain(
+    `${headPoint(frame({ x: 100 }), small).x}px`,
+  );
   expect(bubbleHidden("k")).toBe(true);
   overlay.destroy();
 });

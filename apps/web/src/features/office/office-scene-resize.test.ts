@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { headPoint } from "../../lib/render/overlay-points.ts";
+import { fitView } from "../../lib/render/view-fit.ts";
 import { startOfficeScene } from "./office-scene.ts";
 import type { FakeRenderer, ManualStore } from "./office-scene-test-kit.ts";
 import { agent, fakeRenderer, manualStore } from "./office-scene-test-kit.ts";
@@ -88,6 +90,27 @@ it("ResizeObserver로 host 부모(사무실 영역) 크기에 맞춰 화면을 �
   expect(bubble?.style.transform).not.toBe(before);
   scene.destroy();
   expect(disconnect).toHaveBeenCalledTimes(1);
+});
+
+it("오버레이는 fit을 그대로 받는다 — 말풍선 꼬리가 투영한 머리 위 x에", async () => {
+  vi.stubGlobal("ResizeObserver", undefined);
+  width = 960;
+  height = 576;
+  const fake = fakeRenderer();
+  const store = manualStore({
+    connection: "open",
+    agents: [agent("a", { bubble: "글", status: "waiting" })],
+  });
+  const scene = await start(fake, store);
+  fake.fire();
+
+  const frame = fake.draw.mock.lastCall?.[0].find((f) => f.key === "a");
+  if (frame === undefined) throw new Error("a 프레임이 없다");
+  const tail = overlayHost.querySelector<HTMLElement>('[data-part="tail"]');
+  expect(tail?.style.transform).toContain(
+    `translate(${headPoint(frame, fitView(960, 576)).x}px,`,
+  );
+  scene.destroy();
 });
 
 it("ResizeObserver가 없으면 window resize로 다시 맞추고, destroy 뒤엔 듣지 않는다", async () => {

@@ -51,6 +51,13 @@
   border: none;
 }
 
+/* 팻말·+N·+N팀은 기준점에서 판 면 기울기(skewY)를 쓰므로 변환 기준을 왼쪽 위로 — 가운데(기본값)면
+   기울기가 요소 가운데를 축으로 돌아 글이 판보다 위로 뜬다(overlay-signs.ts). */
+.sign,
+.count {
+  transform-origin: 0 0;
+}
+
 .signLarge {
   font-size: 12px;
   line-height: 12px;
@@ -91,6 +98,31 @@
 
 .label.alignEnd {
   translate: -100% 0;
+}
+
+/* 머리 위 아이콘·역할 아이콘 칸 — 자식은 SVG 하나(overlay-icon.ts), 그림 색 그대로.
+   머리 위 아이콘은 기준점(머리 위 점)에 아래 가운데를, 역할 아이콘은 왼쪽 위를 맞춘다. */
+.icon,
+.role {
+  position: absolute;
+  left: 0;
+  top: 0;
+  line-height: 0;
+  pointer-events: none;
+}
+
+.icon {
+  translate: -50% -100%;
+}
+
+.icon[hidden],
+.role[hidden] {
+  display: none;
+}
+
+.icon > svg,
+.role > svg {
+  display: block;
 }
 
 /* 꼬리 — 45° 돌린 작은 네모의 오른쪽·아래 테두리가 아래를 가리키는 V가 된다.

@@ -4,13 +4,23 @@
  * 이미 250줄이라 여기로 옮겼다.
  */
 
-/** 캐릭터 하나의 말풍선·꼬리·이름표 세 틀 — `overlay.ts`·`overlay-bubble.ts`가
- * 함께 쓴다. */
+import type { IconArt } from "./head-icon-art.ts";
+
+/** 캐릭터 하나의 말풍선·꼬리·이름표·머리 위 아이콘·역할 아이콘 칸 — `overlay.ts`·
+ * `overlay-bubble.ts`·`overlay-icon.ts`가 함께 쓴다. */
 export interface Entry {
   readonly bubble: Tag;
   /** 말풍선 아래 꼬리 — 정렬과 상관없이 주인 머리 위를 가리킨다. */
   readonly tail: Tag;
   readonly label: Tag;
+  readonly icon: IconCell;
+  readonly role: IconCell;
+}
+
+/** 아이콘 칸 — 자식은 SVG 하나, `art`는 지금 그 SVG의 그림(바뀔 때만 자식을 바꾼다). */
+export interface IconCell {
+  readonly tag: Tag;
+  art: IconArt | null;
 }
 
 /** 한 요소와 마지막으로 쓴 값 — 같으면 다시 쓰지 않는다. */
