@@ -66,7 +66,9 @@ function estimatePanelSize(
 ): { width: number; height: number } {
   const width = Math.max(0, Math.min(HISTORY_PANEL_MAX_WIDTH, areaWidth - 16));
   const height =
-    HEADER_HEIGHT_PX + lineCount * LINE_HEIGHT_PX + BODY_PADDING_PX;
+    HEADER_HEIGHT_PX +
+    Math.max(1, lineCount) * LINE_HEIGHT_PX + // 0줄이면 안내 한 줄
+    BODY_PADDING_PX;
   return { width, height };
 }
 

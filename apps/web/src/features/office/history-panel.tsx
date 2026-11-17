@@ -35,6 +35,9 @@ const DOT_CLASS: Partial<Record<Status, string | undefined>> = {
   failed: styles.dotFailed,
 };
 
+/** 말풍선이 아직 없어 줄이 0개일 때 몸에 두는 안내 — 빈 몸이 고장처럼 보이지 않게. */
+const EMPTY_TEXT = "아직 기록이 없어요";
+
 /** 팀 구역이 없을 때(zone === null)의 머리 띠 색 — 진갈(이름표·말풍선 테두리와 같은 값). */
 const DEFAULT_ACCENT = "#2b1d1a";
 
@@ -120,10 +123,14 @@ export function HistoryPanel(props: {
         </button>
       </div>
       <ul className={styles.body}>
+        {ordered.length === 0 ? (
+          <li className={styles.empty}>{EMPTY_TEXT}</li>
+        ) : null}
         {ordered.map((line, index) => (
           <li key={`${line.at}-${index}`} className={styles.line}>
             {DOT_LABEL[line.status] !== undefined ? (
               <span
+                role="img"
                 className={`${styles.dot ?? ""} ${DOT_CLASS[line.status] ?? ""}`}
                 aria-label={DOT_LABEL[line.status]}
               />

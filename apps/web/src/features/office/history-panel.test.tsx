@@ -85,8 +85,24 @@ it("waiting·failed 줄에 상태색 점 — aria-label로 기다림·막힘", (
     />,
   );
 
-  expect(screen.getByLabelText("기다림")).toBeDefined();
-  expect(screen.getByLabelText("막힘")).toBeDefined();
+  // role="img"여야 화면 읽기 도구가 이름을 읽는다(이름 없는 span의 aria-label은 무시됨).
+  expect(screen.getByRole("img", { name: "기다림" })).toBeDefined();
+  expect(screen.getByRole("img", { name: "막힘" })).toBeDefined();
+});
+
+it("줄이 없으면(말풍선이 아직 없음) 빈 몸 대신 안내 한 줄", () => {
+  render(
+    <HistoryPanel
+      agent={agent()}
+      zone={null}
+      lines={[]}
+      now={0}
+      at={{ x: 10, y: 10 }}
+      onClose={() => {}}
+    />,
+  );
+
+  expect(screen.getByText("아직 기록이 없어요")).toBeDefined();
 });
 
 it("머리 — 서브는 역할 글만, agent.folder, 상태 말", () => {
