@@ -68,7 +68,7 @@ export interface Prop {
  */
 export const SEATED_FACING: Facing = "east";
 /** 노트북(책상 모니터) 상자 가운데 = 자리 + 이 값(논리 px) — 자판이 손(자리 + 9) 밑에 온다. */
-export const MONITOR_OFFSET: Point = { x: 13, y: 0 };
+export const MONITOR_OFFSET: Point = { x: 12, y: 0 };
 /** 노트북 배율 — 가구 배율의 1.5배. 인형 비율 캐릭터 손에 맞고, 뚜껑 뒷면 불빛이 보일 만큼. */
 export const LAPTOP_SCALE = FURNITURE_SCALE * 1.5;
 
@@ -133,11 +133,12 @@ function shift(p: Point, dx: number, dy = 0): Point {
   return { x: p.x + dx, y: p.y + dy };
 }
 
-/** 자리 + 책상 — 책상 앞면·노트북 자판은 사람(서쪽)을 본다. */
+/** 자리 + 책상 — 책상 앞면·노트북 자판은 사람(서쪽)을 본다. 책상 동쪽 끝 = 자리 + 19.5라
+ * 동쪽 끝 자리(구역 원점 + 100)에서 세로 통로(x 210·350)까지 6.5px — 몸 반폭(6) 이상. */
 function deskSet(seat: Point): Prop[] {
   return [
     place("chair-desk", seat, SEATED_FACING, { blocks: false }),
-    place("desk", shift(seat, 14), "west"),
+    place("desk", shift(seat, 12), "west"),
     place("laptop", shift(seat, MONITOR_OFFSET.x, MONITOR_OFFSET.y), "west", {
       scale: LAPTOP_SCALE,
       elevation: DESK_TOP_HEIGHT,

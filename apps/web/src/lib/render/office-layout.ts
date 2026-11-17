@@ -65,16 +65,19 @@ function buildDesks(): Desk[] {
 /** 책상 24개 — `id = zone × 6 + r × 3 + c`. 머리 자리(리드) = (r, c) = (0, 0). */
 export const DESKS: readonly Desk[] = buildDesks();
 
-/** 팻말(구역 원점 + (8, 71)) — 판 앞면에 프로젝트 이름·`+N` 칩을 3D 텍스처로 그린다. */
+/**
+ * 팻말(구역 원점 + (15.5, 71)) — 판 가운데 x가 구역 깔개·책상 묶음 가운데(원점 + 63.5).
+ * 판 앞면에 프로젝트 이름·`+N` 칩을 3D 텍스처로 그린다.
+ */
 export const ZONE_SIGNS: readonly Point[] = ZONE_ORIGINS.map((origin) => ({
-  x: origin.x + 8,
+  x: origin.x + 15.5,
   y: origin.y + 71,
 }));
 
 /** 팀 넘침 `+N팀` 판 — 북쪽 벽 조각 10번(300~330) 안, 문 조각 바로 왼쪽. */
 export const TEAM_OVERFLOW: Point = { x: 301, y: 10 };
 
-/** 팻말 판 — 구역 원점 + 8 ~ + 104(옛 `+N` 칸 + 84 ~ + 108 자리까지 흡수). */
+/** 팻말 판 — 구역 원점 + 15.5 ~ + 111.5(옛 `+N` 칸 자리까지 흡수한 폭 96). */
 export const SIGN_SIZE: Size = { width: 96, height: 10 };
 export const TEAM_OVERFLOW_SIZE: Size = { width: 28, height: 14 };
 

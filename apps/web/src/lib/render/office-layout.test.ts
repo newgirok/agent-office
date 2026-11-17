@@ -40,7 +40,7 @@ describe("office-layout 값 — 설계 §3.4", () => {
   });
 
   it("팻말·팀 넘침 좌표와 크기", () => {
-    expect(ZONE_SIGNS[3]).toEqual({ x: 232, y: 259 });
+    expect(ZONE_SIGNS[3]).toEqual({ x: 239.5, y: 259 });
     expect(SIGN_SIZE).toEqual({ width: 96, height: 10 });
     expect(TEAM_OVERFLOW).toEqual({ x: 301, y: 10 });
     expect(TEAM_OVERFLOW_SIZE).toEqual({ width: 28, height: 14 });

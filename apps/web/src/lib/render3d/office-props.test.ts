@@ -84,6 +84,9 @@ function crosses(r: Rect, a: Point, b: Point): boolean {
 const blocking = PROPS.filter((prop) => prop.blocks);
 const signRects = SIGN_FOOTPRINTS.map((s) => rectOf(s.at, s.footprint, 1));
 const WALLS = new Set(["wall", "wall-window", "wall-doorway"]);
+/** 세로 통로 가운데 선(`office-paths.ts`)·캐릭터 몸 반폭(논리 px) — 통로를 걷는 몸이 안 닿을 여유. */
+const VERTICAL_AISLES = [64, 210, 350] as const;
+const BODY_HALF_WIDTH = 6;
 
 describe("facing", () => {
   it("앞면 +z 기준 yaw — south 0, north π, east π/2, west −π/2", () => {
@@ -190,6 +193,28 @@ describe("PROPS", () => {
         expect(overlaps(a, b), `${i} × ${i + 1 + j}`).toBe(false);
       });
     });
+  });
+
+  it("세로 통로(x 64·210·350)에서 막는 바닥 발자국·팻말까지 몸 반폭 이상", () => {
+    const floor = [
+      ...blocking.filter((p) => p.elevation === 0),
+      ...SIGN_FOOTPRINTS,
+    ].map((p) => rectOf(p.at, p.footprint));
+    for (const x of VERTICAL_AISLES) {
+      const ys = WAYPOINTS.edges.flatMap(([from, to]) => {
+        const a = WAYPOINTS.nodes[from];
+        const b = WAYPOINTS.nodes[to];
+        return a?.x === x && b?.x === x ? [a.y, b.y] : [];
+      });
+      expect(ys.length, `aisle ${x}`).toBeGreaterThanOrEqual(6);
+      const [y0, y1] = [Math.min(...ys), Math.max(...ys)];
+      for (const r of floor.filter((r) => r.z0 < y1 && y0 < r.z1)) {
+        const gap = Math.max(r.x0 - x, x - r.x1);
+        expect(gap, `aisle ${x} ↔ ${r.x0}~${r.x1}`).toBeGreaterThanOrEqual(
+          BODY_HALF_WIDTH,
+        );
+      }
+    }
   });
 
   it("북쪽 벽 조각이 x 0~480을 빈틈없이 덮고 문 조각이 DOOR.x를 품는다", () => {

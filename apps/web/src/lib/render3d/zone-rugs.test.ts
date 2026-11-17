@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ZONE_COUNT, ZONE_ORIGINS } from "../render/office-layout.ts";
 import { TEAM_COLORS } from "../render/team-colors.ts";
 import { worldOf } from "../render/view-fit.ts";
+import { SIGN_FOOTPRINTS } from "./office-props.ts";
 import { buildZoneRugs } from "./zone-rugs.ts";
 
 describe("buildZoneRugs", () => {
@@ -23,6 +24,11 @@ describe("buildZoneRugs", () => {
       const center = worldOf({ x: origin.x + 63.5, y: origin.y + 33 });
       expect(mesh.position.x).toBeCloseTo(center.x);
       expect(mesh.position.z).toBeCloseTo(center.z);
+      // 구역 팻말도 깔개(책상 묶음)와 같은 가운데 x.
+      const sign = SIGN_FOOTPRINTS[zone];
+      expect(sign && worldOf(sign.at).x, `zone-sign-${zone}`).toBeCloseTo(
+        mesh.position.x,
+      );
       expect(mesh.material).toBeInstanceOf(MeshStandardMaterial);
       if (!(mesh.material instanceof MeshStandardMaterial)) return;
       expect(`#${mesh.material.color.getHexString()}`).toBe(
