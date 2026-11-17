@@ -84,7 +84,12 @@ it("창이 포커스를 잃으면(blur) 비활성 클래스, 다시 얻으면(fo
 });
 
 it("첫 렌더 땐 포커스가 없었어도 리스너를 붙일 때 포커스가 있으면 활성(숨긴 채 그린 뒤 보이는 창)", () => {
+  // useSyncExternalStore는 마운트 렌더 중에 getSnapshot을 두 번 연달아 불러 값이
+  // 안정적인지 본다(React 내부 점검, 구독과 무관) — 그 두 번은 같은 값(false)이어야
+  // "캐시 안 됨" 경고가 안 뜬다. 구독 뒤 효과(checkIfSnapshotChanged)가 다시 읽는
+  // 세 번째 호출부터 true로 바뀌어야 "구독 전에 지나간 focus"를 정확히 재현한다.
   vi.spyOn(document, "hasFocus")
+    .mockReturnValueOnce(false)
     .mockReturnValueOnce(false)
     .mockReturnValue(true);
   render(<AppTitleBar summary={[]} />);
