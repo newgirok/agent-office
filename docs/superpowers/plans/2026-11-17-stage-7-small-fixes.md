@@ -141,6 +141,26 @@
 - [ ] **Step 4: 통과 확인** — web test 전체 PASS, 출력에 경고 없음.
 - [ ] **Step 5: 커밋** — `fix(web): 장면 다시 만들 때 선택 테두리·칩 title 중복 없앰·이름표 값은 바뀔 때만 씀·에러 경계 테스트 출력 깨끗이`
 
+### Task B5: 리드는 팀 머리에 — 구역 자리 배치 다시 (설계 §3.6, 2026-11-17 추가)
+
+B3 뒤, B4(마무리 점검) 앞에 한다 — B4의 impeccable·스크린숏이 새 배치를 본다.
+
+**Files:**
+- Modify: `apps/web/src/lib/render/office-layout.ts` (`buildDesks`·`ZONE_SIGNS`·머리 주석), `apps/web/src/lib/render/office-paths.ts` (새 통로), `apps/web/src/lib/render3d/office-props.ts` (책상·의자·노트북, 리드 책상), `apps/web/src/lib/render3d/zone-rugs.ts` (깔개 가운데)
+- Test: `office-layout.test.ts`, `office-paths.test.ts`, `office-props.test.ts`, `zone-rugs.test.ts`, `path.test.ts`, `zone-slots.test.ts`, `zone-seating.test.ts`
+
+**Interfaces:** `DESKS: readonly Desk[]`(24개, `Desk.head`는 구역마다 하나), `SEATS_PER_ZONE = 6`, `ZONE_ORIGINS` 그대로. 좌표 값만 바뀐다.
+
+- [ ] **Step 1: 실패하는 테스트**
+  - 구역마다 머리 자리(`head`) 하나: 그 자리 x가 같은 구역 다른 자리 모두보다 작다(가장 서쪽), y는 그 구역 자리 y의 최소·최대 가운데 ±2.
+  - 멤버 5자리: 리드에 가까운 열 2자리(x 같음), 그 앞 열 3자리(x 같음, 가까운 열보다 동쪽), 각 열 안 y 간격이 같다.
+  - 모든 앉은 방향 `SEATED_FACING`(동쪽) 그대로, 리드 책상은 멤버 책상과 다른 가구 구성(테스트는 배치 목록에서 리드 책상 발자국이 멤버 책상보다 크거나 모델 조합이 다름).
+  - 기존 묶기 그대로 통과: 길 간선·문·구역 칸·쉼 칸을 막지 않음, 바닥 발자국끼리·팻말과 겹치지 않음, 세로 통로 여유 ≥ 6px, 팻말 가운데 = 깔개 가운데 = 책상 묶음 가운데(±1), 모든 자리가 문에서 길로 닿음.
+- [ ] **Step 2: 실패 확인** — `pnpm --filter @agent-office/web test -- office-layout office-paths office-props zone-rugs path zone-slots zone-seating` FAIL(새 테스트).
+- [ ] **Step 3: 구현** — 좌표는 가구 발자국으로 재서 정한다(설계 §3.6 빌더에게 맡김). 새 에셋 없음.
+- [ ] **Step 4: 확인** — web test 전체 PASS. 개발 서버 `?demo=all`·`?demo=cycle` 스크린숏(앱 모드 960×608·1920×1009): ① 구역마다 리드가 머리(서쪽 가운데)에 보이고 리드 책상이 구분됨 ② 앉은 얼굴·노트북 불빛 보임 ③ 걷는 사람이 책상을 뚫지 않음 ④ 이름표·말풍선이 읽힘(겹치면 고친다). SDD 작업 공간 `shots-B5/`.
+- [ ] **Step 5: 커밋** — `feat(web): 리드는 팀 머리에 — 구역 자리를 쐐기형 섬으로(리드 서쪽 가운데·멤버 2+3 벤치), 리드 책상 구분, 통로·팻말·깔개 맞춤`
+
 ### Task B4: 마무리 점검
 
 - [ ] **Step 1: impeccable 점검** — 이름표(리드·역할 밖), 기록 창 머리. P0·P1 0건, 휴리스틱 20/32 이상. P0·P1은 고친다.
