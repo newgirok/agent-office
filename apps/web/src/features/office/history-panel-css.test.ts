@@ -33,3 +33,10 @@ it(".head는 줄지 않고, .body가 줄어들며 넘치면 스크롤", () => {
   expect(body).toContain("min-height: 0;");
   expect(body).toContain("overflow-y: auto;");
 });
+
+it(".srOnly는 눈에만 숨긴다(display: none이 아님 — 화면 읽기 도구는 읽는다, 최종 리뷰 M4)", () => {
+  const body = ruleBody("srOnly");
+  expect(body).toContain("position: absolute;");
+  expect(body).toContain("clip-path: inset(50%);");
+  expect(body).not.toContain("display: none");
+});

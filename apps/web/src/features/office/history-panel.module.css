@@ -45,7 +45,7 @@
   flex: 1 1 auto;
 }
 
-/* .role·.folder는 JS가 가운데를 줄인다(history-panel.tsx `fitHeadText`) — 여기 overflow·
+/* .role·.folder는 JS가 가운데를 줄인다(history-head-text.tsx `HeadText`) — 여기 overflow·
    white-space는 아직 안 쟀을 때(처음 마운트 전)의 안전망만. */
 .role {
   font-weight: 600;
@@ -55,6 +55,17 @@
 
 .folder {
   overflow: hidden;
+  white-space: nowrap;
+}
+
+/* 줄인 머리 글 옆의 전체 글 — 눈에만 숨긴다(display: none이면 화면 읽기 도구도 못 읽는다,
+   최종 리뷰 M4 — app-title-bar.module.css `.long`과 같은 방식). */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 

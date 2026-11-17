@@ -150,8 +150,8 @@ function OfficeStage(props: {
       // 다음 장면은 숨은 팀이 바뀔 때만 알린다 — 지난 장면의 칩이 남지 않게 비운다.
       setHidden(NO_HIDDEN_TEAMS);
     };
-    // selectedKeyRef는 ref라 넣지 않는다 — 넣으면 선택이 바뀔 때마다 장면을 다시 만든다.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // history.selectedKeyRef는 useHistoryPanel 안 useRef라 늘 같은 객체(넣어도 장면은 그대로)인데 규칙이 못 알아본다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 다른 훅이 돌려준 안정 ref, deps엔 바뀌면 장면을 다시 만들 값만.
   }, [store, mode, history.onSelect]);
 
   // 기록 창이 열고 닫히거나 선택된 에이전트가 바뀌면 이름표의 선택 표시도 맞춘다.

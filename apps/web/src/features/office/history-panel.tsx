@@ -9,18 +9,17 @@
  * 머리의 역할·브랜치 글·프로젝트 이름은(설계 §3.4) CSS 끝 말줄임 대신 `middleEllipsis`로
  * 가운데를 줄인다. `.headText`는 테두리·패딩이 없어 `clientWidth`가 바로 글 칸 폭이라
  * 그것 하나만 잰다(`.role`·`.folder`는 같은 세로 flex 칸이라 폭이 같다). 아직 안 쟀으면
- * 원문 그대로, 줄였으면 `title`에 전체 이름.
+ * 원문 그대로, 줄였으면 `title`에 전체 이름(한 칸 그리기는 `history-head-text.tsx`).
  */
 
 import { useEffect, useLayoutEffect, useRef, useState, type JSX } from "react";
 import type { AgentView, Status } from "@agent-office/shared/screen";
 import type { HistoryLine } from "../../lib/office/agent-history.ts";
 import { relativeTime } from "../../lib/office/relative-time.ts";
-import { middleEllipsis } from "../../lib/render/middle-ellipsis.ts";
-import { OVERLAY_FONT_FAMILY } from "../../lib/render/overlay-font.ts";
 import { roleOf } from "../../lib/render/role.ts";
 import { teamColorOf } from "../../lib/render/team-colors.ts";
 import type { ScreenPoint } from "../../lib/render/view-fit.ts";
+import { HeadText } from "./history-head-text.tsx";
 import styles from "./history-panel.module.css";
 
 /** PRD 상태 표(docs/prd.md "2. 상태·활동 → 행동")의 낱말 그대로. */
@@ -48,32 +47,6 @@ const EMPTY_TEXT = "아직 기록이 없어요";
 
 /** 팀 구역이 없을 때(zone === null)의 머리 띠 색 — 진갈(이름표·말풍선 테두리와 같은 값). */
 const DEFAULT_ACCENT = "#2b1d1a";
-
-/** 머리 글(역할·브랜치, 프로젝트) 폭 재기 — `.panel` 글꼴(12px, `OVERLAY_FONT_FAMILY`),
- * `.role`은 굵게(600). `OffscreenCanvas`가 없으면(jsdom 등) 글자 수 × 7로 어림잡는다. */
-export function headTextMeasure(): (text: string, bold: boolean) => number {
-  const fallback = (text: string): number => text.length * 7;
-  if (typeof OffscreenCanvas === "undefined") return fallback;
-  const ctx = new OffscreenCanvas(1, 1).getContext("2d");
-  if (ctx === null) return fallback;
-  return (text, bold) => {
-    ctx.font = `${bold ? "600 " : ""}12px ${OVERLAY_FONT_FAMILY}`;
-    return ctx.measureText(text).width;
-  };
-}
-
-const measureHead = headTextMeasure();
-
-/** `width`가 안 쟀으면(0) 원문 그대로, 쟀으면 가운데 줄임. */
-function fitHeadText(
-  text: string,
-  width: number,
-  bold: boolean,
-): { fitted: string; truncated: boolean } {
-  if (!(width > 0)) return { fitted: text, truncated: false };
-  const fitted = middleEllipsis(text, width, (s) => measureHead(s, bold));
-  return { fitted, truncated: fitted !== text };
-}
 
 export interface PanelSize {
   readonly width: number;
@@ -185,8 +158,6 @@ export function HistoryPanel(props: {
   const accent = teamColorOf(zone)?.accent ?? DEFAULT_ACCENT;
   const ordered = [...lines].reverse(); // 최신이 위
   const fullRole = roleText(agent, role);
-  const roleFit = fitHeadText(fullRole, headWidth, true);
-  const folderFit = fitHeadText(agent.folder, headWidth, false);
 
   return (
     <div
@@ -200,18 +171,18 @@ export function HistoryPanel(props: {
       <div className={styles.head}>
         <span className={styles.accent} style={{ background: accent }} />
         <div ref={headTextRef} className={styles.headText}>
-          <span
+          <HeadText
+            text={fullRole}
+            width={headWidth}
+            bold
             className={styles.role}
-            title={roleFit.truncated ? fullRole : undefined}
-          >
-            {roleFit.fitted}
-          </span>
-          <span
+          />
+          <HeadText
+            text={agent.folder}
+            width={headWidth}
+            bold={false}
             className={styles.folder}
-            title={folderFit.truncated ? agent.folder : undefined}
-          >
-            {folderFit.fitted}
-          </span>
+          />
           <span className={styles.status}>{STATUS_WORD[agent.status]}</span>
         </div>
         <button

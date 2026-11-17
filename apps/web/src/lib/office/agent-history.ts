@@ -5,6 +5,9 @@
  * 바로 앞 줄과 글·`updatedAt`이 둘 다 같으면 더하지 않는다(다시 연결해 같은 행이
  * snapshot으로 다시 와도 두 번 쌓이지 않게 — 서버는 같은 행을 같은 `updatedAt`으로
  * 다시 보낸다). 글만 같고 `updatedAt`이 다르면(같은 명령을 두 번 돌림) 두 줄로 센다.
+ * 단 바로 앞 줄과 글이 같고 둘 다 기다림이면 `updatedAt`이 달라도 더하지 않는다 — 같은
+ * 기다림이 이어진 것이다(질문 창 하나에 PreToolUse·PermissionRequest, 승인 창 하나에
+ * PermissionRequest·Notification이 같은 글로 연달아 온다, 최종 리뷰 Ruling 6).
  * 뒤에 올 기록 창(클릭으로 열기)이 읽을 자료다.
  */
 
@@ -50,7 +53,8 @@ export function recordAgents(
       existing !== undefined &&
       last !== undefined &&
       last.text === text &&
-      last.at === agent.updatedAt
+      (last.at === agent.updatedAt ||
+        (last.status === "waiting" && agent.status === "waiting"))
     ) {
       next.set(agent.key, existing);
       continue;
