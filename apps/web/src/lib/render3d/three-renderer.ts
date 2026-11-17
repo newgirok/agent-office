@@ -147,8 +147,8 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
     assets = loaded;
     furniture = buildFurniture(loaded.furniture, PROPS);
     scene.add(furniture.group);
-    // 모니터 모델이 없으면 화면만 떠 있지 않게 뺀다.
-    if (loaded.furniture.has("computer-screen")) scene.add(screens.group);
+    // 노트북 모델이 없으면 불빛만 떠 있지 않게 뺀다.
+    if (loaded.furniture.has("laptop")) scene.add(screens.group);
     pool = createCharacterPool(people, (frame) =>
       createCharacterView(sourceFor(loaded, frame.look), loaded.clips, {
         reducedMotion,

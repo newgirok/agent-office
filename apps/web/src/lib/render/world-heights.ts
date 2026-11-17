@@ -12,7 +12,7 @@ import { TILE } from "./office-layout.ts";
 /** Kenney Furniture Kit GLB 1단위 → 월드 단위(가구 모두 같은 배율). */
 export const FURNITURE_SCALE = 2.4;
 
-/** 책상 윗면 — 모니터·키보드가 놓이는 높이(GLB 책상 높이 0.384 × 배율). */
+/** 책상 윗면 — 노트북이 놓이는 높이(GLB 책상 높이 0.384 × 배율). */
 export const DESK_TOP_HEIGHT = 0.384 * FURNITURE_SCALE;
 
 /**

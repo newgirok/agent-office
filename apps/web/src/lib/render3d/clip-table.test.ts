@@ -66,8 +66,8 @@ describe("POSE_CLIPS·resolveClip", () => {
 });
 
 describe("poseYaw", () => {
-  it("책상에 앉으면 화면 쪽(서쪽), 걷기는 걷는 쪽", () => {
-    expect(poseYaw("sit-type", SEAT)).toBe(facingYaw("west"));
+  it("책상에 앉으면 화면 쪽(동쪽 — 카메라 쪽), 걷기는 걷는 쪽", () => {
+    expect(poseYaw("sit-type", SEAT)).toBe(facingYaw("east"));
     expect(poseYaw("walk-up", SEAT)).toBe(Math.PI);
     expect(poseYaw("walk-down", SEAT)).toBe(0);
     expect(poseYaw("walk-left", SEAT)).toBe(facingYaw("west"));

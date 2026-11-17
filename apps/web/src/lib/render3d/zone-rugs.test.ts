@@ -20,7 +20,7 @@ describe("buildZoneRugs", () => {
       const mesh = meshes.find((m) => m.name === `zone-rug-${zone}`);
       expect(mesh, `zone-rug-${zone}`).toBeDefined();
       if (mesh === undefined) return;
-      const center = worldOf({ x: origin.x + 52.5, y: origin.y + 33 });
+      const center = worldOf({ x: origin.x + 63.5, y: origin.y + 33 });
       expect(mesh.position.x).toBeCloseTo(center.x);
       expect(mesh.position.z).toBeCloseTo(center.z);
       expect(mesh.material).toBeInstanceOf(MeshStandardMaterial);

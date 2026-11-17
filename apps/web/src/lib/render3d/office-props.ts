@@ -62,10 +62,15 @@ export interface Prop {
   readonly blocks: boolean;
 }
 
-/** 앉은 사람이 보는 쪽 — 책상·모니터·키보드는 자리 서쪽, 화면은 동쪽(카메라 쪽). */
-export const SEATED_FACING: Facing = "west";
-/** 모니터 가운데 = 자리 + 이 값(논리 px). */
-export const MONITOR_OFFSET: Point = { x: -18, y: 0 };
+/**
+ * 앉은 사람이 보는 쪽 — 카메라(남동) 쪽인 동쪽이라 얼굴이 3/4 정면으로 보인다. 책상·노트북은
+ * 자리 동쪽, 노트북 화면은 사람(서쪽)을 보고 뚜껑 뒷면이 카메라 쪽(상태색 불빛).
+ */
+export const SEATED_FACING: Facing = "east";
+/** 노트북(책상 모니터) 상자 가운데 = 자리 + 이 값(논리 px) — 자판이 손(자리 + 9) 밑에 온다. */
+export const MONITOR_OFFSET: Point = { x: 13, y: 0 };
+/** 노트북 배율 — 가구 배율의 1.5배. 인형 비율 캐릭터 손에 맞고, 뚜껑 뒷면 불빛이 보일 만큼. */
+export const LAPTOP_SCALE = FURNITURE_SCALE * 1.5;
 
 /** GLB 바닥 크기(x, z) — 앞면 +z 기준, 키트 파일에서 잰 값. */
 const BASE = {
@@ -75,11 +80,10 @@ const BASE = {
   "cardboard-box-open": [0.372, 0.212],
   "chair-cushion": [0.2, 0.2],
   "chair-desk": [0.335, 0.314],
-  "computer-keyboard": [0.282, 0.118],
-  "computer-screen": [0.393, 0.104],
   desk: [0.734, 0.392],
   "kitchen-bar": [0.43, 0.21],
   "kitchen-coffee-machine": [0.19, 0.24],
+  laptop: [0.264, 0.24],
   "lounge-sofa": [0.98, 0.41],
   "potted-plant": [0.212, 0.241],
   "rug-rectangle": [1.57, 0.92],
@@ -129,13 +133,16 @@ function shift(p: Point, dx: number, dy = 0): Point {
   return { x: p.x + dx, y: p.y + dy };
 }
 
+/** 자리 + 책상 — 책상 앞면·노트북 자판은 사람(서쪽)을 본다. */
 function deskSet(seat: Point): Prop[] {
-  const onDesk = { elevation: DESK_TOP_HEIGHT, blocks: false };
   return [
     place("chair-desk", seat, SEATED_FACING, { blocks: false }),
-    place("desk", shift(seat, -14), "east"),
-    place("computer-screen", shift(seat, MONITOR_OFFSET.x), "east", onDesk),
-    place("computer-keyboard", shift(seat, -9), "east", onDesk),
+    place("desk", shift(seat, 14), "west"),
+    place("laptop", shift(seat, MONITOR_OFFSET.x, MONITOR_OFFSET.y), "west", {
+      scale: LAPTOP_SCALE,
+      elevation: DESK_TOP_HEIGHT,
+      blocks: false,
+    }),
   ];
 }
 

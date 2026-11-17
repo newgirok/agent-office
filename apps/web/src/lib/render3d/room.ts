@@ -99,7 +99,7 @@ function buildBase(): Mesh {
   return base;
 }
 
-/** 방 가운데를 향하는 방향광 — `direction`은 가운데에서 빛 쪽(시제품 값). */
+/** 방 가운데를 향하는 방향광 — `direction`은 가운데에서 빛 쪽. */
 function directional(
   color: string,
   intensity: number,
@@ -118,9 +118,14 @@ function directional(
   return light;
 }
 
-/** 해 — 그림자 카메라가 방 전체(벽 높이까지)를 덮는다. */
+/**
+ * 해 — 높이, 남쪽(조금 동쪽)에서(6단계, 시제품 [5, 10, 4]·2.6에서 바꿈). 윗면(바닥·책상)이 가장 밝고,
+ * 남쪽을 보는 면(북쪽 벽·책상 남쪽 면)이 그다음, 동쪽을 보는 면(서쪽 벽·책상 동쪽 면)이
+ * 가장 어둡게 — 시제품 값은 두 옆면이 같은 밝기라 면이 평평해 보였다.
+ * 그림자 카메라가 방 전체(벽 높이까지)를 덮는다.
+ */
 function buildSun(): DirectionalLight {
-  const sun = directional("#ffe0b8", 2.6, [5, 10, 4], 30);
+  const sun = directional("#ffe0b8", 3, [1, 3, 2], 30);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   // 바닥 대각선 반(약 17.5) + 벽·받침 여유.
@@ -144,9 +149,10 @@ export function buildRoom(): Group {
   const room = new Group();
   room.add(buildFloor(), buildBase());
 
-  room.add(new HemisphereLight("#fff1dc", "#5a4a3e", 1.15));
+  // 하늘빛·보조광은 시제품(1.15·0.45, 땅 #5a4a3e)보다 낮춰 해가 만든 면 차이를 덜 지운다.
+  room.add(new HemisphereLight("#fff1dc", "#4a3c34", 0.95));
   const sun = buildSun();
-  const fill = directional("#b9cdf5", 0.45, [-6, 5, 8], 30);
+  const fill = directional("#b9cdf5", 0.35, [-6, 5, 8], 30);
   // 방향광의 target은 장면에 있어야 행렬이 갱신된다.
   room.add(sun, sun.target, fill, fill.target);
   return room;
