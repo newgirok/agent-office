@@ -119,3 +119,38 @@ it("이름표에 밀린 말풍선이 순위대로 다른 말풍선과도 겹치�
   expect(result.get("a")?.anchor).toEqual({ x: 188, align: "start" });
   expect(result.get("b")?.anchor).toEqual({ x: 388, align: "start" });
 });
+
+it("막힘은 이름표를 피할 자리가 없으면 이름표 검사만 풀어 보인다(Ruling 8) — 같은 조건 일함은 숨김", () => {
+  const under: LabelObstacle = {
+    key: "z",
+    x: 195,
+    y: 86,
+    width: 10,
+    height: 16,
+  };
+  const failed = req({ rank: 1, height: bubbleBoxHeight("failed") });
+  expect(layout([failed], [under]).get("a")?.anchor).toEqual({
+    x: 200,
+    align: "center",
+  });
+  expect(layout([req()], [under]).has("a")).toBe(false);
+});
+
+it("막힘도 말풍선끼리 겹침 규칙은 그대로 — 앞 말풍선과 세 후보가 다 겹치면 숨는다(억지로 두지 않음)", () => {
+  const under: LabelObstacle = {
+    key: "z",
+    x: 195,
+    y: 86,
+    width: 10,
+    height: 16,
+  };
+  const waiting = req({
+    key: "w",
+    rank: 0,
+    height: bubbleBoxHeight("waiting"),
+  });
+  const failed = req({ rank: 1, height: bubbleBoxHeight("failed") });
+  const result = layout([waiting, failed], [under]);
+  expect(result.has("w")).toBe(true);
+  expect(result.has("a")).toBe(false);
+});

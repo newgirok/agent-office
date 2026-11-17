@@ -6,6 +6,8 @@
  * 매 틱 레이아웃을 읽지 않는다(S5 전역 제약). 보이는 이웃 이름표 상자도 이미 놓인 말풍선과
  * 같은 장애물이다(같은 후보 순서·최소 간격 — 최종 리뷰 Ruling 7, 설계 §3.6 "이름표·말풍선이
  * 서로 덮어 못 읽게 되지 않음"). 주인 자신의 이름표는 빼고, 억지로 두는 기다림은 그대로 겹친다.
+ * 막힘(rank 1)은 이유 글이 말풍선에만 보여 이름표 때문에 숨지 않는다 — 이름표를 피할 자리가
+ * 없으면 이름표 검사만 풀어 다시 고른다(말풍선끼리 규칙은 그대로, Ruling 8).
  */
 
 import type { Status } from "@agent-office/shared/screen";
@@ -155,6 +157,25 @@ function bubbleBox(at: Anchor, req: BubbleRequest): Rect {
   return boxFromAnchor(at, req.width, req.head - req.height, req.height);
 }
 
+/** 후보를 차례로 — 사무실 안, 놓인 말풍선과 최소 간격, (`avoidLabels`면) 이웃 이름표와
+ * 최소 간격을 모두 지키는 첫 자리. 없으면 null. */
+function pick(
+  req: BubbleRequest,
+  candidates: readonly Anchor[],
+  placedBoxes: readonly Rect[],
+  officeWidth: number,
+  labels: readonly LabelObstacle[] | null,
+): { readonly at: Anchor; readonly box: Rect } | null {
+  for (const at of candidates) {
+    const box = bubbleBox(at, req);
+    if (!inBounds(box, officeWidth)) continue;
+    if (placedBoxes.some((p) => tooClose(box, p))) continue;
+    if (labels !== null && nearLabel(box, req.key, labels)) continue;
+    return { at, box };
+  }
+  return null;
+}
+
 export function layoutBubbles(
   requests: readonly BubbleRequest[],
   options: {
@@ -174,14 +195,9 @@ export function layoutBubbles(
 
   for (const req of ordered) {
     const candidates = candidatesFor(req.x, maxWidth, officeWidth);
-    let picked: { readonly at: Anchor; readonly box: Rect } | null = null;
-    for (const at of candidates) {
-      const box = bubbleBox(at, req);
-      if (!inBounds(box, officeWidth)) continue;
-      if (placedBoxes.some((p) => tooClose(box, p))) continue;
-      if (nearLabel(box, req.key, labels)) continue;
-      picked = { at, box };
-      break;
+    let picked = pick(req, candidates, placedBoxes, officeWidth, labels);
+    if (picked === null && req.rank === 1) {
+      picked = pick(req, candidates, placedBoxes, officeWidth, null);
     }
     if (picked === null) {
       if (req.rank !== 0 || !forceWaiting) continue; // 억지로 둘 기다림이 아니면 숨긴다.
