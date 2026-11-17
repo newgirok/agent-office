@@ -81,8 +81,15 @@
    480×320(칩 영역 약 191px, 긴 글 셋이면 214px로 넘쳐 잘림) 스크린숏으로 잡았다 — 480은
    짧은 글(셋 합 약 98px)로 줄어야 안 잘린다(playwright 측정, shots-B5 참고). */
 @container titleChips (max-width: 200px) {
+  /* 긴 글은 눈에만 숨긴다(display: none이면 화면 읽기 도구도 못 읽는다) — 짧은 글은
+     aria-hidden이라 화면 읽기 도구는 늘 긴 글을 읽는다. */
   .long {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .short {
     display: inline;

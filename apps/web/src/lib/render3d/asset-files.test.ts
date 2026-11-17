@@ -58,6 +58,13 @@ function fileOfUrl(url: string): string {
   return join(ROOT, decodeURIComponent(rel));
 }
 
+/** 폴더에 남아 있지만 읽지 않는 파일 — 6단계에서 노트북으로 바꾼 모니터·키보드.
+ * 파일과 에셋 대장 정리는 머지 뒤 문서 단계에서 정한다. */
+const KEPT_UNUSED = [
+  join("furniture", "computer-keyboard.glb"),
+  join("furniture", "computer-screen.glb"),
+];
+
 const files = listFiles(ROOT);
 const models = files.filter((file) => MODEL_EXTENSIONS.includes(extname(file)));
 const characterUrls = [...new Set(CHARACTER_LOOKS.map((look) => look.model))];
@@ -127,7 +134,7 @@ describe("office-3d 에셋 파일", () => {
     }
   });
 
-  it("manifest URL은 모두 폴더의 파일이고, 폴더의 모델·텍스처는 모두 manifest가 쓴다", () => {
+  it("manifest URL은 모두 폴더의 파일이고, 폴더의 모델·텍스처는 (남겨 둔 것 빼고) 모두 manifest가 쓴다", () => {
     const used = new Set(manifestUrls.map(fileOfUrl));
     for (const file of used) expect(existsSync(file), file).toBe(true);
     const referencedBins = models.flatMap((model) =>
@@ -139,7 +146,9 @@ describe("office-3d 에셋 파일", () => {
     const leftovers = files.filter(
       (file) => FILE_EXTENSIONS.includes(extname(file)) && !used.has(file),
     );
-    expect(leftovers.map((file) => relative(ROOT, file))).toEqual([]);
+    expect(leftovers.map((file) => relative(ROOT, file)).sort()).toEqual(
+      KEPT_UNUSED,
+    );
   });
 
   it("외형이 8가지 이상", () => {

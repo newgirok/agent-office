@@ -77,10 +77,13 @@ it("어느 컨테이너 쿼리 단계에서도 .chipWaiting은 숨기지 않는�
   }
 });
 
-it("짧은 글 단계(더 넓은 문턱)에서 .long을 숨기고 .short을 보인다", () => {
+it("짧은 글 단계(더 넓은 문턱)에서 .long을 눈에만 숨기고(화면 읽기 도구는 읽음) .short을 보인다", () => {
   const queries = containerQueries();
   const widest = queries.reduce((a, b) => (a.maxWidth > b.maxWidth ? a : b));
-  expect(widest.body).toMatch(/\.long\s*{[^}]*display:\s*none;/);
+  const long = /\.long\s*{([^}]*)}/.exec(widest.body)?.[1] ?? "";
+  expect(long).not.toMatch(/display:\s*none;/); // display: none이면 읽지도 않는다
+  expect(long).toContain("position: absolute;");
+  expect(long).toContain("clip-path: inset(50%);");
   expect(widest.body).toMatch(/\.short\s*{[^}]*display:\s*inline;/);
 });
 

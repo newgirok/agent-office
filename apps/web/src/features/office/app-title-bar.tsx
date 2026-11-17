@@ -114,10 +114,13 @@ export function AppTitleBar(props: {
               key={part.kind}
               className={`${styles.chip ?? ""} ${CHIP_CLASS[part.kind] ?? ""}`}
               title={part.text}
-              aria-label={part.text}
             >
+              {/* 역할 없는 span의 aria-label은 화면 읽기 도구가 무시한다 — 긴 글을 늘 읽히고
+                  (짧은 글 단계에선 CSS로 눈에만 숨김) 짧은 글은 읽지 않게 한다. */}
               <span className={styles.long}>{part.text}</span>
-              <span className={styles.short}>{part.short}</span>
+              <span className={styles.short} aria-hidden="true">
+                {part.short}
+              </span>
             </span>
           ))}
         </span>

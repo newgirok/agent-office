@@ -16,7 +16,7 @@ function chipsOf(status: HTMLElement): HTMLElement[] {
   );
 }
 
-it("칩마다 긴 글·짧은 글 두 span, 자식은 텍스트 노드뿐(S5), kind별 클래스, title·aria-label은 긴 글", () => {
+it("칩마다 긴 글·짧은 글 두 span, 자식은 텍스트 노드뿐(S5), kind별 클래스, title은 긴 글·짧은 글은 읽지 않음", () => {
   render(
     <AppTitleBar
       summary={[
@@ -43,7 +43,9 @@ it("칩마다 긴 글·짧은 글 두 span, 자식은 텍스트 노드뿐(S5), k
     const part = expected[i];
     if (part === undefined) throw new Error("fixture 길이 불일치");
     expect(chip.getAttribute("title")).toBe(part.text);
-    expect(chip.getAttribute("aria-label")).toBe(part.text);
+    // 역할 없는 span의 aria-label은 화면 읽기 도구가 무시한다(ARIA 1.2) — 대신 긴 글을 읽히고
+    // 짧은 글은 숨긴다(짧은 글 단계에서 긴 글은 CSS로 눈에만 숨김, app-title-bar-css.test).
+    expect(chip.hasAttribute("aria-label")).toBe(false);
     const inner = [...chip.children].filter(
       (el): el is HTMLElement => el instanceof HTMLElement,
     );
@@ -53,7 +55,9 @@ it("칩마다 긴 글·짧은 글 두 span, 자식은 텍스트 노드뿐(S5), k
       expect(span.childNodes[0]?.nodeType).toBe(Node.TEXT_NODE);
     }
     expect(inner[0]?.textContent).toBe(part.text);
+    expect(inner[0]?.hasAttribute("aria-hidden")).toBe(false);
     expect(inner[1]?.textContent).toBe(part.short);
+    expect(inner[1]?.getAttribute("aria-hidden")).toBe("true");
   });
   expect(chips[0]?.className).toContain(styles.chipWaiting);
   expect(chips[1]?.className).toContain(styles.chipFailed);

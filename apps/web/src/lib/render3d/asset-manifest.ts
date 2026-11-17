@@ -14,8 +14,6 @@ import cardboardBoxOpenUrl from "../../assets/office-3d/furniture/cardboard-box-
 import chairCushionUrl from "../../assets/office-3d/furniture/chair-cushion.glb?url";
 import chairDeskUrl from "../../assets/office-3d/furniture/chair-desk.glb?url";
 import coatRackStandingUrl from "../../assets/office-3d/furniture/coat-rack-standing.glb?url";
-import computerKeyboardUrl from "../../assets/office-3d/furniture/computer-keyboard.glb?url";
-import computerScreenUrl from "../../assets/office-3d/furniture/computer-screen.glb?url";
 import deskUrl from "../../assets/office-3d/furniture/desk.glb?url";
 import kitchenBarUrl from "../../assets/office-3d/furniture/kitchen-bar.glb?url";
 import kitchenCabinetUrl from "../../assets/office-3d/furniture/kitchen-cabinet.glb?url";
@@ -71,8 +69,6 @@ export type FurnitureModel =
   | "chair-cushion"
   | "chair-desk"
   | "coat-rack-standing"
-  | "computer-keyboard"
-  | "computer-screen"
   | "desk"
   | "kitchen-bar"
   | "kitchen-cabinet"
@@ -104,8 +100,6 @@ export const FURNITURE_URLS: Readonly<Record<FurnitureModel, string>> = {
   "chair-cushion": chairCushionUrl,
   "chair-desk": chairDeskUrl,
   "coat-rack-standing": coatRackStandingUrl,
-  "computer-keyboard": computerKeyboardUrl,
-  "computer-screen": computerScreenUrl,
   desk: deskUrl,
   "kitchen-bar": kitchenBarUrl,
   "kitchen-cabinet": kitchenCabinetUrl,
