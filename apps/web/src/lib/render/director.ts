@@ -32,7 +32,7 @@ import { labelLeads } from "./lead-label.ts";
 import { REST_SLOTS } from "./office-layout.ts";
 import { poseFor } from "./pose-for.ts";
 import { createRestSlots, wantsRest } from "./rest.ts";
-import { roleOf } from "./role.ts";
+import { roleLabelFallback, roleOf } from "./role.ts";
 import { createZoneSlots } from "./zone-slots.ts";
 import type { OfficeBoard, Seat, TeamState } from "./team-seating.ts";
 import {
@@ -156,7 +156,7 @@ export function createDirector(options: {
       roleIcon: role.icon,
       lead: c.target.agentId === null,
       leaving,
-      labelFallback: null,
+      labelFallback: roleLabelFallback(c.target),
       updatedAt: c.target.updatedAt,
     };
   }

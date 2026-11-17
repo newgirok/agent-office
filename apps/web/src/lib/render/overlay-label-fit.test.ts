@@ -24,17 +24,19 @@ import { fitView } from "./view-fit.ts";
 const charWidth = (text: string): number => Array.from(text).length * 10;
 
 describe("createLabelFitter", () => {
-  it("칸에 맞는 글은 그대로", () => {
+  it("칸에 맞는 글은 그대로, fellBack은 false", () => {
     const measure = vi.fn(charWidth);
     const fitter = createLabelFitter(measure);
-    expect(fitter.fit("a", "짧음", 100, "working")).toBe("짧음");
+    const result = fitter.fit("a", "짧음", 100, "working");
+    expect(result.text).toBe("짧음");
+    expect(result.fellBack).toBe(false);
   });
 
   it("칸보다 길면 …를 품고 앞·뒤가 원문, 잰 폭 ≤ 칸 폭", () => {
     const fitter = createLabelFitter(charWidth);
     const label = "abcdefghij";
     const boxWidthPx = 52; // 글 칸 = 52 - LABEL_BOX_INSET_PX(12) = 40px
-    const text = fitter.fit("a", label, boxWidthPx, "working");
+    const { text } = fitter.fit("a", label, boxWidthPx, "working");
 
     expect(text).toContain("…");
     expect(text).not.toBe(label);
@@ -85,27 +87,37 @@ describe("createLabelFitter", () => {
 });
 
 describe("createLabelFitter — fallback(줄인 뒤 원문 글자 묶음 6개 미만 남으면 대체)", () => {
-  it("줄인 뒤 원문이 6글자 이상 남으면 fallback을 안 쓴다", () => {
+  it("줄인 뒤 원문이 6글자 이상 남으면 fallback을 안 쓴다 — fellBack은 false", () => {
     const fitter = createLabelFitter(charWidth);
     // 칸 100(가용 88) — "office-3d"(9글자) 중 6글자 이상 남을 만큼 넉넉하다.
-    const text = fitter.fit("a", "office-3d", 100, "working", "리드 1");
-    expect(text).toContain("…");
-    const [head = "", tail = ""] = text.split("…");
+    const result = fitter.fit("a", "office-3d", 100, "working", "리드 1");
+    expect(result.text).toContain("…");
+    expect(result.fellBack).toBe(false);
+    const [head = "", tail = ""] = result.text.split("…");
     expect(head.length + tail.length).toBeGreaterThanOrEqual(6);
   });
 
-  it("줄인 뒤 원문이 6글자 미만만 남으면 fallback 글로 바꿔 돌려준다", () => {
+  it("줄인 뒤 원문이 6글자 미만만 남으면 fallback 글로 바꿔 돌려준다 — fellBack은 true", () => {
     const fitter = createLabelFitter(charWidth);
     // 칸 52(가용 40) — 원문이 3글자만 남는다(6 미만).
-    const text = fitter.fit("a", "office-3d", 52, "working", "리드 1");
-    expect(text).toBe("리드 1");
+    const result = fitter.fit("a", "office-3d", 52, "working", "리드 1");
+    expect(result.text).toBe("리드 1");
+    expect(result.fellBack).toBe(true);
   });
 
-  it("fallback이 없으면(undefined) 원문을 그대로 줄인다", () => {
+  it("fallbackText — fellBack이 false여도 fallback을 같은 칸에 맞춘 글을 함께 돌려준다(재측정 없는 구역 두 번째 단계가 읽는 값)", () => {
     const fitter = createLabelFitter(charWidth);
-    const text = fitter.fit("a", "office-3d", 52, "working");
-    expect(text).not.toBe("리드 1");
-    expect(text).toContain("…");
+    const result = fitter.fit("a", "office-3d", 100, "working", "리드 1");
+    expect(result.fellBack).toBe(false);
+    expect(result.fallbackText).toBe("리드 1");
+  });
+
+  it("fallback이 없으면(undefined) 원문을 그대로 줄이고, fallbackText는 null", () => {
+    const fitter = createLabelFitter(charWidth);
+    const result = fitter.fit("a", "office-3d", 52, "working");
+    expect(result.text).not.toBe("리드 1");
+    expect(result.text).toContain("…");
+    expect(result.fallbackText).toBeNull();
   });
 
   it("key·글·칸 폭·상태가 같아도 fallback이 바뀌면 다시 잰다", () => {
@@ -115,6 +127,21 @@ describe("createLabelFitter — fallback(줄인 뒤 원문 글자 묶음 6개 �
     const callsAfterFirst = measure.mock.calls.length;
     fitter.fit("a", "office-3d", 52, "working", "리드 2");
     expect(measure.mock.calls.length).toBeGreaterThan(callsAfterFirst);
+  });
+
+  it("역할 표 밖 이름 fallback(앞 6글자 + …)도 칸에 맞으면 더 안 줄고 그대로(설계 §3.2) — 꼬리 쪽 글자만 비싼 가짜 측정기로, 원문은 떨어지고 fallback은 그대로 드는 경우", () => {
+    // "custom-worker"의 keep(6)은 꼬리에 넓은 "k","e","r"이 들어가 칸(100)을
+    // 넘지만(130), fallback "custom…"은 앞 6글자(좁은 글자)만 써서 그대로 든다(70).
+    const wideTail = (text: string): number =>
+      Array.from(text).reduce(
+        (sum, ch) => sum + (ch === "k" || ch === "e" || ch === "r" ? 30 : 10),
+        0,
+      );
+    const fitter = createLabelFitter(wideTail);
+    // boxWidthPx 112 - inset(working, 12) = 가용 100.
+    const result = fitter.fit("a", "custom-worker", 112, "working", "custom…");
+    expect(result.fellBack).toBe(true);
+    expect(result.text).toBe("custom…");
   });
 });
 
@@ -136,9 +163,9 @@ describe("createLabelFitter — 상태별 글꼴·여백(.waiting 굵게, 상태
   it("일하는 중은 그대로, 기다림은 굵은 글꼴로 재서 13px 여백 안에 줄인다", () => {
     const measure = vi.fn(boldAware);
     const fitter = createLabelFitter(measure);
-    expect(fitter.fit("a", LABEL, BOX, "working")).toBe(LABEL);
+    expect(fitter.fit("a", LABEL, BOX, "working").text).toBe(LABEL);
 
-    const text = fitter.fit("b", LABEL, BOX, "waiting");
+    const { text } = fitter.fit("b", LABEL, BOX, "waiting");
     expect(text).toContain("…");
     expect(boldAware(text, true)).toBeLessThanOrEqual(
       BOX - labelBoxInset("waiting"),
@@ -149,7 +176,7 @@ describe("createLabelFitter — 상태별 글꼴·여백(.waiting 굵게, 상태
   it("막힘은 굵지 않게 재지만 여백 하나 더(13) — 100px 글이 99px 칸에 줄어든다", () => {
     const measure = vi.fn(boldAware);
     const fitter = createLabelFitter(measure);
-    const text = fitter.fit("a", LABEL, BOX, "failed");
+    const { text } = fitter.fit("a", LABEL, BOX, "failed");
     expect(text).toContain("…");
     expect(boldAware(text, false)).toBeLessThanOrEqual(BOX - 13);
     expect(measure.mock.calls.every(([, bold]) => !bold)).toBe(true);
@@ -157,9 +184,9 @@ describe("createLabelFitter — 상태별 글꼴·여백(.waiting 굵게, 상태
 
   it("같은 key·글·칸 폭이어도 상태가 바뀌면 다시 맞춘다", () => {
     const fitter = createLabelFitter(boldAware);
-    expect(fitter.fit("a", LABEL, BOX, "working")).toBe(LABEL);
-    expect(fitter.fit("a", LABEL, BOX, "waiting")).toContain("…");
-    expect(fitter.fit("a", LABEL, BOX, "working")).toBe(LABEL);
+    expect(fitter.fit("a", LABEL, BOX, "working").text).toBe(LABEL);
+    expect(fitter.fit("a", LABEL, BOX, "waiting").text).toContain("…");
+    expect(fitter.fit("a", LABEL, BOX, "working").text).toBe(LABEL);
   });
 
   it("같은 상태를 반복하면 측정 0", () => {
@@ -212,9 +239,9 @@ describe("overlay.ts에 걸린 이름표 줄임", () => {
     };
   }
 
-  function labelOf(): HTMLElement {
+  function labelOf(key = "a"): HTMLElement {
     const el = container.querySelector<HTMLElement>(
-      '[data-key="a"][data-part="label"]',
+      `[data-key="${key}"][data-part="label"]`,
     );
     if (el === null) throw new Error("이름표가 없다");
     return el;
@@ -295,5 +322,149 @@ describe("overlay.ts에 걸린 이름표 줄임", () => {
     );
 
     expect(labelOf().textContent).toBe("리드 1");
+  });
+
+  describe("같은 구역 리드 이름표는 한 방식으로(설계 §3.1)", () => {
+    it("같은 구역 리드 둘, 하나만 칸이 좁아 떨어지면 둘 다 리드 번호로", () => {
+      const labelMeasure = vi.fn(charWidth);
+      overlay = createOverlay(container, { labelMeasure });
+      overlay.update(
+        [
+          // 같은 구역(zoneOfDesk(0) === zoneOfDesk(1) === 0). "office-3d"는
+          // 이 칸·측정기에서 혼자 떨어지는 길이(위 테스트와 같다), "ab"는 짧아
+          // 그대로 들어간다 — §0이 말한 "main과 리드 2로 섞이는" 바로 그 모양.
+          frame({
+            key: "a",
+            deskId: 0,
+            label: "office-3d",
+            labelFallback: "리드 1",
+          }),
+          frame({ key: "b", deskId: 1, label: "ab", labelFallback: "리드 2" }),
+        ],
+        fitView(960, 576),
+      );
+
+      expect(labelOf("a").textContent).toBe("리드 1");
+      expect(labelOf("b").textContent).toBe("리드 2");
+    });
+
+    it("둘 다 6글자 이상 남으면(아무도 안 떨어지면) 꼬리 그대로", () => {
+      const labelMeasure = vi.fn(charWidth);
+      overlay = createOverlay(container, { labelMeasure });
+      overlay.update(
+        [
+          frame({ key: "a", deskId: 0, label: "ab", labelFallback: "리드 1" }),
+          frame({ key: "b", deskId: 1, label: "cd", labelFallback: "리드 2" }),
+        ],
+        fitView(960, 576),
+      );
+
+      expect(labelOf("a").textContent).toBe("ab");
+      expect(labelOf("b").textContent).toBe("cd");
+    });
+
+    it("다른 구역 리드는 영향 없음 — 같은 틱에 한쪽 구역만 떨어져도 다른 구역은 그대로", () => {
+      const labelMeasure = vi.fn(charWidth);
+      overlay = createOverlay(container, { labelMeasure });
+      overlay.update(
+        [
+          frame({
+            key: "a",
+            deskId: 0,
+            label: "office-3d",
+            labelFallback: "리드 1",
+          }),
+          // deskId 6 → zoneOfDesk(6) === 1(다른 구역).
+          frame({ key: "b", deskId: 6, label: "ab", labelFallback: "리드 1" }),
+        ],
+        fitView(960, 576),
+      );
+
+      expect(labelOf("a").textContent).toBe("리드 1");
+      expect(labelOf("b").textContent).toBe("ab");
+    });
+
+    it("같은 틱을 두 번 돌려도 측정 횟수가 늘지 않는다(두 번째 단계는 캐시만 읽음)", () => {
+      const labelMeasure = vi.fn(charWidth);
+      overlay = createOverlay(container, { labelMeasure });
+      const fit = fitView(960, 576);
+      const frames = [
+        frame({
+          key: "a",
+          deskId: 0,
+          label: "office-3d",
+          labelFallback: "리드 1",
+        }),
+        frame({ key: "b", deskId: 1, label: "ab", labelFallback: "리드 2" }),
+      ];
+
+      overlay.update(frames, fit);
+      const callsAfterFirst = labelMeasure.mock.calls.length;
+      overlay.update(frames, fit);
+
+      expect(labelMeasure.mock.calls.length).toBe(callsAfterFirst);
+      expect(labelOf("a").textContent).toBe("리드 1");
+      expect(labelOf("b").textContent).toBe("리드 2");
+    });
+  });
+
+  describe("역할 표 밖 이름도 44칸(설계 §3.2)", () => {
+    it("labelFallback이 있으면 서브에이전트도 칸 44×scale, 들어가면 원문 그대로", () => {
+      const labelMeasure = vi.fn(charWidth);
+      overlay = createOverlay(container, { labelMeasure });
+      const fit = fitView(960, 576);
+      overlay.update(
+        [
+          frame({
+            key: "a",
+            lead: false,
+            label: "cw",
+            labelFallback: "cw…",
+          }),
+        ],
+        fit,
+      );
+
+      const box = Number(labelOf().style.maxWidth.replace("px", ""));
+      expect(box).toBe(
+        Math.round(LEAD_BRANCH_LABEL_MAX_LOGICAL * fit.logicalScale),
+      );
+      expect(labelOf().textContent).toBe("cw");
+    });
+
+    it("칸이 좁으면(원문 6글자 미만만 남으면) 원문 대신 fallback이 든다 — 글자별 칸이 같은 가짜 측정기에선 fallback도 더 줄 수 있다(설계 §3.2, 빌더 결정)", () => {
+      const labelMeasure = vi.fn(charWidth);
+      overlay = createOverlay(container, { labelMeasure });
+      overlay.update(
+        [
+          frame({
+            key: "a",
+            lead: false,
+            label: "custom-worker",
+            labelFallback: "custom…",
+          }),
+        ],
+        fitView(960, 576),
+      );
+
+      const text = labelOf().textContent ?? "";
+      const box = Number(labelOf().style.maxWidth.replace("px", ""));
+      expect(text).not.toBe("custom-worker");
+      expect(text).toContain("…");
+      expect(charWidth(text)).toBeLessThanOrEqual(box - LABEL_BOX_INSET_PX);
+    });
+
+    it("역할 표 안 이름은 labelFallback이 null — 칸 28(보통), 구역 통일과 무관", () => {
+      const labelMeasure = vi.fn(charWidth);
+      overlay = createOverlay(container, { labelMeasure });
+      const fit = fitView(960, 576);
+      overlay.update(
+        [frame({ key: "a", lead: false, label: "리뷰", labelFallback: null })],
+        fit,
+      );
+
+      const box = Number(labelOf().style.maxWidth.replace("px", ""));
+      expect(box).toBe(Math.round(LABEL_MAX_LOGICAL * fit.logicalScale));
+    });
   });
 });

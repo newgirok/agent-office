@@ -53,6 +53,20 @@ interface Fit {
   readonly inset: number;
   readonly fallback: string | null;
   readonly text: string;
+  readonly fellBack: boolean;
+  readonly fallbackText: string | null;
+}
+
+export interface LabelFitResult {
+  readonly text: string;
+  /** 대체 글로 바뀌었나(원문이 `FALLBACK_MIN_CHARS` grapheme 미만만 남아) —
+   * 구역별 두 번째 단계(`overlay.ts`)가 재측정 없이 읽어 같은 구역 나머지도
+   * 맞춘다(설계 §3.1). */
+  readonly fellBack: boolean;
+  /** `fallback`을 같은 칸에 맞춘 글 — `fellBack`과 무관하게 `fallback`을 줬으면
+   * 늘 계산해 둔다(null이면 `fallback`을 안 줬다). 구역 두 번째 단계가 강제로
+   * 쓸 때 이 값을 그대로 쓴다(재측정 없음). */
+  readonly fallbackText: string | null;
 }
 
 export interface LabelFitter {
@@ -65,7 +79,7 @@ export interface LabelFitter {
     boxWidthPx: number,
     status: Status,
     fallback?: string | null,
-  ): string;
+  ): LabelFitResult;
   /** key가 사라지면 캐시도 지운다(overlay.ts가 entry를 지울 때 함께 부른다). */
   release(key: string): void;
 }
@@ -96,14 +110,23 @@ export function createLabelFitter(measure: LabelMeasure): LabelFitter {
         prev.inset === inset &&
         prev.fallback === normalizedFallback
       ) {
-        return prev.text;
+        return {
+          text: prev.text,
+          fellBack: prev.fellBack,
+          fallbackText: prev.fallbackText,
+        };
       }
       const available = boxWidthPx - inset;
       const measureFn = (t: string): number => measure(t, bold);
       const fitted = middleEllipsis(label, available, measureFn);
-      const text = needsFallback(fitted, normalizedFallback)
-        ? middleEllipsis(normalizedFallback, available, measureFn)
-        : fitted;
+      const fellBack = needsFallback(fitted, normalizedFallback);
+      // fallback을 줬으면 fellBack과 무관하게 늘 같은 칸에 맞춰 둔다 — 구역
+      // 두 번째 단계가 재측정 없이 강제로 쓸 때 읽는 값(설계 §3.1).
+      const fallbackText =
+        normalizedFallback === null
+          ? null
+          : middleEllipsis(normalizedFallback, available, measureFn);
+      const text = fellBack ? (fallbackText as string) : fitted;
       cache.set(key, {
         label,
         boxWidthPx,
@@ -111,8 +134,10 @@ export function createLabelFitter(measure: LabelMeasure): LabelFitter {
         inset,
         fallback: normalizedFallback,
         text,
+        fellBack,
+        fallbackText,
       });
-      return text;
+      return { text, fellBack, fallbackText };
     },
     release(key) {
       cache.delete(key);

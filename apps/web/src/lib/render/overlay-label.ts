@@ -8,7 +8,7 @@
 import type { Status } from "@agent-office/shared/screen";
 import type { CharacterFrame } from "./director.ts";
 import { writeRoleIcon, type IconStamp } from "./overlay-icon.ts";
-import type { LabelFitter } from "./overlay-label-fit.ts";
+import type { LabelFitResult, LabelFitter } from "./overlay-label-fit.ts";
 import type { Entry } from "./overlay-tag.ts";
 import { write } from "./overlay-tag.ts";
 import { zoneOfDesk } from "./team-colors.ts";
@@ -77,7 +77,9 @@ export function withSelectedClass(
   return tokens.join(" ");
 }
 
-/** 이름표(작은 창이면 글자 숨김)와 그 왼쪽 역할 아이콘(작은 창에서도 보임, 눌러도 같은 key). */
+/** 이름표(작은 창이면 글자 숨김)와 그 왼쪽 역할 아이콘(작은 창에서도 보임, 눌러도 같은 key).
+ * 결과의 `fellBack`·`fallbackText`는 구역별 두 번째 단계(`overlay.ts`)가 같은 구역
+ * 리드 이름표를 통일할 때 재측정 없이 읽는다(설계 §3.1). */
 export function writeLabel(
   f: CharacterFrame,
   entry: Entry,
@@ -87,7 +89,7 @@ export function writeLabel(
   selectedKey: string | null,
   labelFitter: LabelFitter,
   stamp: IconStamp,
-): void {
+): LabelFitResult {
   const scale = fit.logicalScale;
   const at: ScreenPoint = {
     x: Math.round(foot.x - 2 * scale),
@@ -98,14 +100,15 @@ export function writeLabel(
       ? LEAD_BRANCH_LABEL_MAX_LOGICAL
       : LABEL_MAX_LOGICAL;
   const boxWidthPx = Math.round(maxLogical * scale);
+  const fitResult = labelFitter.fit(
+    f.key,
+    f.label,
+    boxWidthPx,
+    f.status,
+    f.labelFallback,
+  );
   write(entry.label, {
-    text: labelFitter.fit(
-      f.key,
-      f.label,
-      boxWidthPx,
-      f.status,
-      f.labelFallback,
-    ),
+    text: fitResult.text,
     transform: `translate(${at.x}px, ${at.y}px)`,
     className: labelClassOf(f.status, f.deskId, f.key === selectedKey),
     hidden: !f.visible || f.label === "" || fit.small,
@@ -114,4 +117,23 @@ export function writeLabel(
     ariaLabel: `${f.label} · ${f.folder}`,
   });
   writeRoleIcon(f, entry.role, at, zIndex, stamp);
+  return fitResult;
+}
+
+/** 구역에 떨어진(fellBack) 리드가 하나라도 있으면, 그 구역 나머지 리드 이름표도
+ * 같은 칸에 미리 잰 `fallbackText`로 강제한다(설계 §3.1) — 재측정 없이 `write()`를
+ * 한 번 더 부르는 것만(`overlay.ts`의 `setSelected`와 같은 방식, 이미 같은 글이면
+ * 건드리지 않음). */
+export function forceLabelFallback(entry: Entry, fallbackText: string): void {
+  const label = entry.label;
+  if (label.text === fallbackText) return;
+  write(label, {
+    text: fallbackText,
+    transform: label.transform,
+    className: label.className,
+    hidden: label.hidden ?? true,
+    zIndex: label.zIndex,
+    maxWidth: label.maxWidth,
+    ariaLabel: label.ariaLabel,
+  });
 }

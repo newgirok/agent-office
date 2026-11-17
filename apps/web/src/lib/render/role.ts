@@ -6,6 +6,7 @@
 
 import type { AgentView } from "@agent-office/shared/screen";
 import type { RoleIcon } from "./frame-kinds.ts";
+import { ELLIPSIS, graphemesOf } from "./middle-ellipsis.ts";
 
 export interface Role {
   readonly icon: RoleIcon;
@@ -39,4 +40,26 @@ export function roleOf(view: Pick<AgentView, "agentId" | "agentType">): Role {
   if (known !== undefined) return known;
   const original = lastSegment(type);
   return original === "" ? SUBAGENT : { icon: "ring", text: original };
+}
+
+/** 역할 표 밖 이름의 44px 칸 대체 글(설계 §3.2) — 앞 6글자(글자 묶음) + `…`.
+ * `overlay-label-fit.ts`의 `labelFallback !== null` 규칙이 그대로 44칸을 쓰게
+ * 한다. 메인(리드)·역할 표 안 이름·`agentType` 없음(그냥 "서브")이면 null —
+ * 그 경우는 28칸 그대로(지금 동작). */
+const ROLE_LABEL_FALLBACK_CHARS = 6;
+
+export function roleLabelFallback(
+  view: Pick<AgentView, "agentId" | "agentType">,
+): string | null {
+  if (view.agentId === null) return null;
+  const type = view.agentType;
+  if (type === null) return null;
+  const key = lastSegment(type.toLowerCase());
+  if (Object.hasOwn(ROLE_TABLE, key)) return null;
+  const original = lastSegment(type);
+  if (original === "") return null;
+  return (
+    graphemesOf(original).slice(0, ROLE_LABEL_FALLBACK_CHARS).join("") +
+    ELLIPSIS
+  );
 }

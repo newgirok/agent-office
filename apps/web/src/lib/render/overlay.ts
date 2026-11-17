@@ -18,6 +18,7 @@
 import type { Status } from "@agent-office/shared/screen";
 import { layoutBubbles, type BubbleRequest } from "./bubble-layout.ts";
 import type { CharacterFrame } from "./director.ts";
+import { ZONE_COUNT } from "./office-layout.ts";
 import {
   createLabelFitter,
   type LabelFitter,
@@ -34,10 +35,15 @@ import {
   writeHeadIcon,
   type IconStamp,
 } from "./overlay-icon.ts";
-import { withSelectedClass, writeLabel } from "./overlay-label.ts";
+import {
+  forceLabelFallback,
+  withSelectedClass,
+  writeLabel,
+} from "./overlay-label.ts";
 import { footPoint, headPoint } from "./overlay-points.ts";
 import type { Entry } from "./overlay-tag.ts";
 import { makeTag, write } from "./overlay-tag.ts";
+import { zoneOfDesk } from "./team-colors.ts";
 import type { ViewFit } from "./view-fit.ts";
 import {
   createLabelMeasurer,
@@ -90,6 +96,11 @@ export function createOverlay(
   let shownBefore = new Set<string>();
   // 기록 창이 열린 에이전트 — 그 이름표에만 선택 테두리(설계 §3.3).
   let selectedKey: string | null = null;
+  // 구역별 브랜치 꼬리 리드 묶음(설계 §3.1 두 번째 단계) — 구역 수가 고정이라
+  // 틱마다 새로 만들지 않고 비웠다 채운다(S5 성능 제약: 매 틱 새 배열·Map 금지).
+  const zoneLeads: { key: string; fallbackText: string | null }[][] =
+    Array.from({ length: ZONE_COUNT }, () => []);
+  const zoneFellBack = new Array<boolean>(ZONE_COUNT).fill(false);
 
   function entryFor(key: string): Entry {
     let entry = entries.get(key);
@@ -134,7 +145,7 @@ export function createOverlay(
         prepared.push(next.prepared);
         if (next.request !== null) requests.push(next.request);
         const zIndex = next.prepared.zIndex;
-        writeLabel(
+        const labelFit = writeLabel(
           f,
           entry,
           footPoint(f, fit),
@@ -144,6 +155,18 @@ export function createOverlay(
           labelFitter,
           stamp,
         );
+        // 리드 브랜치 꼬리만 구역 묶음에 넣는다(설계 §3.1) — 역할 표 밖 서브
+        // 이름(§3.2)의 labelFallback은 구역 통일과 무관하다.
+        if (f.lead && f.labelFallback !== null) {
+          const zone = zoneOfDesk(f.deskId);
+          if (zone !== null) {
+            zoneLeads[zone]?.push({
+              key: f.key,
+              fallbackText: labelFit.fallbackText,
+            });
+            if (labelFit.fellBack) zoneFellBack[zone] = true;
+          }
+        }
         writeHeadIcon(f, entry.icon, head, stamp);
       }
 
@@ -158,6 +181,22 @@ export function createOverlay(
         writeBubbleEntry(p, placements.get(p.f.key), maxWidth);
       }
       shownBefore = new Set(placements.keys());
+
+      // 구역 두 번째 단계(설계 §3.1) — 캐시된 fit 결과만 읽어(재측정 없음) 한
+      // 구역에서 하나라도 떨어졌으면(fellBack) 나머지도 같은 칸에 맞춘 fallback으로.
+      for (let zone = 0; zone < ZONE_COUNT; zone += 1) {
+        const members = zoneLeads[zone];
+        if (members === undefined) continue;
+        if (zoneFellBack[zone]) {
+          for (const { key, fallbackText } of members) {
+            if (fallbackText === null) continue;
+            const entry = entries.get(key);
+            if (entry !== undefined) forceLabelFallback(entry, fallbackText);
+          }
+        }
+        members.length = 0;
+        zoneFellBack[zone] = false;
+      }
 
       for (const [key, entry] of entries) {
         if (seen.has(key)) continue;

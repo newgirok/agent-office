@@ -70,3 +70,41 @@ describe("createDirector — 리드 이름표(Task 14)", () => {
     expect(frameOf(departed.frames, "s1").labelFallback).toBeNull();
   });
 });
+
+describe("createDirector — 역할 표 밖 이름(Task B1, 설계 §3.2)", () => {
+  it("역할 표에 없는 서브에이전트는 labelFallback에 앞 6글자(글자 묶음) + …", () => {
+    const director = createDirector({ now: 0, reducedMotion: false });
+    director.setAgents([
+      agent("s1", {
+        sessionId: "s1",
+        agentId: "a1",
+        agentType: "custom-worker",
+      }),
+    ]);
+    const frame = frameOf(director.tick(0), "s1");
+    expect(frame.label).toBe("custom-worker");
+    expect(frame.labelFallback).toBe("custom…");
+  });
+
+  it("역할 표 안 이름(reviewer 등)은 labelFallback이 null", () => {
+    const director = createDirector({ now: 0, reducedMotion: false });
+    director.setAgents([
+      agent("s1", { sessionId: "s1", agentId: "a1", agentType: "reviewer" }),
+    ]);
+    expect(frameOf(director.tick(0), "s1").labelFallback).toBeNull();
+  });
+
+  it("agentType이 없는 서브(그냥 '서브')는 labelFallback이 null", () => {
+    const director = createDirector({ now: 0, reducedMotion: false });
+    director.setAgents([
+      agent("s1", { sessionId: "s1", agentId: "a1", agentType: null }),
+    ]);
+    expect(frameOf(director.tick(0), "s1").labelFallback).toBeNull();
+  });
+
+  it("메인(리드)은 labelFallback이 null(같은 구역 둘 이상일 때만 lead-label.ts가 채운다)", () => {
+    const director = createDirector({ now: 0, reducedMotion: false });
+    director.setAgents([agent("s1", { sessionId: "s1" })]);
+    expect(frameOf(director.tick(0), "s1").labelFallback).toBeNull();
+  });
+});
