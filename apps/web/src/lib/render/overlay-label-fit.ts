@@ -11,7 +11,9 @@
  *
  * `fallback`(리드 브랜치 꼬리의 "리드 N" — `lead-label.ts`): 줄인 글에서 `…`를 뺀
  * grapheme 수가 `FALLBACK_MIN_CHARS` 미만이면(칸이 좁아 꼬리가 거의 안 남으면)
- * 원문 대신 fallback을 같은 칸에 맞춰 돌려준다.
+ * 원문 대신 fallback을 같은 칸에 맞춰 돌려준다. `…`로 끝나는 fallback(역할 표 밖
+ * 이름의 "앞 6글자 + `…`" — `role.ts`)은 가운데 줄임 대신 앞 글자만 줄인다(설계 §3.2 —
+ * 가운데 줄임이면 `…`가 둘 생긴다).
  */
 
 import type { Status } from "@agent-office/shared/screen";
@@ -84,6 +86,25 @@ export interface LabelFitter {
   release(key: string): void;
 }
 
+/** fallback을 칸에 맞춘다 — `…`로 끝나면(앞 글자 + `…` 꼴) 들어가는 만큼 앞 글자 + `…`,
+ * 아니면(`리드 N`) 가운데 줄임. 앞 글자는 많아야 6개라 하나씩 줄여 본다. */
+function fitFallback(
+  fallback: string,
+  available: number,
+  measure: (t: string) => number,
+): string {
+  if (!fallback.endsWith(ELLIPSIS)) {
+    return middleEllipsis(fallback, available, measure);
+  }
+  if (!(available > 0)) return "";
+  const chars = graphemesOf(fallback.slice(0, -ELLIPSIS.length));
+  for (let n = chars.length; n > 0; n -= 1) {
+    const text = chars.slice(0, n).join("") + ELLIPSIS;
+    if (measure(text) <= available) return text;
+  }
+  return ELLIPSIS;
+}
+
 /** 줄인 글(`fitted`)이 fallback을 대신 써야 할 만큼 원문이 적게 남았는가. */
 function needsFallback(
   fitted: string,
@@ -125,7 +146,7 @@ export function createLabelFitter(measure: LabelMeasure): LabelFitter {
       const fallbackText =
         normalizedFallback === null
           ? null
-          : middleEllipsis(normalizedFallback, available, measureFn);
+          : fitFallback(normalizedFallback, available, measureFn);
       const text = fellBack ? (fallbackText as string) : fitted;
       cache.set(key, {
         label,
