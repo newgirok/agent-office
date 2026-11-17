@@ -27,6 +27,7 @@ import {
 import { lookSeed } from "./character-look.ts";
 import type { CharacterFrame } from "./director-frame.ts";
 import { iconLift, isDelegating, poseOf } from "./director-frame.ts";
+import { createLeavingZoneTracker } from "./leaving-zone.ts";
 import { labelLeads } from "./lead-label.ts";
 import { REST_SLOTS } from "./office-layout.ts";
 import { poseFor } from "./pose-for.ts";
@@ -89,6 +90,9 @@ export function createDirector(options: {
   const cast = new Map<string, Character>();
   let started = false;
   let lastNow = Number.isFinite(options.now) ? options.now : 0;
+  // 걸어 나가는 중인 리드의 구역(`leaving-zone.ts`) — assignTeams가 그 key를
+  // teamOf에서 지우기 전에 적어 둔다(설계 §5 "책상 없는 리드도 같은 구역").
+  const leavingZone = createLeavingZoneTracker();
 
   /** 같은 세션의 메인이 회의실에서 손짓 중이면 새 서브는 그 옆 칸에 들른다. */
   function shouldGuide(view: AgentView): boolean {
@@ -120,6 +124,9 @@ export function createDirector(options: {
       stage.rest.release(c.key);
       cast.delete(c.key);
     } else {
+      // teamState는 아직 이번 호출의 assignTeams를 거치지 않은 값이라(그
+      // 다음에 재배정) 여기서 구역을 적어 두면 사라지기 전 구역을 쓸 수 있다.
+      leavingZone.capture(teamState, c.key);
       startLeaving(c, stage);
     }
   }
@@ -154,11 +161,10 @@ export function createDirector(options: {
     };
   }
 
-  /** 캐릭터의 팀 구역(설계 §3.2 `labelLeads`) — 책상이 없어도(걸어 나가는 중 등) 팀이 같으면 같은 구역. */
+  /** 캐릭터의 팀 구역(설계 §3.2 `labelLeads`) — 책상이 없어도(걸어 나가는 중 등) 팀이
+   * 같으면 같은 구역(`leaving-zone.ts`가 사라지기 전 구역을 기억해 둔다). */
   function zoneOf(key: string): number | null {
-    const team = teamState.teamKeys.teamOf.get(key);
-    if (team === undefined) return null;
-    return teamState.zoneOfTeam.get(team) ?? null;
+    return leavingZone.zoneOf(teamState, key);
   }
 
   return {
@@ -209,6 +215,7 @@ export function createDirector(options: {
           admit(view, first);
         } else if (c.phase === "leaving") {
           rejoin(c, view, stage);
+          leavingZone.release(c.key);
         } else {
           receive(c, view, stage);
         }
@@ -227,7 +234,10 @@ export function createDirector(options: {
       const frames: CharacterFrame[] = [];
       for (const c of [...cast.values()]) {
         if (step(c, at, dt, stage)) frames.push(frameFor(c, at));
-        else cast.delete(c.key);
+        else {
+          cast.delete(c.key);
+          leavingZone.release(c.key);
+        }
       }
       return labelLeads(
         frames,
