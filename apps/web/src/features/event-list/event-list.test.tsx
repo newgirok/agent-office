@@ -96,6 +96,22 @@ it("말풍선 글은 텍스트로만 그린다 — img 태그가 만들어지지
   expect(container.querySelector("img")).toBeNull();
 });
 
+it("showConnection={false}면 '연결됨' 글이 없다(연결 상태 줄이 다른 곳에 이미 있을 때)", () => {
+  const agents = [agent({})];
+  const { container } = render(
+    <EventList store={storeWith(agents)} showConnection={false} />,
+  );
+
+  expect(container.textContent).not.toContain("연결됨");
+});
+
+it("showConnection 생략(기본 true)이면 '연결됨' 글이 있다", () => {
+  const agents = [agent({})];
+  const { container } = render(<EventList store={storeWith(agents)} />);
+
+  expect(container.textContent).toContain("연결됨");
+});
+
 it("지연을 ms 단위로 보여준다", () => {
   const agents = [agent({ latencyMs: 123 })];
   const { container } = render(<EventList store={storeWith(agents)} />);

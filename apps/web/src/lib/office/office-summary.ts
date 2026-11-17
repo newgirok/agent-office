@@ -22,6 +22,9 @@ export type SummaryKind = "waiting" | "failed" | "hidden" | "hidden-waiting";
 export interface SummaryPart {
   readonly kind: SummaryKind;
   readonly text: string;
+  /** 제목 띠가 좁을 때 보이는 짧은 글(Task B5) — 기다림 `!N`·막힘 `×N`·숨은 팀 `+N팀`·
+   * 숨은 팀(기다림) `!+N팀`. */
+  readonly short: string;
 }
 
 /** 숨은 팀 행(사무실에 자리가 없어 보드에만 뜨는 행) 포함 전체를 센다. */
@@ -41,16 +44,32 @@ export function summaryParts(
 ): readonly SummaryPart[] {
   const parts: SummaryPart[] = [];
   if (counts.waiting > 0) {
-    parts.push({ kind: "waiting", text: `기다림 ${counts.waiting}` });
+    parts.push({
+      kind: "waiting",
+      text: `기다림 ${counts.waiting}`,
+      short: `!${counts.waiting}`,
+    });
   }
   if (counts.failed > 0) {
-    parts.push({ kind: "failed", text: `막힘 ${counts.failed}` });
+    parts.push({
+      kind: "failed",
+      text: `막힘 ${counts.failed}`,
+      short: `×${counts.failed}`,
+    });
   }
   if (hidden.count > 0) {
     parts.push(
       hidden.waiting
-        ? { kind: "hidden-waiting", text: `숨은 팀 ${hidden.count}(기다림)` }
-        : { kind: "hidden", text: `숨은 팀 ${hidden.count}` },
+        ? {
+            kind: "hidden-waiting",
+            text: `숨은 팀 ${hidden.count}(기다림)`,
+            short: `!+${hidden.count}팀`,
+          }
+        : {
+            kind: "hidden",
+            text: `숨은 팀 ${hidden.count}`,
+            short: `+${hidden.count}팀`,
+          },
     );
   }
   return parts;

@@ -11,9 +11,9 @@ import {
   drawZoneFace,
   FACE_COLORS,
   faceSize,
-  plaqueFaceKey,
+  sameZoneFace,
+  samePlaqueFace,
   type SignContext,
-  zoneFaceKey,
   type ZoneFace,
 } from "./sign-face.ts";
 
@@ -148,27 +148,50 @@ describe("drawPlaqueFace", () => {
 });
 
 describe("키·크기", () => {
-  it("zoneFaceKey — 하나만 달라도 다르고, 같으면 같고, null은 모두와 다름", () => {
-    const base = zone({ name: "a", hidden: 1 });
-    const key = zoneFaceKey(base);
-    expect(zoneFaceKey({ ...base })).toBe(key);
-    const others = [
-      zoneFaceKey({ ...base, name: "b" }),
-      zoneFaceKey({ ...base, hidden: 2 }),
-      zoneFaceKey({ ...base, hiddenWaiting: true }),
-    ];
-    for (const other of others) expect(other).not.toBe(key);
-    for (const other of [key, ...others]) {
-      expect(zoneFaceKey(null)).not.toBe(other);
-    }
-    expect(zoneFaceKey(zone({ name: "" }))).not.toBe(zoneFaceKey(null));
+  it.each([
+    ["이름만 다름", zone({ name: "a" }), zone({ name: "b" }), false],
+    ["hidden만 다름", zone({ hidden: 1 }), zone({ hidden: 2 }), false],
+    [
+      "hiddenWaiting만 다름",
+      zone({ hiddenWaiting: false }),
+      zone({ hiddenWaiting: true }),
+      false,
+    ],
+    [
+      "완전히 같음",
+      zone({ name: "a", hidden: 1 }),
+      zone({ name: "a", hidden: 1 }),
+      true,
+    ],
+    ["둘 다 null", null, null, true],
+    ["한쪽만 null", zone(), null, false],
+  ])("sameZoneFace — %s → %s", (_label, a, b, expected) => {
+    expect(sameZoneFace(a, b)).toBe(expected);
   });
 
-  it("plaqueFaceKey — 수·기다림이 다르면 다름", () => {
-    const key = plaqueFaceKey({ hiddenTeams: 2, waiting: false });
-    expect(plaqueFaceKey({ hiddenTeams: 2, waiting: false })).toBe(key);
-    expect(plaqueFaceKey({ hiddenTeams: 3, waiting: false })).not.toBe(key);
-    expect(plaqueFaceKey({ hiddenTeams: 2, waiting: true })).not.toBe(key);
+  it.each([
+    [
+      "수만 다름",
+      { hiddenTeams: 2, waiting: false },
+      { hiddenTeams: 3, waiting: false },
+      false,
+    ],
+    [
+      "기다림만 다름",
+      { hiddenTeams: 2, waiting: false },
+      { hiddenTeams: 2, waiting: true },
+      false,
+    ],
+    [
+      "완전히 같음",
+      { hiddenTeams: 2, waiting: false },
+      { hiddenTeams: 2, waiting: false },
+      true,
+    ],
+    ["둘 다 null", null, null, true],
+    ["한쪽만 null", { hiddenTeams: 0, waiting: false }, null, false],
+  ])("samePlaqueFace — %s → %s", (_label, a, b, expected) => {
+    expect(samePlaqueFace(a, b)).toBe(expected);
   });
 
   it("faceSize — 테두리 안 판 비율", () => {

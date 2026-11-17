@@ -37,9 +37,11 @@ import {
   drawZoneFace,
   FACE_COLORS,
   faceSize,
-  plaqueFaceKey,
+  sameZoneFace,
+  samePlaqueFace,
+  type PlaqueFace,
   type SignContext,
-  zoneFaceKey,
+  type ZoneFace,
 } from "./sign-face.ts";
 import { CREAM_DEPTH, matte, plaqueShape, zoneSignShape } from "./signs.ts";
 
@@ -87,22 +89,22 @@ function isMesh(
 /** 판 앞면 글 — 크림 판 앞면에서 이만큼 띄운다(같은 면에 겹쳐 깜빡이지 않게). */
 const FACE_GAP = 0.002;
 
-/** 판 하나 — 보임을 바꿀 그룹, 글 면(캔버스를 못 만들면 텍스처 없는 크림), 지난 키. */
-interface Board {
+/** 판 하나 — 보임을 바꿀 그룹, 글 면(캔버스를 못 만들면 텍스처 없는 크림), 지난 면 값. */
+interface Board<F> {
   readonly group: Group;
   readonly ctx: SignContext | null;
   readonly texture: CanvasTexture | null;
   readonly size: { readonly width: number; readonly height: number };
-  key: string;
+  face: F | null;
 }
 
-function makeBoard(
+function makeBoard<F>(
   group: Group,
   width: number,
   tall: number,
   y: number,
   options: Options,
-): Board {
+): Board<F> {
   const size = faceSize(width, tall);
   const surface = options.makeCanvas(size.width, size.height);
   const texture = surface === null ? null : new CanvasTexture(surface.canvas);
@@ -123,26 +125,27 @@ function makeBoard(
   face.receiveShadow = true;
   group.add(face);
   group.visible = false;
-  return { group, ctx: surface?.ctx ?? null, texture, size, key: "" };
+  return { group, ctx: surface?.ctx ?? null, texture, size, face: null };
 }
 
 /** 보임을 맞추고 바뀌었는지 돌려준다. */
-function show(board: Board, visible: boolean): boolean {
+function show<F>(board: Board<F>, visible: boolean): boolean {
   if (board.group.visible === visible) return false;
   board.group.visible = visible;
   return true;
 }
 
-/** 키가 바뀌었을 때만 그리고 텍스처를 다시 올린다. */
-function paint(
-  board: Board,
-  key: string,
-  draw: (ctx: SignContext) => void,
+/** 지난 면과 값이 같으면 그리지 않고, 다르면 그리고 텍스처를 다시 올린다. */
+function paint<F>(
+  board: Board<F>,
+  face: F,
+  same: (a: F | null, b: F | null) => boolean,
+  draw: (ctx: SignContext, face: F) => void,
 ): void {
-  if (board.key === key) return;
-  board.key = key;
+  if (same(board.face, face)) return;
+  board.face = face;
   if (board.ctx === null || board.texture === null) return;
-  draw(board.ctx);
+  draw(board.ctx, face);
   board.texture.needsUpdate = true;
 }
 
@@ -158,7 +161,13 @@ export function createSignBoards(options: Options): SignBoards {
     const p = worldOf(at);
     sign.position.set(p.x, 0, p.z);
     group.add(sign);
-    return makeBoard(sign, width, SIGN_PLATE_TALL, SIGN_PLATE_HEIGHT, options);
+    return makeBoard<ZoneFace>(
+      sign,
+      width,
+      SIGN_PLATE_TALL,
+      SIGN_PLATE_HEIGHT,
+      options,
+    );
   });
 
   // `+N팀` 판 — 북쪽 벽, 문 조각 바로 왼쪽 조각.
@@ -172,7 +181,7 @@ export function createSignBoards(options: Options): SignBoards {
   });
   shape.position.set(at.x, TEAM_PLAQUE_HEIGHT, WALL_FACE + CREAM_DEPTH / 2);
   group.add(shape);
-  const plaque = makeBoard(shape, width, tall, 0, options);
+  const plaque = makeBoard<PlaqueFace>(shape, width, tall, 0, options);
 
   return {
     group,
@@ -182,24 +191,25 @@ export function createSignBoards(options: Options): SignBoards {
         const face = board.zones[z] ?? null;
         if (show(sign, face !== null)) changed = true;
         if (face === null) return;
-        paint(sign, zoneFaceKey(face), (ctx) =>
-          drawZoneFace(ctx, sign.size, face),
+        paint(sign, face, sameZoneFace, (ctx, f) =>
+          drawZoneFace(ctx, sign.size, f),
         );
       });
       if (show(plaque, board.hiddenTeams > 0)) changed = true;
       if (board.hiddenTeams > 0) {
-        const face = {
+        const face: PlaqueFace = {
           hiddenTeams: board.hiddenTeams,
           waiting: board.hiddenTeamsWaiting,
         };
-        paint(plaque, plaqueFaceKey(face), (ctx) =>
-          drawPlaqueFace(ctx, plaque.size, face),
+        paint(plaque, face, samePlaqueFace, (ctx, f) =>
+          drawPlaqueFace(ctx, plaque.size, f),
         );
       }
       return changed;
     },
     invalidate() {
-      for (const board of [...zones, plaque]) board.key = "";
+      for (const z of zones) z.face = null;
+      plaque.face = null;
     },
     dispose() {
       const materials = new Set<Material>();

@@ -16,6 +16,11 @@ export const BUBBLE_LINE_HEIGHT_PX = 16;
 /** `.bubble`의 `padding: 2px 6px` — 위·아래 한쪽. */
 export const BUBBLE_PADDING_Y_PX = 2;
 
+/** 이웃 말풍선 상자 사이 최소 간격(Task B5) — `?demo=all` 1280×800·960×608에서 2px로
+ * 붙는 쌍을 playwright로 재현해 잡았다. 억지로 두는 기다림(forceWaiting)은 그대로
+ * 겹칠 수 있다 — 이미 자리가 없다는 뜻이라 간격을 더 늘릴 자리도 없다. */
+export const MIN_BUBBLE_GAP_PX = 4;
+
 /** `.bubble`의 CSS 높이(line-height + 위아래 padding + 위아래 테두리) — 말풍선끼리
  * 겹치는지 재는 상자 높이. 상태 테두리(기다림·막힘·끝남 2px)면 24, 아니면 22. */
 export function bubbleBoxHeight(status: Status): number {
@@ -98,6 +103,17 @@ function overlaps(a: Rect, b: Rect): boolean {
   );
 }
 
+/** `b`를 사방 `MIN_BUBBLE_GAP_PX`만큼 부풀린 상자와 겹치는지 — 실제로 안 겹쳐도
+ * 간격이 그보다 좁으면 자리 후보를 버리게 한다. */
+function tooClose(a: Rect, b: Rect): boolean {
+  return overlaps(a, {
+    x: b.x - MIN_BUBBLE_GAP_PX,
+    y: b.y - MIN_BUBBLE_GAP_PX,
+    width: b.width + 2 * MIN_BUBBLE_GAP_PX,
+    height: b.height + 2 * MIN_BUBBLE_GAP_PX,
+  });
+}
+
 function inBounds(box: Rect, officeWidth: number): boolean {
   return box.x >= 0 && box.x + box.width <= officeWidth;
 }
@@ -140,7 +156,7 @@ export function layoutBubbles(
     for (const at of candidates) {
       const box = bubbleBox(at, req);
       if (!inBounds(box, officeWidth)) continue;
-      if (placedBoxes.some((p) => overlaps(box, p))) continue;
+      if (placedBoxes.some((p) => tooClose(box, p))) continue;
       picked = { at, box };
       break;
     }

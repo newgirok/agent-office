@@ -40,16 +40,16 @@ it("summaryParts — 기다림·막힘·숨은 팀 순서, 0은 뺀다", () => {
   expect(
     summaryParts({ waiting: 3, failed: 1 }, { count: 2, waiting: true }),
   ).toEqual([
-    { kind: "waiting", text: "기다림 3" },
-    { kind: "failed", text: "막힘 1" },
-    { kind: "hidden-waiting", text: "숨은 팀 2(기다림)" },
+    { kind: "waiting", text: "기다림 3", short: "!3" },
+    { kind: "failed", text: "막힘 1", short: "×1" },
+    { kind: "hidden-waiting", text: "숨은 팀 2(기다림)", short: "!+2팀" },
   ]);
 });
 
 it("summaryParts — 숨은 팀이 기다리지 않으면 kind는 hidden", () => {
   expect(
     summaryParts({ waiting: 0, failed: 0 }, { count: 2, waiting: false }),
-  ).toEqual([{ kind: "hidden", text: "숨은 팀 2" }]);
+  ).toEqual([{ kind: "hidden", text: "숨은 팀 2", short: "+2팀" }]);
 });
 
 it("summaryParts — 모두 0이면 빈 배열", () => {

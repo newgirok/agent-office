@@ -43,12 +43,21 @@
   white-space: nowrap;
 }
 
-/* 제목 뒤 칩들 — 기다림·막힘·숨은 팀. 칩은 클릭 없는 글이라 띠 끌기 영역 그대로. */
+/* 제목 뒤 칩들 — 기다림·막힘·숨은 팀. 칩은 클릭 없는 글이라 띠 끌기 영역 그대로.
+   칩 영역 자체를 컨테이너 쿼리 기준으로 삼는다(Task B5) — 제목이 길이나 창 폭 때문에
+   이 영역이 줄면, 그 실제 폭만큼 칩 글이 긴 글 → 짧은 글 → 기다림 칩만으로 준다.
+   `container-type: inline-size`는 크기 담음(containment)이라 내용이 자기 폭을 정하지
+   못한다 — `flex: 1 1 0%`로 띠 줄에서 남는 폭을 그대로 받게 해(제목 뒤 남는 실제 자리),
+   칩 수와 무관하게 늘 정해진 폭이 생기게 한다(시각적으로는 그대로 — 칩 뒤 남는 자리는
+   배경·테두리가 없어 안 보인다). */
 .summary {
   display: flex;
+  flex: 1 1 0%;
   gap: 4px;
   min-width: 0;
   overflow: hidden;
+  container-type: inline-size;
+  container-name: titleChips;
 }
 
 .chip {
@@ -58,6 +67,36 @@
   font-size: 12px;
   line-height: 20px;
   font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+}
+
+/* 기본(넓음): 긴 글만. */
+.long {
+  display: inline;
+}
+.short {
+  display: none;
+}
+
+/* 중간: 모든 칩이 짧은 글로. 문턱 200px — 960×608(칩 영역 약 671px, 긴 글 그대로)과
+   480×320(칩 영역 약 191px, 긴 글 셋이면 214px로 넘쳐 잘림) 스크린숏으로 잡았다 — 480은
+   짧은 글(셋 합 약 98px)로 줄어야 안 잘린다(playwright 측정, shots-B5 참고). */
+@container titleChips (max-width: 200px) {
+  .long {
+    display: none;
+  }
+  .short {
+    display: inline;
+  }
+}
+
+/* 좁음: 기다림 칩만 남기고(짧은 글 그대로) 그 밖은 통째로 숨긴다. 문턱 60px — 짧은 글
+   기다림 칩 하나(약 22px, 두 자리 수여도 여유)만 두고, 셋을 다 두기엔 좁은(약 98px) 폭. */
+@container titleChips (max-width: 60px) {
+  .chipFailed,
+  .chipHidden,
+  .chipHiddenWaiting {
+    display: none;
+  }
 }
 
 .chipWaiting {

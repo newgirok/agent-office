@@ -198,7 +198,7 @@ function OfficeStage(props: {
       <details className={styles.list}>
         <summary>글 목록</summary>
         <EventListErrorBoundary>
-          <EventList store={store} />
+          <EventList store={store} showConnection={false} />
         </EventListErrorBoundary>
       </details>
     </>

@@ -56,14 +56,22 @@ export interface PlaqueFace {
   readonly waiting: boolean;
 }
 
-/** 빈 구역(null)은 "" — 다른 키는 모두 JSON 배열이라 겹치지 않는다. */
-export function zoneFaceKey(face: ZoneFace | null): string {
-  if (face === null) return "";
-  return JSON.stringify([face.name, face.hidden, face.hiddenWaiting]);
+/** 값으로 비교(매 틱 문자열을 만들지 않음) — null 쌍은 같음, 한쪽만 null이면 다름. */
+export function sameZoneFace(a: ZoneFace | null, b: ZoneFace | null): boolean {
+  if (a === null || b === null) return a === b;
+  return (
+    a.name === b.name &&
+    a.hidden === b.hidden &&
+    a.hiddenWaiting === b.hiddenWaiting
+  );
 }
 
-export function plaqueFaceKey(face: PlaqueFace): string {
-  return JSON.stringify([face.hiddenTeams, face.waiting]);
+export function samePlaqueFace(
+  a: PlaqueFace | null,
+  b: PlaqueFace | null,
+): boolean {
+  if (a === null || b === null) return a === b;
+  return a.hiddenTeams === b.hiddenTeams && a.waiting === b.waiting;
 }
 
 /** `+2`·기다림이면 `!+2`(색에만 기대지 않게 "!" 글자도), `suffix`는 `+N팀`의 "팀". */

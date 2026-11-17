@@ -113,8 +113,11 @@ export function AppTitleBar(props: {
             <span
               key={part.kind}
               className={`${styles.chip ?? ""} ${CHIP_CLASS[part.kind] ?? ""}`}
+              title={part.text}
+              aria-label={part.text}
             >
-              {part.text}
+              <span className={styles.long}>{part.text}</span>
+              <span className={styles.short}>{part.short}</span>
             </span>
           ))}
         </span>

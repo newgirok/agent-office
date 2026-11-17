@@ -29,3 +29,57 @@ it.each(["title", "chip"])(
     expect(body).not.toMatch(/(?:^|[\s;])font:/); // 숏핸드가 글꼴을 따로 정하지 않게
   },
 );
+
+/** `.summary`가 컨테이너 쿼리 기준(Task B5) — 칩 영역 실제 폭으로 긴 글/짧은 글/기다림만 가른다. */
+it(".summary가 컨테이너 쿼리 기준(container-type: inline-size)", () => {
+  const body = ruleBody("summary");
+  expect(body).toContain("container-type: inline-size;");
+  expect(body).toMatch(/container-name:\s*(\S+);/);
+});
+
+/** `@container <name> (max-width: Npx) { ... }` 블록의 본문 — 중첩 `{}`를 세어 짝 맞는
+ * 닫는 중괄호까지 자른다(정규식만으로는 안쪽 규칙의 `}`에서 먼저 끊긴다). */
+function containerQueries(): { maxWidth: number; body: string }[] {
+  const name = /container-name:\s*(\S+);/.exec(ruleBody("summary"))?.[1];
+  if (name === undefined) throw new Error("container-name 없음");
+  const head = new RegExp(
+    `@container\\s+${name}\\s*\\(max-width:\\s*(\\d+)px\\)\\s*{`,
+    "g",
+  );
+  const out: { maxWidth: number; body: string }[] = [];
+  for (const match of CSS.matchAll(head)) {
+    const start = (match.index ?? 0) + match[0].length;
+    let depth = 1;
+    let end = start;
+    while (depth > 0 && end < CSS.length) {
+      if (CSS[end] === "{") depth += 1;
+      else if (CSS[end] === "}") depth -= 1;
+      end += 1;
+    }
+    out.push({
+      maxWidth: Number(match[1]),
+      body: CSS.slice(start, end - 1),
+    });
+  }
+  return out;
+}
+
+it("컨테이너 쿼리 문턱이 두 단계(긴 글 → 짧은 글, 짧은 글 → 기다림만)이고 좁은 쪽이 더 작은 폭", () => {
+  const queries = containerQueries();
+  expect(queries).toHaveLength(2);
+  const widths = queries.map((q) => q.maxWidth).sort((a, b) => a - b);
+  expect(widths[0]).toBeLessThan(widths[1] ?? 0);
+});
+
+it("어느 컨테이너 쿼리 단계에서도 .chipWaiting은 숨기지 않는다(기다림은 늘 보인다)", () => {
+  for (const { body } of containerQueries()) {
+    expect(body).not.toMatch(/\.chipWaiting\b/);
+  }
+});
+
+it("짧은 글 단계(더 넓은 문턱)에서 .long을 숨기고 .short을 보인다", () => {
+  const queries = containerQueries();
+  const widest = queries.reduce((a, b) => (a.maxWidth > b.maxWidth ? a : b));
+  expect(widest.body).toMatch(/\.long\s*{[^}]*display:\s*none;/);
+  expect(widest.body).toMatch(/\.short\s*{[^}]*display:\s*inline;/);
+});

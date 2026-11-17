@@ -6,6 +6,7 @@ import {
   bubbleBoxHeight,
   bubbleRank,
   layoutBubbles,
+  MIN_BUBBLE_GAP_PX,
   type BubbleRequest,
 } from "./bubble-layout.ts";
 
@@ -47,24 +48,24 @@ it("bubbleRank — 기다림 0, 막힘 1, 리드 working 2, 멤버 working 3, �
   expect(bubbleRank("done", true)).toBe(4);
 });
 
-it("같은 순위, x 200(최신)·290 — 첫째는 가운데, 둘째는 오른쪽 펼침(start, x 278)", () => {
+it("같은 순위, x 200(최신)·295 — 첫째는 가운데, 둘째는 오른쪽 펼침(start, x 283, 최소 간격 4px 띄워)", () => {
   const result = layout([
     req({ key: "a", x: 200, updatedAt: 10 }),
-    req({ key: "b", x: 290, updatedAt: 0 }),
+    req({ key: "b", x: 295, updatedAt: 0 }),
   ]);
 
   expect(result.get("a")?.anchor).toEqual({ x: 200, align: "center" });
-  expect(result.get("b")?.anchor).toEqual({ x: 278, align: "start" });
+  expect(result.get("b")?.anchor).toEqual({ x: 283, align: "start" });
 });
 
-it("같은 순위, x 300(최신)·210 — 둘째는 왼쪽 펼침(end, x 222)", () => {
+it("같은 순위, x 300(최신)·205 — 둘째는 왼쪽 펼침(end, x 217, 최소 간격 4px 띄워)", () => {
   const result = layout([
     req({ key: "a", x: 300, updatedAt: 10 }),
-    req({ key: "b", x: 210, updatedAt: 0 }),
+    req({ key: "b", x: 205, updatedAt: 0 }),
   ]);
 
   expect(result.get("a")?.anchor).toEqual({ x: 300, align: "center" });
-  expect(result.get("b")?.anchor).toEqual({ x: 222, align: "end" });
+  expect(result.get("b")?.anchor).toEqual({ x: 217, align: "end" });
 });
 
 it("같은 순위, x 200·260 — 세 후보 모두 겹쳐 둘째는 숨김", () => {
@@ -177,12 +178,23 @@ it("2px 테두리 말풍선 둘이 22px 간격이면 겹침 — 작은 창(force
   expect([...result.keys()]).toEqual(["a"]);
 });
 
-it("1px 테두리 말풍선 둘은 22px 간격이면 맞닿기만 — 둘 다 가운데", () => {
+it("1px 테두리 말풍선 둘 — 세로로 최소 간격(4px)만큼만 떨어지면 둘 다 가운데(Task B5)", () => {
+  const height = bubbleBoxHeight("working");
+  const result = layout([
+    req({ key: "a", head: 100 }),
+    req({ key: "b", head: 100 + height + MIN_BUBBLE_GAP_PX }),
+  ]);
+
+  expect(result.get("a")?.anchor.align).toBe("center");
+  expect(result.get("b")?.anchor.align).toBe("center");
+});
+
+it("1px 테두리 말풍선 둘이 맞닿기만(간격 0, 최소 간격 미만) — 같은 x라 옆으로 못 피해 뒤는 숨김(Task B5, ?demo=all 2px 간격 재현)", () => {
   const result = layout([
     req({ key: "a", head: 100 }),
     req({ key: "b", head: 122 }),
   ]);
 
   expect(result.get("a")?.anchor.align).toBe("center");
-  expect(result.get("b")?.anchor.align).toBe("center");
+  expect(result.has("b")).toBe(false);
 });

@@ -83,7 +83,11 @@ function groupBySession(agents: readonly AgentView[]): SessionGroup[] {
   return result;
 }
 
-export function EventList(props: { store: OfficeStore }): JSX.Element {
+export function EventList(props: {
+  store: OfficeStore;
+  /** 연결 상태 줄 — 이미 다른 곳(연결 상태 줄)에서 보여 주면 false로 끈다(Task B5). */
+  showConnection?: boolean;
+}): JSX.Element {
   // `OfficeStore`의 `subscribe`·`getSnapshot`은 함수 타입 프로퍼티라 매 렌더
   // 같은 레퍼런스다 — 여기서 새 화살표 함수로 감싸면 그 안정성이 깨져
   // 렌더마다 구독이 풀렸다 다시 걸리므로 그대로 넘긴다.
@@ -92,12 +96,15 @@ export function EventList(props: { store: OfficeStore }): JSX.Element {
     props.store.getSnapshot,
   );
   const groups = groupBySession(snapshot.agents);
+  const showConnection = props.showConnection ?? true;
 
   return (
     <div className={styles.root}>
-      <p className={styles.connection}>
-        {CONNECTION_LABEL[snapshot.connection]}
-      </p>
+      {showConnection ? (
+        <p className={styles.connection}>
+          {CONNECTION_LABEL[snapshot.connection]}
+        </p>
+      ) : null}
       {groups.map((group) => (
         <section key={group.sessionId} className={styles.session}>
           <h2 className={styles.sessionTitle}>

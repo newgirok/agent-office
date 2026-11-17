@@ -20,9 +20,10 @@ function teams(n: number): AgentView[] {
   );
 }
 
+/** `.summary`의 직계 칩(span)만 — 칩 안의 long·short span은 빼고 센다. */
 function chipTexts(): string[] {
   const status = screen.getByRole("status");
-  return [...status.querySelectorAll("span")].map((c) => c.textContent ?? "");
+  return [...status.children].map((c) => c.getAttribute("title") ?? "");
 }
 
 it("store가 바뀌어 장면을 다시 시작하면 숨은 팀 칩이 사라진다", async () => {
