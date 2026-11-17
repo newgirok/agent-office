@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 // 이름표 전용 — 왼쪽 정렬 고정·작은 창 숨김(설계 §3.2). 말풍선 쪽 동작은
 // overlay.test.ts, 가장자리 정렬은 overlay-anchor.test.ts에 있다.
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { CharacterFrame } from "./director.ts";
 import { createOverlay, type Overlay } from "./overlay.ts";
 import { footPoint } from "./overlay-points.ts";
@@ -77,4 +77,13 @@ it("이름표는 왼쪽 정렬 고정, textContent === label, 자식 없음(S5),
   expect(labelOf().classList.contains(cls("alignStart"))).toBe(true);
   overlay.update([frame()], fitView(700, 420));
   expect(labelOf().hidden).toBe(true);
+});
+
+it("Task B3 — 같은 프레임을 두 번 update해도 aria-label을 다시 쓰지 않는다(매 틱 새로 만들지 않음)", () => {
+  overlay.update([frame()], big);
+  const spy = vi.spyOn(labelOf(), "setAttribute");
+
+  overlay.update([frame()], big);
+
+  expect(spy).not.toHaveBeenCalled();
 });

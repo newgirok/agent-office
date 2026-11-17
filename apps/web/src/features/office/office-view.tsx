@@ -98,8 +98,7 @@ function OfficeStage(props: {
   const mountRef = useRef(props.mountRenderer);
   const [failure, setFailure] = useState<Error | null>(null);
   const [hidden, setHidden] = useState<HiddenTeams>(NO_HIDDEN_TEAMS);
-  // 장면에 넘기는 콜백도 렌더러처럼 처음 것만 — setHidden은 useState라 이미 안정적이지만
-  // 같은 방식으로 ref에 담아 둔다.
+  // 장면에 넘기는 콜백도 렌더러처럼 처음 것만 — setHidden은 이미 안정적이지만 같은 방식으로.
   const onHiddenTeamsRef = useRef(setHidden);
   // 장면이 비동기로 늦게 마운트돼 effect 밖(선택 동기화 effect)에서도 읽어야 한다.
   const sceneRef = useRef<OfficeScene | null>(null);
@@ -130,8 +129,14 @@ function OfficeStage(props: {
         : { bridge: window.agentOffice }),
     }).then(
       (started) => {
-        if (controller.signal.aborted) started.destroy();
-        else sceneRef.current = started;
+        if (controller.signal.aborted) {
+          started.destroy();
+        } else {
+          sceneRef.current = started;
+          // store·mode가 바뀌어 장면이 다시 만들어졌을 때(선택은 그대로라 아래
+          // 선택 동기화 effect는 다시 안 돎) 새 장면에도 선택 테두리를 맞춘다.
+          started.setSelected(history.selectedKeyRef.current);
+        }
       },
       (error: unknown) => {
         // 마운트 실패(WebGL 없음 등)는 에러 경계가 받게 렌더 중에 다시 던진다.
@@ -145,6 +150,8 @@ function OfficeStage(props: {
       // 다음 장면은 숨은 팀이 바뀔 때만 알린다 — 지난 장면의 칩이 남지 않게 비운다.
       setHidden(NO_HIDDEN_TEAMS);
     };
+    // selectedKeyRef는 ref라 넣지 않는다 — 넣으면 선택이 바뀔 때마다 장면을 다시 만든다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [store, mode, history.onSelect]);
 
   // 기록 창이 열고 닫히거나 선택된 에이전트가 바뀌면 이름표의 선택 표시도 맞춘다.

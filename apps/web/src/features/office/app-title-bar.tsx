@@ -113,12 +113,18 @@ export function AppTitleBar(props: {
             <span
               key={part.kind}
               className={`${styles.chip ?? ""} ${CHIP_CLASS[part.kind] ?? ""}`}
-              title={part.text}
             >
               {/* 역할 없는 span의 aria-label은 화면 읽기 도구가 무시한다 — 긴 글을 늘 읽히고
                   (짧은 글 단계에선 CSS로 눈에만 숨김) 짧은 글은 읽지 않게 한다. */}
               <span className={styles.long}>{part.text}</span>
-              <span className={styles.short} aria-hidden="true">
+              {/* title은 짧은 글 쪽에만 둔다 — 긴 글이 보이는 단계는 .short가
+                  display: none이라 호버 대상이 안 되고(같은 말이 또 뜨는 중복을
+                  막는다), 짧은 글이 보이는 단계에서만 호버로 긴 글을 읽을 수 있다. */}
+              <span
+                className={styles.short}
+                aria-hidden="true"
+                title={part.text}
+              >
                 {part.short}
               </span>
             </span>

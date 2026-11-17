@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, render } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { AgentView } from "@agent-office/shared/screen";
 import {
   createOfficeStore,
@@ -190,6 +190,9 @@ it("묶음 안에서는 waiting 행이 먼저 보인다", () => {
 });
 
 it("EventListErrorBoundary로 감싸면 자식이 던져도 대체 문구를 보여준다", () => {
+  // React가 에러 경계로 잡힌 오류를 console.error로 남긴다(개발 모드) — 이 테스트
+  // 안에서만 막고 끝에 복원한다(전역으로 끄지 않음, Task B3).
+  const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
   function Throws(): never {
     throw new Error("boom");
   }
@@ -202,6 +205,7 @@ it("EventListErrorBoundary로 감싸면 자식이 던져도 대체 문구를 보
   expect(container.textContent).toBe(
     "목록을 그리지 못했습니다. 새로 고침해 주세요.",
   );
+  consoleError.mockRestore();
 });
 
 it("여러 번 다시 그려도 연결은 한 번만 열리고 닫기 타이머가 예약되지 않는다", () => {

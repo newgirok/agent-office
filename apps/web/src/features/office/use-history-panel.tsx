@@ -9,6 +9,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
   type JSX,
@@ -45,6 +46,9 @@ export interface HistoryPanelState {
 
 export interface HistoryPanelController {
   readonly selectedKey: string | null;
+  /** `selectedKey`를 ref로도 들고 있는다 — 장면이 비동기로 다시 마운트될 때
+   * (`office-view.tsx`) effect 밖에서도 마운트가 끝난 시점의 최신 값을 읽게. */
+  readonly selectedKeyRef: { readonly current: string | null };
   readonly panel: HistoryPanelState | null;
   readonly onSelect: (pick: CharacterPick | null) => void;
   readonly onClose: () => void;
@@ -142,6 +146,15 @@ export function useHistoryPanel(
     agent === null || pick === null || at === null
       ? null
       : { agent, zone: pick.zone, lines, now, at };
+  const selectedKey = panel === null ? null : panel.agent.key;
+
+  // 마운트 effect(office-view.tsx)의 의존성 배열에 selectedKey를 넣으면 선택이
+  // 바뀔 때마다 장면을 다시 만들게 된다 — 그 effect가 끝나는 시점에 읽을 최신 값을
+  // ref로 따로 들고 있는다.
+  const selectedKeyRef = useRef(selectedKey);
+  useEffect(() => {
+    selectedKeyRef.current = selectedKey;
+  }, [selectedKey]);
 
   // 안정적인 레퍼런스로 둔다 — 그렇지 않으면 HistoryPanel의 Esc·밖 누르기 effect가
   // OfficeStage가 다시 그릴 때마다(에이전트 업데이트 등) 리스너를 매번 새로 단다.
@@ -156,7 +169,8 @@ export function useHistoryPanel(
   }, []);
 
   return {
-    selectedKey: panel === null ? null : panel.agent.key,
+    selectedKey,
+    selectedKeyRef,
     panel,
     onSelect: setPick,
     onClose,

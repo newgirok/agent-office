@@ -165,6 +165,20 @@ describe("createSignBoards", () => {
     expect(plaque?.visible).toBe(true);
   });
 
+  it("Task B3 — 같은 숨은 팀 수를 두 번 주면 +N팀 판 면 값을 다시 그리지 않는다(매 틱 새로 만들지 않음)", () => {
+    const { make, ops } = countingCanvas();
+    const { boards, plaque } = setup(make);
+    boards.update(board(AB.zones, 2));
+    const texture = faceTexture(plaque);
+    const before = opsOf(ops, texture);
+    const version = texture?.version;
+
+    expect(boards.update(board(AB.zones, 2))).toBe(false);
+
+    expect(opsOf(ops, texture)).toBe(before);
+    expect(texture?.version).toBe(version);
+  });
+
   it("구역 z 테두리 = TEAM_COLORS[z].accent", () => {
     const { part } = setup();
     for (let z = 0; z < 4; z += 1) {
