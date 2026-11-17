@@ -40,6 +40,10 @@ export interface CharacterFrame {
   readonly roleIcon: RoleIcon;
   /** 메인 세션(`agentId === null`)인가. */
   readonly lead: boolean;
+  /** 퇴장 중(문으로 걸어 나가는 중, `c.phase === "leaving"`) — 말풍선을 숨긴다. */
+  readonly leaving: boolean;
+  /** 브랜치 꼬리 이름표일 때만(`lead-label.ts`) 같은 구역 순번("리드 1" 등), 아니면 null. */
+  readonly labelFallback: string | null;
   readonly updatedAt: number;
 }
 

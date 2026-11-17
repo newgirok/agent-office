@@ -27,6 +27,8 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     visible: true,
     roleIcon: "ring",
     lead: false,
+    leaving: false,
+    labelFallback: null,
     updatedAt: 0,
     ...over,
   };

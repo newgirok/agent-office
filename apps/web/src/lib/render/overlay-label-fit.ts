@@ -8,11 +8,18 @@
  * 받는다. 글·칸 폭·글꼴·여백이 지난 호출과 같으면 다시 안 재고 그대로 돌려준다
  * (키별 캐시 — 매 틱 레이아웃 읽기 금지, S5 전역 제약). 값은 `overlay-css.test.ts`가
  * CSS와 묶는다.
+ *
+ * `fallback`(리드 브랜치 꼬리의 "리드 N" — `lead-label.ts`): 줄인 글에서 `…`를 뺀
+ * grapheme 수가 `FALLBACK_MIN_CHARS` 미만이면(칸이 좁아 꼬리가 거의 안 남으면)
+ * 원문 대신 fallback을 같은 칸에 맞춰 돌려준다.
  */
 
 import type { Status } from "@agent-office/shared/screen";
-import { middleEllipsis } from "./middle-ellipsis.ts";
+import { ELLIPSIS, graphemesOf, middleEllipsis } from "./middle-ellipsis.ts";
 import { statusBorderPx, TAG_BORDER_PX } from "./status-border.ts";
+
+/** 줄인 글에서 `…`를 뺀 원문 grapheme 수가 이 미만이면 fallback으로 바꾼다. */
+const FALLBACK_MIN_CHARS = 6;
 
 /** `.label`의 `padding: 0 4px` — 한쪽. */
 export const LABEL_PADDING_X_PX = 4;
@@ -44,36 +51,67 @@ interface Fit {
   readonly boxWidthPx: number;
   readonly bold: boolean;
   readonly inset: number;
+  readonly fallback: string | null;
   readonly text: string;
 }
 
 export interface LabelFitter {
-  /** key의 이름표 글을 칸 폭(`maxWidth`, CSS px)·상태(글꼴·여백)에 맞춰 줄인다. */
-  fit(key: string, label: string, boxWidthPx: number, status: Status): string;
+  /** key의 이름표 글을 칸 폭(`maxWidth`, CSS px)·상태(글꼴·여백)에 맞춰 줄인다.
+   * `fallback`을 주면, 줄인 뒤 원문이 `FALLBACK_MIN_CHARS` grapheme 미만만
+   * 남을 때 그 fallback을 같은 칸에 맞춰 대신 돌려준다. */
+  fit(
+    key: string,
+    label: string,
+    boxWidthPx: number,
+    status: Status,
+    fallback?: string | null,
+  ): string;
   /** key가 사라지면 캐시도 지운다(overlay.ts가 entry를 지울 때 함께 부른다). */
   release(key: string): void;
+}
+
+/** 줄인 글(`fitted`)이 fallback을 대신 써야 할 만큼 원문이 적게 남았는가. */
+function needsFallback(
+  fitted: string,
+  fallback: string | null,
+): fallback is string {
+  if (fallback === null || !fitted.includes(ELLIPSIS)) return false;
+  const remaining = graphemesOf(fitted).filter((g) => g !== ELLIPSIS).length;
+  return remaining < FALLBACK_MIN_CHARS;
 }
 
 export function createLabelFitter(measure: LabelMeasure): LabelFitter {
   const cache = new Map<string, Fit>();
   return {
-    fit(key, label, boxWidthPx, status) {
+    fit(key, label, boxWidthPx, status, fallback) {
       const bold = labelIsBold(status);
       const inset = labelBoxInset(status);
+      const normalizedFallback = fallback ?? null;
       const prev = cache.get(key);
       if (
         prev !== undefined &&
         prev.label === label &&
         prev.boxWidthPx === boxWidthPx &&
         prev.bold === bold &&
-        prev.inset === inset
+        prev.inset === inset &&
+        prev.fallback === normalizedFallback
       ) {
         return prev.text;
       }
-      const text = middleEllipsis(label, boxWidthPx - inset, (t) =>
-        measure(t, bold),
-      );
-      cache.set(key, { label, boxWidthPx, bold, inset, text });
+      const available = boxWidthPx - inset;
+      const measureFn = (t: string): number => measure(t, bold);
+      const fitted = middleEllipsis(label, available, measureFn);
+      const text = needsFallback(fitted, normalizedFallback)
+        ? middleEllipsis(normalizedFallback, available, measureFn)
+        : fitted;
+      cache.set(key, {
+        label,
+        boxWidthPx,
+        bold,
+        inset,
+        fallback: normalizedFallback,
+        text,
+      });
       return text;
     },
     release(key) {

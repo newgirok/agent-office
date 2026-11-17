@@ -20,6 +20,8 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     visible: true,
     roleIcon: "crown",
     lead: true,
+    leaving: false,
+    labelFallback: null,
     updatedAt: 0,
     ...over,
   };
@@ -48,7 +50,15 @@ describe("labelLeads", () => {
     return (key) => entries[key] ?? null;
   }
 
-  it("같은 구역 리드 둘, 브랜치가 서로 다르면 브랜치 꼬리로", () => {
+  /** 구역은 팀 상태(`teamState.zoneOfTeam`)가 정하지, 책상 id가 정하지 않는다 —
+   * 테스트는 그 결과만 흉내 낸다. */
+  function zoneMap(
+    entries: Readonly<Record<string, number | null>>,
+  ): (key: string) => number | null {
+    return (key) => entries[key] ?? null;
+  }
+
+  it("같은 구역 리드 둘, 브랜치가 서로 다르면 브랜치 꼬리로 — labelFallback은 리드 순번", () => {
     const frames = [
       frame({ key: "a", deskId: 0 }),
       frame({ key: "b", deskId: 1 }),
@@ -56,19 +66,28 @@ describe("labelLeads", () => {
     const result = labelLeads(
       frames,
       branchMap({ a: "main", b: "stage-5/office-3d" }),
+      zoneMap({ a: 0, b: 0 }),
     );
     expect(result.find((f) => f.key === "a")?.label).toBe("main");
+    expect(result.find((f) => f.key === "a")?.labelFallback).toBe("리드 1");
     expect(result.find((f) => f.key === "b")?.label).toBe("office-3d");
+    expect(result.find((f) => f.key === "b")?.labelFallback).toBe("리드 2");
   });
 
-  it("같은 브랜치면 번호로", () => {
+  it("같은 브랜치면 번호로 — 이미 번호라 labelFallback은 null", () => {
     const frames = [
       frame({ key: "a", deskId: 0 }),
       frame({ key: "b", deskId: 1 }),
     ];
-    const result = labelLeads(frames, branchMap({ a: "main", b: "main" }));
+    const result = labelLeads(
+      frames,
+      branchMap({ a: "main", b: "main" }),
+      zoneMap({ a: 0, b: 0 }),
+    );
     expect(result.find((f) => f.key === "a")?.label).toBe("리드 1");
+    expect(result.find((f) => f.key === "a")?.labelFallback).toBeNull();
     expect(result.find((f) => f.key === "b")?.label).toBe("리드 2");
+    expect(result.find((f) => f.key === "b")?.labelFallback).toBeNull();
   });
 
   it("하나라도 브랜치를 모르면(null) 번호로", () => {
@@ -76,7 +95,11 @@ describe("labelLeads", () => {
       frame({ key: "a", deskId: 0 }),
       frame({ key: "b", deskId: 1 }),
     ];
-    const result = labelLeads(frames, branchMap({ a: "main" }));
+    const result = labelLeads(
+      frames,
+      branchMap({ a: "main" }),
+      zoneMap({ a: 0, b: 0 }),
+    );
     expect(result.find((f) => f.key === "a")?.label).toBe("리드 1");
     expect(result.find((f) => f.key === "b")?.label).toBe("리드 2");
   });
@@ -84,7 +107,11 @@ describe("labelLeads", () => {
   it("다른 구역 리드 둘은 그대로 — 같은 객체", () => {
     const a = frame({ key: "a", deskId: 0 });
     const b = frame({ key: "b", deskId: 6 });
-    const result = labelLeads([a, b], branchMap({ a: "main", b: "dev" }));
+    const result = labelLeads(
+      [a, b],
+      branchMap({ a: "main", b: "dev" }),
+      zoneMap({ a: 0, b: 1 }),
+    );
     expect(result[0]).toBe(a);
     expect(result[1]).toBe(b);
   });
@@ -92,7 +119,11 @@ describe("labelLeads", () => {
   it("visible:false 리드는 셈에서 빠진다(나머지 하나는 그대로)", () => {
     const a = frame({ key: "a", deskId: 0 });
     const b = frame({ key: "b", deskId: 1, visible: false });
-    const result = labelLeads([a, b], branchMap({ a: "main", b: "dev" }));
+    const result = labelLeads(
+      [a, b],
+      branchMap({ a: "main", b: "dev" }),
+      zoneMap({ a: 0, b: 0 }),
+    );
     expect(result[0]).toBe(a);
     expect(result[1]).toBe(b);
   });
@@ -100,7 +131,27 @@ describe("labelLeads", () => {
   it("리드가 아닌 프레임은 같은 객체 그대로", () => {
     const lead = frame({ key: "a", deskId: 0 });
     const sub = frame({ key: "b", deskId: 1, lead: false, label: "구현" });
-    const result = labelLeads([lead, sub], branchMap({ a: "main" }));
+    const result = labelLeads(
+      [lead, sub],
+      branchMap({ a: "main" }),
+      zoneMap({ a: 0, b: 0 }),
+    );
     expect(result[1]).toBe(sub);
+  });
+
+  it("deskId가 null(걸어 나가는 중)이어도 zoneOf가 같은 구역이면 함께 꼬리 이름표", () => {
+    const frames = [
+      frame({ key: "a", deskId: 0 }),
+      frame({ key: "b", deskId: null, leaving: true }),
+    ];
+    const result = labelLeads(
+      frames,
+      branchMap({ a: "main", b: "stage-5/office-3d" }),
+      zoneMap({ a: 0, b: 0 }),
+    );
+    expect(result.find((f) => f.key === "a")?.label).toBe("main");
+    expect(result.find((f) => f.key === "a")?.labelFallback).toBe("리드 1");
+    expect(result.find((f) => f.key === "b")?.label).toBe("office-3d");
+    expect(result.find((f) => f.key === "b")?.labelFallback).toBe("리드 2");
   });
 });

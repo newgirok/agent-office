@@ -44,6 +44,8 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     visible: true,
     roleIcon: "hammer",
     lead: false,
+    leaving: false,
+    labelFallback: null,
     updatedAt: 0,
     ...over,
   };

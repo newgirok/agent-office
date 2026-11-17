@@ -148,8 +148,17 @@ export function createDirector(options: {
       visible: leaving || seat.kind !== "hidden",
       roleIcon: role.icon,
       lead: c.target.agentId === null,
+      leaving,
+      labelFallback: null,
       updatedAt: c.target.updatedAt,
     };
+  }
+
+  /** 캐릭터의 팀 구역(설계 §3.2 `labelLeads`) — 책상이 없어도(걸어 나가는 중 등) 팀이 같으면 같은 구역. */
+  function zoneOf(key: string): number | null {
+    const team = teamState.teamKeys.teamOf.get(key);
+    if (team === undefined) return null;
+    return teamState.zoneOfTeam.get(team) ?? null;
   }
 
   return {
@@ -220,7 +229,11 @@ export function createDirector(options: {
         if (step(c, at, dt, stage)) frames.push(frameFor(c, at));
         else cast.delete(c.key);
       }
-      return labelLeads(frames, (key) => cast.get(key)?.target.branch ?? null);
+      return labelLeads(
+        frames,
+        (key) => cast.get(key)?.target.branch ?? null,
+        zoneOf,
+      );
     },
   };
 }

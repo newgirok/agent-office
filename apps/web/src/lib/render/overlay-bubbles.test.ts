@@ -39,6 +39,8 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     visible: true,
     roleIcon: "hammer",
     lead: false,
+    leaving: false,
+    labelFallback: null,
     updatedAt: 0,
     ...over,
   };
@@ -98,6 +100,22 @@ it("waiting과 working이 같은 자리면 waiting이 보이고 working은 숨�
 
   expect(bubbleHidden("w")).toBe(false);
   expect(bubbleHidden("k")).toBe(true);
+  overlay.destroy();
+});
+
+it("퇴장 중(leaving) 프레임은 말풍선이 숨고 이름표는 보인다", () => {
+  const overlay = createOverlay(container, {
+    measure: createTextMeasurer(() => 150),
+  });
+
+  overlay.update([frame({ key: "a", bubble: "글", leaving: true })], big);
+
+  expect(bubbleHidden("a")).toBe(true);
+  const label = container.querySelector<HTMLElement>(
+    '[data-key="a"][data-part="label"]',
+  );
+  if (label === null) throw new Error("이름표가 없다");
+  expect(label.hidden).toBe(false);
   overlay.destroy();
 });
 

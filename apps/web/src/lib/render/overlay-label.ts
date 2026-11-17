@@ -20,6 +20,10 @@ const LABEL_GAP = 1;
 /** 이름표 최대 폭(논리 px, 설계 §3.2) — `logicalScale`을 곱해서 쓴다. 이름표는 늘
  * 왼쪽 정렬이라 가장자리 고리가 필요 없다. */
 export const LABEL_MAX_LOGICAL = 28;
+/** 브랜치 꼬리 리드 이름표만 쓰는 넓은 칸(`f.labelFallback !== null`일 때,
+ * 설계 §5 "리드 브랜치 꼬리") — 같은 구역에 리드가 둘 이상일 때만 생겨 이웃과
+ * 겹칠 일이 적다. */
+export const LEAD_BRANCH_LABEL_MAX_LOGICAL = 44;
 
 function cls(name: string): string {
   return styles[name] ?? "";
@@ -89,9 +93,19 @@ export function writeLabel(
     x: Math.round(foot.x - 2 * scale),
     y: Math.round(foot.y + LABEL_GAP * scale),
   };
-  const boxWidthPx = Math.round(LABEL_MAX_LOGICAL * scale);
+  const maxLogical =
+    f.labelFallback !== null
+      ? LEAD_BRANCH_LABEL_MAX_LOGICAL
+      : LABEL_MAX_LOGICAL;
+  const boxWidthPx = Math.round(maxLogical * scale);
   write(entry.label, {
-    text: labelFitter.fit(f.key, f.label, boxWidthPx, f.status),
+    text: labelFitter.fit(
+      f.key,
+      f.label,
+      boxWidthPx,
+      f.status,
+      f.labelFallback,
+    ),
     transform: `translate(${at.x}px, ${at.y}px)`,
     className: labelClassOf(f.status, f.deskId, f.key === selectedKey),
     hidden: !f.visible || f.label === "" || fit.small,

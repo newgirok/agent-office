@@ -12,7 +12,12 @@ import {
   LABEL_BOX_INSET_PX,
   labelBoxInset,
 } from "./overlay-label-fit.ts";
-import { createOverlay, type Overlay } from "./overlay.ts";
+import {
+  createOverlay,
+  LABEL_MAX_LOGICAL,
+  LEAD_BRANCH_LABEL_MAX_LOGICAL,
+  type Overlay,
+} from "./overlay.ts";
 import { fitView } from "./view-fit.ts";
 
 /** 글자 수 × 10px로 어림잡는 가짜 측정기. */
@@ -75,6 +80,40 @@ describe("createLabelFitter", () => {
     fitter.release("a");
     fitter.fit("a", "abcdefghij", 52, "working");
 
+    expect(measure.mock.calls.length).toBeGreaterThan(callsAfterFirst);
+  });
+});
+
+describe("createLabelFitter — fallback(줄인 뒤 원문 글자 묶음 6개 미만 남으면 대체)", () => {
+  it("줄인 뒤 원문이 6글자 이상 남으면 fallback을 안 쓴다", () => {
+    const fitter = createLabelFitter(charWidth);
+    // 칸 100(가용 88) — "office-3d"(9글자) 중 6글자 이상 남을 만큼 넉넉하다.
+    const text = fitter.fit("a", "office-3d", 100, "working", "리드 1");
+    expect(text).toContain("…");
+    const [head = "", tail = ""] = text.split("…");
+    expect(head.length + tail.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it("줄인 뒤 원문이 6글자 미만만 남으면 fallback 글로 바꿔 돌려준다", () => {
+    const fitter = createLabelFitter(charWidth);
+    // 칸 52(가용 40) — 원문이 3글자만 남는다(6 미만).
+    const text = fitter.fit("a", "office-3d", 52, "working", "리드 1");
+    expect(text).toBe("리드 1");
+  });
+
+  it("fallback이 없으면(undefined) 원문을 그대로 줄인다", () => {
+    const fitter = createLabelFitter(charWidth);
+    const text = fitter.fit("a", "office-3d", 52, "working");
+    expect(text).not.toBe("리드 1");
+    expect(text).toContain("…");
+  });
+
+  it("key·글·칸 폭·상태가 같아도 fallback이 바뀌면 다시 잰다", () => {
+    const measure = vi.fn(charWidth);
+    const fitter = createLabelFitter(measure);
+    fitter.fit("a", "office-3d", 52, "working", "리드 1");
+    const callsAfterFirst = measure.mock.calls.length;
+    fitter.fit("a", "office-3d", 52, "working", "리드 2");
     expect(measure.mock.calls.length).toBeGreaterThan(callsAfterFirst);
   });
 });
@@ -166,6 +205,8 @@ describe("overlay.ts에 걸린 이름표 줄임", () => {
       visible: true,
       roleIcon: "crown",
       lead: true,
+      leaving: false,
+      labelFallback: null,
       updatedAt: 0,
       ...over,
     };
@@ -217,5 +258,42 @@ describe("overlay.ts에 걸린 이름표 줄임", () => {
       Number(labelOf().style.maxWidth.replace("px", "")) -
         labelBoxInset("waiting"),
     );
+  });
+
+  it("labelFallback이 있으면 칸이 LEAD_BRANCH_LABEL_MAX_LOGICAL(44)×scale — 보통(28)보다 넓다", () => {
+    const labelMeasure = vi.fn(charWidth);
+    overlay = createOverlay(container, { labelMeasure });
+    const fit = fitView(960, 576);
+
+    overlay.update([frame({ key: "a", labelFallback: "리드 1" })], fit);
+    const wideBox = Number(labelOf().style.maxWidth.replace("px", ""));
+    expect(wideBox).toBe(
+      Math.round(LEAD_BRANCH_LABEL_MAX_LOGICAL * fit.logicalScale),
+    );
+    expect(wideBox).toBeGreaterThan(
+      Math.round(LABEL_MAX_LOGICAL * fit.logicalScale),
+    );
+  });
+
+  it("넓어진 칸에도 측정기 6px/글자면 브랜치 꼬리가 줄지 않고 그대로 들어간다", () => {
+    const sixPxPerChar = (text: string): number => Array.from(text).length * 6;
+    overlay = createOverlay(container, { labelMeasure: sixPxPerChar });
+    overlay.update(
+      [frame({ key: "a", label: "office-3d", labelFallback: "리드 1" })],
+      fitView(960, 576),
+    );
+
+    expect(labelOf().textContent).toBe("office-3d");
+  });
+
+  it("칸이 좁아 원문 6글자 미만만 남으면 꼬리 대신 리드 순번(fallback)으로", () => {
+    const labelMeasure = vi.fn(charWidth);
+    overlay = createOverlay(container, { labelMeasure });
+    overlay.update(
+      [frame({ key: "a", label: "office-3d", labelFallback: "리드 1" })],
+      fitView(960, 576),
+    );
+
+    expect(labelOf().textContent).toBe("리드 1");
   });
 });

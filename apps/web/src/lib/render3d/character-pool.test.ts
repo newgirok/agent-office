@@ -27,6 +27,8 @@ function frame(key: string, visible = true): CharacterFrame {
     visible,
     roleIcon: "ring",
     lead: false,
+    leaving: false,
+    labelFallback: null,
     updatedAt: 0,
   };
 }

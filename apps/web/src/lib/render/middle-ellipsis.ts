@@ -1,10 +1,18 @@
 /**
  * 가운데 줄임 — 설계 §2.1. 프로젝트·폴더 이름은 앞(공통 접두)과 끝(구분 꼬리)이 둘 다 뜻을
- * 가져서, 넘치면 앞 ⌈n/2⌉·뒤 ⌊n/2⌋ 글자 사이를 `…`로 줄인다(macOS Finder·Apple
- * `byTruncatingMiddle`과 같은 용도). 글자는 코드 포인트 단위 — 서로게이트 쌍을 자르지 않는다.
+ * 가져서, 넘치면 앞 ⌈n/2⌉·뒤 ⌊n/2⌋ 글자 묶음 사이를 `…`로 줄인다(macOS Finder·Apple
+ * `byTruncatingMiddle`과 같은 용도). 글자는 `Intl.Segmenter`의 grapheme 묶음 단위 —
+ * 서로게이트 쌍뿐 아니라 ZWJ로 이은 이모지 묶음(가족 이모지 등)도 가르지 않는다.
  */
 
 export const ELLIPSIS = "…";
+
+const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+/** 글을 grapheme 묶음 배열로 — 모듈 하나에 둬 재사용한다(`overlay-label-fit.ts`도 쓴다). */
+export function graphemesOf(text: string): string[] {
+  return [...segmenter.segment(text)].map((s) => s.segment);
+}
 
 function keep(chars: readonly string[], n: number): string {
   const head = Math.ceil(n / 2);
@@ -28,7 +36,7 @@ export function middleEllipsis(
 ): string {
   if (!(maxWidth > 0)) return "";
   if (measure(text) <= maxWidth) return text;
-  const chars = Array.from(text);
+  const chars = graphemesOf(text);
   let best = 0;
   let lo = 1;
   let hi = chars.length - 1;

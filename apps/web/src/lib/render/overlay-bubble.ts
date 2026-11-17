@@ -109,7 +109,9 @@ export function prepareBubble(
   const x = head.x;
   const text = bubbleText(f);
   const hide = small && f.status !== "waiting" && f.status !== "failed";
-  const bubbleHidden = !f.visible || text === "" || hide;
+  // 퇴장 중(문으로 걸어 나가는 중)이면 예외 없이 말풍선을 숨긴다 — 이미 끝난
+  // 일의 말이 문까지 따라가지 않게(설계 §5).
+  const bubbleHidden = !f.visible || text === "" || hide || f.leaving;
   const zIndex = zIndexOf(f);
   const prepared: Prepared = { f, entry, x, text, bubbleHidden, zIndex };
   if (bubbleHidden) return { prepared, request: null };

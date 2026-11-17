@@ -60,7 +60,10 @@ export interface Overlay {
  * 잘리고, 오른쪽은 스크롤바를 만들어 배율이 오르내리는 고리를 막음).
  */
 export const BUBBLE_MAX_WIDTH = 192;
-export { LABEL_MAX_LOGICAL } from "./overlay-label.ts";
+export {
+  LABEL_MAX_LOGICAL,
+  LEAD_BRANCH_LABEL_MAX_LOGICAL,
+} from "./overlay-label.ts";
 
 function removeEntry(entry: Entry): void {
   entry.bubble.el.remove();

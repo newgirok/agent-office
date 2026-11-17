@@ -43,4 +43,23 @@ describe("middleEllipsis — 앞 ⌈n/2⌉ + … + 뒤 ⌊n/2⌋", () => {
   it("서로게이트 쌍을 자르지 않는다", () => {
     expect(middleEllipsis("a😀b😀c", 4, count)).toBe("a😀…c");
   });
+
+  it("가족 이모지 묶음(ZWJ로 이음)을 앞뒤에 둬도 가르지 않는다 — 홀로 남은 ZWJ·부분 코드 포인트 없음", () => {
+    const family = String.fromCodePoint(
+      0x1f468,
+      0x200d,
+      0x1f469,
+      0x200d,
+      0x1f467,
+    );
+    const text = `${family}agent-office-feature-branch${family}`;
+    const grapheme = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    for (let max = 3; max <= 12; max += 1) {
+      const out = middleEllipsis(text, max, count);
+      for (const { segment } of grapheme.segment(out)) {
+        // 한 grapheme 안에 가족 이모지의 조각(ZWJ·구성 이모지)이 있으면 묶음 전체여야 한다.
+        if (segment.includes("‍")) expect(segment).toBe(family);
+      }
+    }
+  });
 });
