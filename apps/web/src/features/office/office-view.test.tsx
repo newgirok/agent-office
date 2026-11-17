@@ -279,3 +279,37 @@ it("Task B3 — 빈 바닥을 누르면 열린 기록 창이 닫힌다", async (
 
   expect(screen.queryByRole("dialog")).toBeNull();
 });
+
+it("Task B3 — 사라진 뒤 같은 key가 다시 나타나도 기록 창이 저절로 다시 열리지 않는다", async () => {
+  const fake = fakeRenderer();
+  const store = manualStore({
+    connection: "open",
+    agents: [agent("a", { folder: "my-app" })],
+  });
+  const { container } = render(
+    <OfficeView
+      store={store}
+      mountRenderer={() => Promise.resolve(fake.renderer)}
+    />,
+  );
+  await act(async () => {});
+  fake.fire();
+
+  const button = container.querySelector('[data-agent-key="a"]');
+  fireEvent.click(button as Element);
+  expect(screen.getByRole("dialog")).toBeDefined();
+
+  act(() => {
+    store.set({ connection: "open", agents: [] });
+  });
+  expect(screen.queryByRole("dialog")).toBeNull();
+
+  // 같은 key("a")가 나중에 다시 나타나도(예: 세션 재개) 누르지 않은 이상 다시 안 열린다.
+  act(() => {
+    store.set({
+      connection: "open",
+      agents: [agent("a", { folder: "my-app" })],
+    });
+  });
+  expect(screen.queryByRole("dialog")).toBeNull();
+});

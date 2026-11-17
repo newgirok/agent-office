@@ -118,10 +118,15 @@ export function useHistoryPanel(
     history?.getSnapshot ?? GET_EMPTY_HISTORY,
   );
 
-  // 선택된 key가 snapshot(agents)에서 사라지면 agent가 null이 되어 panel도 null —
-  // 창이 저절로 닫힌다(선택 자체(pick)는 다시 같은 key가 나타나도 안 돌아오게 그대로 둔다).
+  // 선택된 key가 snapshot(agents)에서 사라지면 agent가 null이 된다. 렌더 중에 바로
+  // pick 자체도 비운다(React 공식 패턴 — "렌더 중 state 조정") — 그래야 같은 key가
+  // 나중에 다시 나타나도(세션 재개 등) 누르지 않은 이상 패널이 저절로 다시 열리지 않는다.
+  // 다음 렌더에서는 pick이 이미 null이라 이 분기를 다시 타지 않는다(무한 루프 없음).
   const agent =
     pick === null ? null : (agents.find((a) => a.key === pick.key) ?? null);
+  if (pick !== null && agent === null) {
+    setPick(null);
+  }
 
   // 열릴 때 한 번, 그 뒤 30초마다 벽시계를 다시 읽는다. microtask로 미뤄 "effect 본문에서
   // 바로 setState" 모양을 피한다(react-hooks/set-state-in-effect) — 그래도 한 틱 안에
