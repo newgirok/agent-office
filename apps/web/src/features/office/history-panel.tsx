@@ -1,12 +1,13 @@
 /**
  * 기록 창 — Task B3. 누른 캐릭터의 머리·최근 `HISTORY_MAX`줄을 보여 준다(설계 §6).
  * `Esc`·창 밖 누르기(`pointerdown`)·닫기 버튼 모두 `onClose`. 열릴 때 닫기 버튼에
- * 포커스를 두고, 닫히면 열기 전 포커스(이름표로 열었으면 그 버튼)로 되돌린다. 글은
+ * 포커스를 두고, 닫히면 열기 전 포커스(이름표로 열었으면 그 버튼)로 되돌린다. 배치된 뒤
+ * 잰 실제 크기를 `onSize`로 알려 부모가 그 크기로 자리를 정한다(최종 리뷰 I-2). 글은
  * React 텍스트로만 그려 S5를 지킨다(`innerHTML` 없음) — 말풍선 글이 HTML 모양이어도
  * 그대로 보일 뿐 태그가 되지 않는다.
  */
 
-import { useEffect, useRef, type JSX } from "react";
+import { useEffect, useLayoutEffect, useRef, type JSX } from "react";
 import type { AgentView, Status } from "@agent-office/shared/screen";
 import type { HistoryLine } from "../../lib/office/agent-history.ts";
 import { relativeTime } from "../../lib/office/relative-time.ts";
@@ -41,6 +42,11 @@ const EMPTY_TEXT = "아직 기록이 없어요";
 /** 팀 구역이 없을 때(zone === null)의 머리 띠 색 — 진갈(이름표·말풍선 테두리와 같은 값). */
 const DEFAULT_ACCENT = "#2b1d1a";
 
+export interface PanelSize {
+  readonly width: number;
+  readonly height: number;
+}
+
 /** 역할 글 — 리드(`agentId === null`)는 브랜치 전체를 ` · `로 덧붙인다. */
 function roleText(agent: AgentView, role: string): string {
   if (agent.agentId !== null || agent.branch === null) return role;
@@ -54,22 +60,52 @@ export function HistoryPanel(props: {
   now: number;
   at: ScreenPoint;
   onClose: () => void;
+  onSize?: (size: PanelSize) => void;
 }): JSX.Element {
-  const { agent, zone, lines, now, at, onClose } = props;
+  const { agent, zone, lines, now, at, onClose, onSize } = props;
   const panelRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
 
   // 열릴 때 닫기 버튼에 포커스, 닫히면(언마운트) 열기 전 포커스로 되돌린다(이름표로
-  // 열었으면 클릭이 이미 그 버튼에 포커스를 둔 뒤라 그 버튼으로 돌아간다).
+  // 열었으면 클릭이 이미 그 버튼에 포커스를 둔 뒤라 그 버튼으로 돌아간다). 포커스가 이미
+  // 창 밖 다른 곳(예: 키보드로 옮겨 간 다른 이름표 — 그 이름표가 새 창을 연다)에 있으면
+  // 빼앗지 않는다. 창이 DOM에서 빠지면 안에 있던 포커스는 body로 간다.
   useEffect(() => {
     const opener = document.activeElement;
+    const panel = panelRef.current;
     closeRef.current?.focus();
     return () => {
-      if (opener instanceof HTMLElement && document.contains(opener)) {
+      const active = document.activeElement;
+      const focusWasInPanel =
+        active === null ||
+        active === document.body ||
+        (panel !== null && panel.contains(active));
+      if (
+        focusWasInPanel &&
+        opener instanceof HTMLElement &&
+        document.contains(opener)
+      ) {
         opener.focus();
       }
     };
   }, []);
+
+  // 실제 크기(줄바꿈·max-height 반영)를 그리기 전에 잰다 — 줄이 바뀌면 다시, 같은 줄이라도
+  // 크기가 바뀌면(창 폭이 줄어 더 접힘 등) ResizeObserver로 다시.
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    if (panel === null || onSize === undefined) return;
+    const report = onSize;
+    function measure(): void {
+      if (panel === null) return;
+      report({ width: panel.offsetWidth, height: panel.offsetHeight });
+    }
+    measure();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, [onSize, lines]);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent): void {
@@ -100,6 +136,7 @@ export function HistoryPanel(props: {
   return (
     <div
       ref={panelRef}
+      data-history-panel=""
       role="dialog"
       aria-label={`${role} 최근 기록`}
       className={styles.panel}

@@ -155,7 +155,6 @@ function OfficeStage(props: {
   if (failure !== null) throw failure;
 
   const summary = summaryParts(props.counts, hidden);
-  const panel = history.panel;
 
   if (mode === "app") {
     // 위 제목 표시줄 띠 + 그 아래 남는 영역 전체가 사무실 영역(배율은 그 크기로 정해진다).
@@ -165,7 +164,7 @@ function OfficeStage(props: {
         <div className={styles.appViewport} aria-label="에이전트 사무실">
           <div ref={hostRef} className={styles.stage}>
             <div ref={overlayRef} className={styles.overlay} />
-            {historyPanelElement(panel, history.onClose)}
+            {historyPanelElement(history)}
           </div>
           {props.connection === "open" ? null : (
             <p className={styles.reconnecting} role="status">
@@ -192,7 +191,7 @@ function OfficeStage(props: {
       <div className={styles.viewport}>
         <div ref={hostRef} className={styles.stage}>
           <div ref={overlayRef} className={styles.overlay} />
-          {historyPanelElement(panel, history.onClose)}
+          {historyPanelElement(history)}
         </div>
       </div>
       <details className={styles.list}>

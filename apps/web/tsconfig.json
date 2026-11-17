@@ -12,6 +12,7 @@
   "exclude": [
     "src/lib/render3d/asset-files.test.ts",
     "src/lib/render/overlay-css.test.ts",
-    "src/features/office/app-title-bar-css.test.ts"
+    "src/features/office/app-title-bar-css.test.ts",
+    "src/features/office/history-panel-css.test.ts"
   ]
 }

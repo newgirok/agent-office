@@ -6,7 +6,11 @@
   position: absolute;
   z-index: 2; /* office-view.module.css .overlay(z-index: 1)보다 위 */
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
   width: min(288px, calc(100% - 16px));
+  /* 사무실 높이 안(위아래 8px 여백)에 묶고, 넘치면 몸만 스크롤(설계 §3.3). */
+  max-height: calc(100% - 16px);
   pointer-events: auto;
   background: #fbf6ea;
   color: #2b1d1a;
@@ -19,6 +23,7 @@
 }
 
 .head {
+  flex: none;
   display: flex;
   align-items: stretch;
   gap: 6px;
@@ -78,6 +83,8 @@
   margin: 0;
   padding: 4px 8px 6px;
   list-style: none;
+  flex: 0 1 auto;
+  min-height: 0; /* flex 안에서 줄어들어야 스크롤이 생긴다 */
   max-height: 220px;
   overflow-y: auto;
 }

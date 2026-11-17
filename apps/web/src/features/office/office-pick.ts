@@ -2,6 +2,8 @@
  * 캐릭터 누르기 — `office-scene.ts`의 click 리스너를 여기로 뗀다(250줄 관행).
  * 누른 `event.target`에서 `[data-agent-key]`(이름표 버튼·역할 아이콘)를 먼저 찾고,
  * 없으면 몸 판정(`pickCharacter`)을 화면 좌표(`offsetX`·`offsetY`)로 한다.
+ * 기록 창(`[data-history-panel]`)도 `host` 안에 그려지므로, 창 안에서 난 누르기는 장면
+ * 판정으로 보내지 않는다(창이 닫히거나 엉뚱한 캐릭터가 골라지지 않게 — 최종 리뷰 I-1).
  */
 
 import { pickCharacter } from "../../lib/render/character-pick.ts";
@@ -39,16 +41,36 @@ function pickFrom(
   return { key: f.key, at: headPoint(f, fit), zone: zoneOfDesk(f.deskId) };
 }
 
+function inHistoryPanel(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element && target.closest("[data-history-panel]") !== null
+  );
+}
+
 /** `host`에 click 리스너를 붙이고, 떼는 함수를 돌려준다. */
 export function attachPick(options: PickOptions): () => void {
   const { host, getFrames, getFit, onSelect } = options;
+  // 창 안에서 눌러 끌다(글 고르기) 밖에서 놓으면 click은 공통 조상(host)에서 나 대상만으로는
+  // 못 거른다 — 누르기 시작한 곳을 적어 둔다.
+  let pressedInPanel = false;
 
-  function handleClick(event: MouseEvent): void {
-    if (onSelect !== undefined) {
-      onSelect(pickFrom(event, getFrames(), getFit()));
-    }
+  function handlePointerDown(event: PointerEvent): void {
+    pressedInPanel = inHistoryPanel(event.target);
   }
 
+  function handleClick(event: MouseEvent): void {
+    // 키보드로 낸 click(detail 0 — 이름표 Enter·Space)은 포인터 누르기와 상관없다.
+    const fromPanel =
+      inHistoryPanel(event.target) || (pressedInPanel && event.detail > 0);
+    pressedInPanel = false;
+    if (fromPanel || onSelect === undefined) return;
+    onSelect(pickFrom(event, getFrames(), getFit()));
+  }
+
+  host.addEventListener("pointerdown", handlePointerDown);
   host.addEventListener("click", handleClick);
-  return () => host.removeEventListener("click", handleClick);
+  return () => {
+    host.removeEventListener("pointerdown", handlePointerDown);
+    host.removeEventListener("click", handleClick);
+  };
 }

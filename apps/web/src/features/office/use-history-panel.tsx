@@ -22,22 +22,12 @@ import type {
 } from "../../lib/office/agent-history.ts";
 import type { OfficeStore } from "../../lib/office/office-store.ts";
 import type { ScreenPoint } from "../../lib/render/view-fit.ts";
-import { HistoryPanel } from "./history-panel.tsx";
-import {
-  HISTORY_PANEL_MAX_WIDTH,
-  placeHistoryPanel,
-} from "./history-placement.ts";
+import { HistoryPanel, type PanelSize } from "./history-panel.tsx";
+import { placeHistoryPanel } from "./history-placement.ts";
 import type { CharacterPick } from "./office-scene.ts";
 
 /** 열린 동안 상대 시간을 다시 그릴 간격(브리프 값 그대로). */
 const HISTORY_NOW_INTERVAL_MS = 30_000;
-/** 패널 크기를 추정할 때 쓰는 값 — CSS(history-panel.module.css)와 눈대중 맞춘 값이라
- * 정확한 DOM 측정은 아니지만(고정 시그니처의 `HistoryPanel`은 자기 크기를 부모에
- * 알리지 않는다), 자리 계산(`placeHistoryPanel`)이 화면 밖으로 심하게 나가지 않을
- * 만큼은 맞는다. */
-const HEADER_HEIGHT_PX = 56;
-const LINE_HEIGHT_PX = 20;
-const BODY_PADDING_PX = 10;
 
 const EMPTY_LINES: readonly HistoryLine[] = [];
 const EMPTY_HISTORY: ReadonlyMap<string, readonly HistoryLine[]> = new Map();
@@ -58,18 +48,8 @@ export interface HistoryPanelController {
   readonly panel: HistoryPanelState | null;
   readonly onSelect: (pick: CharacterPick | null) => void;
   readonly onClose: () => void;
-}
-
-function estimatePanelSize(
-  lineCount: number,
-  areaWidth: number,
-): { width: number; height: number } {
-  const width = Math.max(0, Math.min(HISTORY_PANEL_MAX_WIDTH, areaWidth - 16));
-  const height =
-    HEADER_HEIGHT_PX +
-    Math.max(1, lineCount) * LINE_HEIGHT_PX + // 0줄이면 안내 한 줄
-    BODY_PADDING_PX;
-  return { width, height };
+  /** 창이 배치된 뒤 잰 실제 크기 — 이 크기로 자리를 다시 정한다. */
+  readonly onPanelSize: (size: PanelSize) => void;
 }
 
 /** `ref`가 가리키는 요소의 CSS 크기 — 사무실 영역 크기가 바뀌면(`ResizeObserver`) 다시 잰다. */
@@ -102,6 +82,12 @@ export function useHistoryPanel(
   const [pick, setPick] = useState<CharacterPick | null>(null);
   const [history, setHistory] = useState<AgentHistory | null>(null);
   const [now, setNow] = useState(() => Date.now());
+  // 창의 실제 크기(줄바꿈·max-height까지 반영) — 창이 배치된 뒤 HistoryPanel이 재서 알린다.
+  // 처음 한 번은 아직 모르는 값으로 그리지만, 재는 곳이 layout effect라 그리기 전에 다시 맞춘다.
+  const [panelSize, setPanelSize] = useState<PanelSize>({
+    width: 0,
+    height: 0,
+  });
   const areaSize = useElementSize(stageRef);
 
   // 에이전트 기록 — store를 구독하는 React 밖 모듈이라 effect에서 만들고 destroy한다
@@ -149,9 +135,8 @@ export function useHistoryPanel(
 
   const at = useMemo(() => {
     if (pick === null) return null;
-    const size = estimatePanelSize(lines.length, areaSize.width);
-    return placeHistoryPanel(pick.at, size, areaSize);
-  }, [pick, lines.length, areaSize]);
+    return placeHistoryPanel(pick.at, panelSize, areaSize);
+  }, [pick, panelSize, areaSize]);
 
   const panel: HistoryPanelState | null =
     agent === null || pick === null || at === null
@@ -164,28 +149,38 @@ export function useHistoryPanel(
     setPick(null);
   }, []);
 
+  const onPanelSize = useCallback((next: PanelSize) => {
+    setPanelSize((prev) =>
+      prev.width === next.width && prev.height === next.height ? prev : next,
+    );
+  }, []);
+
   return {
     selectedKey: panel === null ? null : panel.agent.key,
     panel,
     onSelect: setPick,
     onClose,
+    onPanelSize,
   };
 }
 
-/** 두 모드(app·browser) 모두 오버레이 위, 같은 자리에 — `office-view.tsx`의 중복을 줄인다. */
+/** 두 모드(app·browser) 모두 오버레이 위, 같은 자리에 — `office-view.tsx`의 중복을 줄인다.
+ * `key`로 에이전트가 바뀌면 새 창으로 그린다 — 포커스 복귀 대상이 지금 창을 연 이름표가 되게. */
 export function historyPanelElement(
-  panel: HistoryPanelState | null,
-  onClose: () => void,
+  controller: HistoryPanelController,
 ): JSX.Element | null {
+  const { panel, onClose, onPanelSize } = controller;
   if (panel === null) return null;
   return (
     <HistoryPanel
+      key={panel.agent.key}
       agent={panel.agent}
       zone={panel.zone}
       lines={panel.lines}
       now={panel.now}
       at={panel.at}
       onClose={onClose}
+      onSize={onPanelSize}
     />
   );
 }
