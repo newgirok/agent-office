@@ -267,6 +267,23 @@ describe("POST /events", () => {
     expect(broadcastCalls).toHaveLength(0);
   });
 
+  it("session_id가 129자면 204, broadcast 없음, drops.take()에 schema: 1, 서버는 계속 돈다", async () => {
+    const { app, broadcastCalls, drops } = makeApp();
+    const tooLong = { ...validEvent, session_id: "a".repeat(129) };
+    const res = await postEvents(app, baseHeaders(), JSON.stringify(tooLong));
+    expect(res.status).toBe(204);
+    expect(broadcastCalls).toHaveLength(0);
+    expect(drops.take()).toEqual({ schema: 1 });
+
+    const res2 = await postEvents(
+      app,
+      baseHeaders(),
+      JSON.stringify(validEvent),
+    );
+    expect(res2.status).toBe(204);
+    expect(broadcastCalls).toHaveLength(1);
+  });
+
   it("token이 null이면(설치 전) 정상 요청도 204, broadcast 없음", async () => {
     const { app, broadcastCalls } = makeApp(null);
     const res = await postEvents(

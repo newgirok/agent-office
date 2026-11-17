@@ -648,6 +648,53 @@ describe("createOfficeState — 순서 뒤바뀜·그 밖의 규칙", () => {
     expect(state.snapshot()).toEqual([]);
   });
 
+  // 설계 §2.6: forgetFinishedToolsForSession은 그 세션 것만 지운다 — 다른 세션의
+  // "끝난 도구" 기억은 SessionEnd 뒤에도 남아, 같은 tool_use_id의 늦은 PreToolUse를
+  // 계속 막는다.
+  it("SessionEnd는 그 세션의 끝난 도구 기억만 지우고 다른 세션 것은 남긴다", () => {
+    const state = createOfficeState({ branchOf: noBranch });
+    state.apply(
+      {
+        hook_event_name: "PostToolUse",
+        session_id: "s1",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t1",
+      },
+      meta(100),
+    );
+    state.apply(
+      {
+        hook_event_name: "PostToolUse",
+        session_id: "s2",
+        cwd: "/w",
+        tool_name: "Bash",
+        tool_use_id: "t2",
+      },
+      meta(100),
+    );
+
+    state.apply(
+      {
+        hook_event_name: "SessionEnd",
+        session_id: "s1",
+        cwd: "/w",
+        reason: "clear",
+      },
+      meta(150),
+    );
+
+    const lateInputForS2: HookInput = {
+      hook_event_name: "PreToolUse",
+      session_id: "s2",
+      cwd: "/w",
+      tool_name: "Bash",
+      tool_use_id: "t2",
+      tool_input: {},
+    };
+    expect(state.apply(lateInputForS2, meta(200))).toEqual([]);
+  });
+
   it("도구 이름을 전혀 못 찾으면 PermissionRequest 말풍선은 콜론 없이 승인 기다림", () => {
     const state = createOfficeState({ branchOf: noBranch });
     const input: HookInput = {

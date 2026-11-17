@@ -5,7 +5,9 @@ function lastPathSegment(path: string): string {
   return segments[segments.length - 1] ?? path;
 }
 
-const FORMAT_CHARS_RE = /\p{Cf}/gu;
+// 서식 문자(U+200B 등)뿐 아니라 기본 무시 문자(U+3164 한글 채움 등)·제어 문자뿐인
+// description도 같이 거른다(설계 §2.5) — 판단에만 쓰고 말풍선 글 자체는 바꾸지 않는다.
+const FORMAT_CHARS_RE = /[\p{Cf}\p{Default_Ignorable_Code_Point}\p{Cc}]/gu;
 
 function firstLine(text: string): string {
   return text.split(/\r?\n/)[0] ?? text;

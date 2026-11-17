@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseHookInput } from "./hook-input.ts";
+import { HOOK_ID_MAX, parseHookInput } from "./hook-input.ts";
 
 describe("parseHookInput", () => {
   it("keeps only allowed tool_input keys", () => {
@@ -215,6 +215,35 @@ describe("parseHookInput", () => {
         cwd: "c",
       }),
     ).not.toBeNull();
+  });
+
+  it("session_id가 HOOK_ID_MAX자면 받아들이고 그보다 길면 버린다", () => {
+    const base = {
+      hook_event_name: "SessionStart",
+      cwd: "c",
+      source: "startup",
+    };
+    expect(
+      parseHookInput({ ...base, session_id: "a".repeat(HOOK_ID_MAX) }),
+    ).not.toBeNull();
+    expect(
+      parseHookInput({ ...base, session_id: "a".repeat(HOOK_ID_MAX + 1) }),
+    ).toBeNull();
+  });
+
+  it("agent_id가 HOOK_ID_MAX자면 받아들이고 그보다 길면 버린다", () => {
+    const base = {
+      hook_event_name: "SubagentStart",
+      session_id: "s1",
+      cwd: "c",
+      agent_type: "reviewer",
+    };
+    expect(
+      parseHookInput({ ...base, agent_id: "a".repeat(HOOK_ID_MAX) }),
+    ).not.toBeNull();
+    expect(
+      parseHookInput({ ...base, agent_id: "a".repeat(HOOK_ID_MAX + 1) }),
+    ).toBeNull();
   });
 
   it("accepts minimal valid StopFailure", () => {

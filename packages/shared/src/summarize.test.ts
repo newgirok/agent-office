@@ -69,6 +69,37 @@ describe("summarizeTool", () => {
     ).toBe("pnpm test 실행 중");
   });
 
+  it("description이 기본 무시 문자(한글 채움 U+3164)뿐이면 명령 첫 줄", () => {
+    const hangulFiller = String.fromCharCode(0x3164);
+    expect(
+      summarizeTool("Bash", {
+        command: "pnpm test",
+        description: hangulFiller + hangulFiller,
+      }),
+    ).toBe("pnpm test 실행 중");
+  });
+
+  it("description이 제어 문자(BEL·BS)뿐이면 명령 첫 줄", () => {
+    const bel = String.fromCharCode(0x07);
+    const bs = String.fromCharCode(0x08);
+    expect(
+      summarizeTool("Bash", {
+        command: "pnpm test",
+        description: bel + bs,
+      }),
+    ).toBe("pnpm test 실행 중");
+  });
+
+  it("description에 서식 문자뿐 아니라 글자가 남으면 지금처럼 description을 그대로 쓴다", () => {
+    const zwsp = String.fromCharCode(0x200b);
+    expect(
+      summarizeTool("Bash", {
+        command: "pnpm test",
+        description: zwsp + "확인",
+      }),
+    ).toBe(zwsp + "확인");
+  });
+
   it("summarizes WebSearch by query", () => {
     expect(summarizeTool("WebSearch", { query: "foo" })).toBe("웹 검색: foo");
   });

@@ -33,10 +33,15 @@ function digestToolInput(raw: unknown): ToolInputDigest {
 
 const toolInput = z.unknown().optional().transform(digestToolInput);
 
+/** 설계 §2.4: session_id·agent_id 길이 상한 — Claude Code session_id는 UUID(36자),
+ * agent_id도 짧은 id다. 128은 형식이 바뀌어도 넉넉하고, 메모리 키로 수 KB 문자열이
+ * 쌓이는 것을 막는다. 서버의 화면 표시 자르기(`ID_MAX`)도 이 값을 쓴다. */
+export const HOOK_ID_MAX = 128;
+
 const common = {
-  session_id: z.string(),
+  session_id: z.string().max(HOOK_ID_MAX),
   cwd: z.string(),
-  agent_id: z.string().optional(),
+  agent_id: z.string().max(HOOK_ID_MAX).optional(),
   agent_type: z.string().optional(),
 };
 

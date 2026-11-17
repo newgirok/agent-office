@@ -8,6 +8,7 @@
 
 import {
   classifyTool,
+  HOOK_ID_MAX,
   summarizeTool,
   type Activity,
   type AgentView,
@@ -49,8 +50,9 @@ const BUBBLE = {
   planApproval: "계획 승인 기다림",
 } as const;
 
-/** F6: 설계에 상한이 없는 화면 표시 필드(sessionId·agentId·agentType)에 쓰는 길이 상한. */
-const ID_MAX = 128;
+/** F6: 화면 표시 필드(sessionId·agentId·agentType)에 쓰는 길이 상한 — 계약(shared)의
+ * session_id·agent_id 상한(`HOOK_ID_MAX`, 설계 §2.4)과 같은 값. */
+const ID_MAX = HOOK_ID_MAX;
 
 /**
  * F6: null이 아닌 화면 표시 필드만 가린 뒤 자른다(`null`은 그대로 둔다). 호출하는 쪽이
