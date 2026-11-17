@@ -83,3 +83,15 @@ it("짧은 글 단계(더 넓은 문턱)에서 .long을 숨기고 .short을 보�
   expect(widest.body).toMatch(/\.long\s*{[^}]*display:\s*none;/);
   expect(widest.body).toMatch(/\.short\s*{[^}]*display:\s*inline;/);
 });
+
+/** Fix round 1(리뷰 Important) — 가장 좁은 문턱(기다림만)에서 실제로 기다림이 아닌
+ * 칩 셋이 숨는지. "chipWaiting은 어느 단계에서도 안 숨는다" 테스트는 반대 방향만
+ * 확인해, narrower query 본문에 숨김 규칙이 실제로 있는지는 비어 있었다. */
+it("가장 좁은 문턱(기다림만)에서 .chipFailed·.chipHidden·.chipHiddenWaiting이 숨는다", () => {
+  const queries = containerQueries();
+  const narrowest = queries.reduce((a, b) => (a.maxWidth < b.maxWidth ? a : b));
+  for (const name of ["chipFailed", "chipHidden", "chipHiddenWaiting"]) {
+    expect(narrowest.body).toMatch(new RegExp(`\\.${name}\\b`));
+  }
+  expect(narrowest.body).toMatch(/display:\s*none;/);
+});
