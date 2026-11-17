@@ -36,6 +36,7 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     iconLift: 0,
     look: 0,
     deskId: 0,
+    zone: 0,
     monitor: "text",
     bubble: "auth.ts 읽는 중",
     status: "working",

@@ -146,6 +146,7 @@ export function createDirector(options: {
       iconLift: iconLift(spec.icon, now, stage.reducedMotion),
       look: c.look,
       deskId: seat.kind === "desk" ? seat.deskId : null,
+      zone: zoneOf(c.key),
       // 자기 책상이 있으면 앉아 있든 아니든 지금 향하는 모습의 화면(§5.1·§5.3).
       monitor: seat.kind === "desk" ? spec.monitor : null,
       bubble: c.target.bubble,

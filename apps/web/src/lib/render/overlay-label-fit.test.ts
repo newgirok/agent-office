@@ -224,6 +224,7 @@ describe("overlay.ts에 걸린 이름표 줄임", () => {
       iconLift: 0,
       look: 0,
       deskId: 0,
+      zone: 0,
       monitor: null,
       bubble: "",
       status: "working",
@@ -330,16 +331,23 @@ describe("overlay.ts에 걸린 이름표 줄임", () => {
       overlay = createOverlay(container, { labelMeasure });
       overlay.update(
         [
-          // 같은 구역(zoneOfDesk(0) === zoneOfDesk(1) === 0). "office-3d"는
-          // 이 칸·측정기에서 혼자 떨어지는 길이(위 테스트와 같다), "ab"는 짧아
-          // 그대로 들어간다 — §0이 말한 "main과 리드 2로 섞이는" 바로 그 모양.
+          // 같은 구역(zone 0). "office-3d"는 이 칸·측정기에서 혼자 떨어지는
+          // 길이(위 테스트와 같다), "ab"는 짧아 그대로 들어간다 — §0이 말한
+          // "main과 리드 2로 섞이는" 바로 그 모양.
           frame({
             key: "a",
             deskId: 0,
+            zone: 0,
             label: "office-3d",
             labelFallback: "리드 1",
           }),
-          frame({ key: "b", deskId: 1, label: "ab", labelFallback: "리드 2" }),
+          frame({
+            key: "b",
+            deskId: 1,
+            zone: 0,
+            label: "ab",
+            labelFallback: "리드 2",
+          }),
         ],
         fitView(960, 576),
       );
@@ -353,8 +361,20 @@ describe("overlay.ts에 걸린 이름표 줄임", () => {
       overlay = createOverlay(container, { labelMeasure });
       overlay.update(
         [
-          frame({ key: "a", deskId: 0, label: "ab", labelFallback: "리드 1" }),
-          frame({ key: "b", deskId: 1, label: "cd", labelFallback: "리드 2" }),
+          frame({
+            key: "a",
+            deskId: 0,
+            zone: 0,
+            label: "ab",
+            labelFallback: "리드 1",
+          }),
+          frame({
+            key: "b",
+            deskId: 1,
+            zone: 0,
+            label: "cd",
+            labelFallback: "리드 2",
+          }),
         ],
         fitView(960, 576),
       );
@@ -371,11 +391,17 @@ describe("overlay.ts에 걸린 이름표 줄임", () => {
           frame({
             key: "a",
             deskId: 0,
+            zone: 0,
             label: "office-3d",
             labelFallback: "리드 1",
           }),
-          // deskId 6 → zoneOfDesk(6) === 1(다른 구역).
-          frame({ key: "b", deskId: 6, label: "ab", labelFallback: "리드 1" }),
+          frame({
+            key: "b",
+            deskId: 6,
+            zone: 1,
+            label: "ab",
+            labelFallback: "리드 1",
+          }),
         ],
         fitView(960, 576),
       );
@@ -392,10 +418,17 @@ describe("overlay.ts에 걸린 이름표 줄임", () => {
         frame({
           key: "a",
           deskId: 0,
+          zone: 0,
           label: "office-3d",
           labelFallback: "리드 1",
         }),
-        frame({ key: "b", deskId: 1, label: "ab", labelFallback: "리드 2" }),
+        frame({
+          key: "b",
+          deskId: 1,
+          zone: 0,
+          label: "ab",
+          labelFallback: "리드 2",
+        }),
       ];
 
       overlay.update(frames, fit);
@@ -403,6 +436,35 @@ describe("overlay.ts에 걸린 이름표 줄임", () => {
       overlay.update(frames, fit);
 
       expect(labelMeasure.mock.calls.length).toBe(callsAfterFirst);
+      expect(labelOf("a").textContent).toBe("리드 1");
+      expect(labelOf("b").textContent).toBe("리드 2");
+    });
+
+    it("퇴장 중(deskId null) 리드도 구역 묶음에 들어간다(설계 §3.1, 고치기 1회차) — 같은 구역에서 남은 리드가 떨어지면 퇴장 중 리드도 리드 번호로", () => {
+      const labelMeasure = vi.fn(charWidth);
+      overlay = createOverlay(container, { labelMeasure });
+      overlay.update(
+        [
+          frame({
+            key: "a",
+            deskId: 0,
+            zone: 0,
+            label: "office-3d",
+            labelFallback: "리드 1",
+          }),
+          // 퇴장 중 — 책상 자리는 없어도(deskId null) 팀 구역은 그대로 0.
+          frame({
+            key: "b",
+            deskId: null,
+            zone: 0,
+            leaving: true,
+            label: "ab",
+            labelFallback: "리드 2",
+          }),
+        ],
+        fitView(960, 576),
+      );
+
       expect(labelOf("a").textContent).toBe("리드 1");
       expect(labelOf("b").textContent).toBe("리드 2");
     });

@@ -28,6 +28,11 @@ export interface CharacterFrame {
   /** 외형 씨앗 — `lookSeed(key)`(렌더러가 모델을 고른다). */
   readonly look: number;
   readonly deskId: number | null;
+  /** 팀 구역(설계 §3.1·§3.2) — 책상이 없어도(걸어 나가는 중 등) 팀이 같으면 같은
+   * 구역(`director.ts`의 `zoneOf`, `leaving-zone.ts`가 사라지기 전 구역을 기억해
+   * 둔다). `overlay.ts`의 구역 두 번째 단계가 이 값을 읽는다 — `deskId`(책상 기반)
+   * 로 다시 구하면 퇴장 중 리드가 빠진다. */
+  readonly zone: number | null;
   /** 자기 책상이 있으면(앉아 있든 아니든) `target`의 모니터 화면, 없으면 null. 빈 책상은 렌더러가 `off`로. */
   readonly monitor: MonitorScreen | null;
   readonly bubble: string;

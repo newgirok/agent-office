@@ -61,6 +61,9 @@ describe("createDirector — 리드 이름표(Task 14)", () => {
     expect(s2Frame.labelFallback).toBe("리드 2");
     expect(frameOf(leaving, "s1").label).toBe("main");
     expect(frameOf(leaving, "s1").labelFallback).toBe("리드 1");
+    // 고치기 1회차(설계 §3.1) — deskId는 없어도(퇴장 중) zone은 남은 리드와 같다.
+    expect(s2Frame.zone).not.toBeNull();
+    expect(s2Frame.zone).toBe(frameOf(leaving, "s1").zone);
 
     // 문에 닿아 퇴장이 끝나면(cast에서 빠짐) 남은 리드는 '리드'로 돌아간다.
     const departed = tickUntil(director, 10, (frames) =>

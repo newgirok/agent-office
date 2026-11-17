@@ -43,7 +43,6 @@ import {
 import { footPoint, headPoint } from "./overlay-points.ts";
 import type { Entry } from "./overlay-tag.ts";
 import { makeTag, write } from "./overlay-tag.ts";
-import { zoneOfDesk } from "./team-colors.ts";
 import type { ViewFit } from "./view-fit.ts";
 import {
   createLabelMeasurer,
@@ -156,9 +155,11 @@ export function createOverlay(
           stamp,
         );
         // 리드 브랜치 꼬리만 구역 묶음에 넣는다(설계 §3.1) — 역할 표 밖 서브
-        // 이름(§3.2)의 labelFallback은 구역 통일과 무관하다.
+        // 이름(§3.2)의 labelFallback은 구역 통일과 무관하다. f.zone은 책상이
+        // 없어도(걸어 나가는 중 등) 팀이 같으면 같은 구역이다(director.ts의
+        // zoneOf) — deskId 기반 zoneOfDesk를 쓰면 퇴장 중 리드가 빠진다.
         if (f.lead && f.labelFallback !== null) {
-          const zone = zoneOfDesk(f.deskId);
+          const zone = f.zone;
           if (zone !== null) {
             zoneLeads[zone]?.push({
               key: f.key,

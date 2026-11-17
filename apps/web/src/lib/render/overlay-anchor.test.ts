@@ -36,6 +36,7 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     iconLift: 0,
     look: 0,
     deskId: null,
+    zone: null,
     monitor: null,
     bubble: "검색 중",
     status: "working",

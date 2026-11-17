@@ -19,6 +19,7 @@ function frame(over: Partial<CharacterFrame> = {}): CharacterFrame {
     iconLift: 0,
     look: 0,
     deskId: null,
+    zone: null,
     monitor: null,
     bubble: "",
     status: "working",

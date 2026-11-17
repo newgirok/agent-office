@@ -19,6 +19,7 @@ function frame(key: string, visible = true): CharacterFrame {
     iconLift: 0,
     look: 1,
     deskId: null,
+    zone: null,
     monitor: null,
     bubble: "",
     status: "working",
