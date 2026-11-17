@@ -14,6 +14,7 @@ import {
   useSyncExternalStore,
   type JSX,
 } from "react";
+import type { AgentView } from "@agent-office/shared/screen";
 import type {
   OfficeSnapshot,
   OfficeStore,
@@ -36,6 +37,7 @@ import { OfficeErrorBoundary } from "./office-error-boundary.tsx";
 import type { OfficeScene } from "./office-scene.ts";
 import { startOfficeScene } from "./office-scene.ts";
 import styles from "./office-view.module.css";
+import { historyPanelElement, useHistoryPanel } from "./use-history-panel.tsx";
 
 type MountRenderer = (host: HTMLElement) => Promise<OfficeRenderer>;
 type OfficeMode = "app" | "browser";
@@ -88,6 +90,7 @@ function OfficeStage(props: {
   badge: string | undefined;
   mode: OfficeMode;
   counts: StatusCounts;
+  agents: readonly AgentView[];
 }): JSX.Element {
   const hostRef = useRef<HTMLDivElement>(null);
   const overlayRef = useRef<HTMLDivElement>(null);
@@ -98,15 +101,17 @@ function OfficeStage(props: {
   // 장면에 넘기는 콜백도 렌더러처럼 처음 것만 — setHidden은 useState라 이미 안정적이지만
   // 같은 방식으로 ref에 담아 둔다.
   const onHiddenTeamsRef = useRef(setHidden);
+  // 장면이 비동기로 늦게 마운트돼 effect 밖(선택 동기화 effect)에서도 읽어야 한다.
+  const sceneRef = useRef<OfficeScene | null>(null);
   const { store, mode } = props;
   useNoBodyMargin(mode === "app");
+  const history = useHistoryPanel(store, props.agents, hostRef);
 
   useEffect(() => {
     const host = hostRef.current;
     const overlayHost = overlayRef.current;
     if (host === null || overlayHost === null) return;
     const controller = new AbortController();
-    let scene: OfficeScene | null = null;
     startOfficeScene({
       host,
       overlayHost,
@@ -119,13 +124,14 @@ function OfficeStage(props: {
       onHiddenTeams: (next) => {
         onHiddenTeamsRef.current(next);
       },
+      onSelect: history.onSelect,
       ...(window.agentOffice === undefined
         ? {}
         : { bridge: window.agentOffice }),
     }).then(
       (started) => {
         if (controller.signal.aborted) started.destroy();
-        else scene = started;
+        else sceneRef.current = started;
       },
       (error: unknown) => {
         // 마운트 실패(WebGL 없음 등)는 에러 경계가 받게 렌더 중에 다시 던진다.
@@ -134,15 +140,22 @@ function OfficeStage(props: {
     );
     return () => {
       controller.abort();
-      scene?.destroy();
+      sceneRef.current?.destroy();
+      sceneRef.current = null;
       // 다음 장면은 숨은 팀이 바뀔 때만 알린다 — 지난 장면의 칩이 남지 않게 비운다.
       setHidden(NO_HIDDEN_TEAMS);
     };
-  }, [store, mode]);
+  }, [store, mode, history.onSelect]);
+
+  // 기록 창이 열고 닫히거나 선택된 에이전트가 바뀌면 이름표의 선택 표시도 맞춘다.
+  useEffect(() => {
+    sceneRef.current?.setSelected(history.selectedKey);
+  }, [history.selectedKey]);
 
   if (failure !== null) throw failure;
 
   const summary = summaryParts(props.counts, hidden);
+  const panel = history.panel;
 
   if (mode === "app") {
     // 위 제목 표시줄 띠 + 그 아래 남는 영역 전체가 사무실 영역(배율은 그 크기로 정해진다).
@@ -152,6 +165,7 @@ function OfficeStage(props: {
         <div className={styles.appViewport} aria-label="에이전트 사무실">
           <div ref={hostRef} className={styles.stage}>
             <div ref={overlayRef} className={styles.overlay} />
+            {historyPanelElement(panel, history.onClose)}
           </div>
           {props.connection === "open" ? null : (
             <p className={styles.reconnecting} role="status">
@@ -178,6 +192,7 @@ function OfficeStage(props: {
       <div className={styles.viewport}>
         <div ref={hostRef} className={styles.stage}>
           <div ref={overlayRef} className={styles.overlay} />
+          {historyPanelElement(panel, history.onClose)}
         </div>
       </div>
       <details className={styles.list}>
@@ -222,6 +237,7 @@ export function OfficeView(props: {
         badge={props.badge}
         mode={mode}
         counts={counts}
+        agents={snapshot.agents}
       />
     </OfficeErrorBoundary>
   );

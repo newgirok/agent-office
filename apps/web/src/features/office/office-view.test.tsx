@@ -1,11 +1,18 @@
 // @vitest-environment jsdom
 import { StrictMode } from "react";
-import { act, cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import type { OfficeRenderer } from "../../lib/render/office-renderer.ts";
 import { OfficeView } from "./office-view.tsx";
 import type { FakeRenderer } from "./office-scene-test-kit.ts";
 import { agent, fakeRenderer, manualStore } from "./office-scene-test-kit.ts";
+import stageStyles from "./office-view.module.css";
 
 afterEach(() => {
   cleanup();
@@ -209,4 +216,66 @@ it("StrictMode 이중 마운트 — 먼저 끝난 렌더러는 한 번 destroy, 
 
   unmount();
   expect(fakes[1]?.destroy).toHaveBeenCalledTimes(1);
+});
+
+it("Task B3 — 이름표 click으로 기록 창이 열리고, 그 에이전트가 사라지면 창도 닫힌다", async () => {
+  const fake = fakeRenderer();
+  const store = manualStore({
+    connection: "open",
+    agents: [
+      agent("a", {
+        folder: "my-app",
+        status: "waiting",
+        waitingReason: "permission",
+      }),
+    ],
+  });
+  const { container } = render(
+    <OfficeView
+      store={store}
+      mountRenderer={() => Promise.resolve(fake.renderer)}
+    />,
+  );
+  await act(async () => {});
+  fake.fire();
+
+  const button = container.querySelector('[data-agent-key="a"]');
+  expect(button).not.toBeNull();
+  fireEvent.click(button as Element);
+
+  expect(screen.getByRole("dialog")).toBeDefined();
+  expect(screen.getByText("my-app")).toBeDefined();
+
+  act(() => {
+    store.set({ connection: "open", agents: [] });
+  });
+
+  expect(screen.queryByRole("dialog")).toBeNull();
+});
+
+it("Task B3 — 빈 바닥을 누르면 열린 기록 창이 닫힌다", async () => {
+  const fake = fakeRenderer();
+  const store = manualStore({
+    connection: "open",
+    agents: [agent("a")],
+  });
+  const { container } = render(
+    <OfficeView
+      store={store}
+      mountRenderer={() => Promise.resolve(fake.renderer)}
+    />,
+  );
+  await act(async () => {});
+  fake.fire();
+
+  const button = container.querySelector('[data-agent-key="a"]');
+  fireEvent.click(button as Element);
+  expect(screen.getByRole("dialog")).toBeDefined();
+
+  const stage = container.querySelector(`.${stageStyles.stage}`);
+  expect(stage).not.toBeNull();
+  // 캐릭터 상자에서 한참 떨어진 좌표 — 어떤 fit이어도 빈 바닥으로 본다(office-pick.ts).
+  fireEvent.click(stage as Element, { clientX: -5000, clientY: -5000 });
+
+  expect(screen.queryByRole("dialog")).toBeNull();
 });

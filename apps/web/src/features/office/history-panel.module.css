@@ -1,0 +1,111 @@
+/* 기록 창 — Task B3. 사무실 영역(`.stage`) 안, 말풍선 오버레이보다 위에 뜬다. 색은
+   말풍선과 같은 팔레트(크림 바탕·진갈 글, 대비 4.74:1 이상). 글자는 모두 12px 이상
+   (impeccable 기준). */
+
+.panel {
+  position: absolute;
+  z-index: 2; /* office-view.module.css .overlay(z-index: 1)보다 위 */
+  box-sizing: border-box;
+  width: min(288px, calc(100% - 16px));
+  pointer-events: auto;
+  background: #fbf6ea;
+  color: #2b1d1a;
+  border: 1px solid #2b1d1a;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 35%);
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-size: 12px;
+  overflow: hidden;
+}
+
+.head {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid #2b1d1a;
+}
+
+.accent {
+  flex: none;
+  width: 4px;
+  border-radius: 2px;
+}
+
+.headText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.role {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.folder,
+.status {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.close {
+  flex: none;
+  align-self: flex-start;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 2px;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.body {
+  margin: 0;
+  padding: 4px 8px 6px;
+  list-style: none;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.line {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  padding: 2px 0;
+  line-height: 16px;
+}
+
+.time {
+  flex: none;
+}
+
+.text {
+  overflow-wrap: anywhere;
+}
+
+.dot {
+  flex: none;
+  align-self: center;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+}
+
+.dotWaiting {
+  background: #ffd23f;
+}
+
+.dotFailed {
+  background: #c2413a;
+}
