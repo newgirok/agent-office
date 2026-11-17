@@ -110,7 +110,9 @@ describe("재생 — 1단계 재현 순서", () => {
         upsert(1000, { ...main, activity: "delegate", bubble: "맡기는 중" }),
         upsert(5500, sub),
       ],
-      12_000,
+      // 7단계 쐐기형 섬(설계 §3.6) — 회의실에서 리드 옆 자리(가까운 열 위)까지 길이 약 48px
+      // 늘어 걷기가 0.7초 길다.
+      13_000,
     );
     expect(poseRuns(samples, "s")).toEqual([
       "sit-think",
@@ -128,7 +130,7 @@ describe("재생 — 1단계 재현 순서", () => {
     expect(at(frameAt(samples, "s:r", guide.from))).toEqual(
       ZONE_SLOTS.meeting[1],
     );
-    const seated = frameAt(samples, "s:r", 12_000);
+    const seated = frameAt(samples, "s:r", 13_000);
     expect(at(seated)).toEqual(SEAT_1);
     expect(seated.label).toBe("리뷰");
   });

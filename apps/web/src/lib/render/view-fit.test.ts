@@ -34,7 +34,7 @@ describe("worldOf", () => {
 
   it("높이를 주면 y에 들어간다", () => {
     const seat = DESKS[0]?.seat ?? { x: 0, y: 0 };
-    expect(worldOf(seat, 0.5)).toEqual({ x: 6.5, y: 0.5, z: 5.6875 });
+    expect(worldOf(seat, 0.5)).toEqual({ x: 5.5, y: 0.5, z: 7.1875 });
   });
 });
 

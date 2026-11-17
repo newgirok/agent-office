@@ -13,73 +13,17 @@ import {
   TEAM_OVERFLOW,
   TEAM_OVERFLOW_SIZE,
   ZONE_SLOTS,
-  type Point,
 } from "../render/office-layout.ts";
 import { WAYPOINTS } from "../render/office-paths.ts";
 import { CAMERA_DIRECTION } from "../render/view-fit.ts";
+import { covers, crosses, overlaps, rectOf } from "./prop-rect-kit.ts";
 import {
-  type Footprint,
   facingNormal,
   facingYaw,
   PROPS,
   SEATED_FACING,
   SIGN_FOOTPRINTS,
 } from "./office-props.ts";
-
-interface Rect {
-  readonly x0: number;
-  readonly x1: number;
-  readonly z0: number;
-  readonly z1: number;
-}
-
-function rectOf(at: Point, footprint: Footprint, shrink = 0): Rect {
-  return {
-    x0: at.x - footprint.width / 2 + shrink,
-    x1: at.x + footprint.width / 2 - shrink,
-    z0: at.y - footprint.depth / 2 + shrink,
-    z1: at.y + footprint.depth / 2 - shrink,
-  };
-}
-
-function isEmpty(r: Rect): boolean {
-  return r.x0 >= r.x1 || r.z0 >= r.z1;
-}
-
-function overlaps(a: Rect, b: Rect): boolean {
-  if (isEmpty(a) || isEmpty(b)) return false;
-  return a.x0 < b.x1 && b.x0 < a.x1 && a.z0 < b.z1 && b.z0 < a.z1;
-}
-
-function covers(r: Rect, p: Point): boolean {
-  return r.x0 < p.x && p.x < r.x1 && r.z0 < p.y && p.y < r.z1;
-}
-
-/** 선분 a→b가 사각형 안을 지나는가(Liang–Barsky). */
-function crosses(r: Rect, a: Point, b: Point): boolean {
-  if (isEmpty(r)) return false;
-  let t0 = 0;
-  let t1 = 1;
-  const dx = b.x - a.x;
-  const dz = b.y - a.y;
-  const checks: readonly (readonly [number, number])[] = [
-    [-dx, a.x - r.x0],
-    [dx, r.x1 - a.x],
-    [-dz, a.y - r.z0],
-    [dz, r.z1 - a.y],
-  ];
-  for (const [p, q] of checks) {
-    if (p === 0) {
-      if (q <= 0) return false;
-      continue;
-    }
-    const t = q / p;
-    if (p < 0) t0 = Math.max(t0, t);
-    else t1 = Math.min(t1, t);
-    if (t0 >= t1) return false;
-  }
-  return true;
-}
 
 const blocking = PROPS.filter((prop) => prop.blocks);
 const signRects = SIGN_FOOTPRINTS.map((s) => rectOf(s.at, s.footprint, 1));
@@ -122,13 +66,14 @@ describe("PROPS", () => {
     expect(PROPS.filter((p) => p.model === "rug-rectangle")).toHaveLength(2);
   });
 
-  it("책상마다 의자(at = seat)·책상·노트북(west — 사람 쪽)이 하나씩", () => {
-    for (const model of ["chair-desk", "desk", "laptop"]) {
+  it("자리마다 의자(at = seat)·노트북(west — 사람 쪽) 하나, 책상은 24 + 리드 곁책상 4", () => {
+    for (const model of ["chair-desk", "laptop"]) {
       expect(
         PROPS.filter((p) => p.model === model),
         model,
       ).toHaveLength(24);
     }
+    expect(PROPS.filter((p) => p.model === "desk")).toHaveLength(28);
     for (const desk of DESKS) {
       const chairs = PROPS.filter(
         (p) =>

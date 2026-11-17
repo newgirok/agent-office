@@ -16,6 +16,13 @@ function same(a: Point, b: Point): boolean {
   return a.x === b.x && a.y === b.y;
 }
 
+/** 가로·세로 선분까지 거리. */
+function distanceToSegment(p: Point, a: Point, b: Point): number {
+  const x = Math.min(Math.max(p.x, Math.min(a.x, b.x)), Math.max(a.x, b.x));
+  const y = Math.min(Math.max(p.y, Math.min(a.y, b.y)), Math.max(a.y, b.y));
+  return Math.hypot(p.x - x, p.y - y);
+}
+
 describe("WAYPOINTS — 설계 §3.4 걷기 길 그래프", () => {
   it("좌석·구역 칸·쉼 칸·문이 모두 길 노드다", () => {
     for (const point of standPoints) {
@@ -57,11 +64,37 @@ describe("WAYPOINTS — 설계 §3.4 걷기 길 그래프", () => {
   });
 });
 
-describe("findPath — 문에서 먼 책상까지", () => {
-  it("DOOR에서 DESKS[18].seat까지 빈 배열이 아니다", () => {
-    const seat = DESKS[18]?.seat;
-    expect(seat).toBeDefined();
-    if (seat === undefined) return;
-    expect(findPath(DOOR, seat).length).toBeGreaterThan(0);
+describe("findPath — 문에서 모든 책상까지(설계 §3.6)", () => {
+  it.each(DESKS.map((desk) => [desk.id, desk.seat] as const))(
+    "DOOR에서 DESKS[%i].seat까지 길이 닿는다",
+    (_id, seat) => {
+      const path = findPath(DOOR, seat);
+      expect(path.length).toBeGreaterThan(0);
+      expect(path[path.length - 1]).toEqual(seat);
+    },
+  );
+
+  it("자리는 막다른 끝(간선 하나) — 걷는 사람이 남의 의자를 지나가지 않는다", () => {
+    for (const desk of DESKS) {
+      const index = WAYPOINTS.nodes.findIndex((node) => same(node, desk.seat));
+      const degree = WAYPOINTS.edges.filter(
+        ([a, b]) => a === index || b === index,
+      ).length;
+      expect(degree, `desk ${desk.id}`).toBe(1);
+    }
+  });
+
+  it("남의 간선은 자리에서 몸 반폭(6) 넘게 떨어져 지나간다", () => {
+    for (const desk of DESKS) {
+      const index = WAYPOINTS.nodes.findIndex((node) => same(node, desk.seat));
+      for (const [a, b] of WAYPOINTS.edges) {
+        if (a === index || b === index) continue;
+        const from = WAYPOINTS.nodes[a];
+        const to = WAYPOINTS.nodes[b];
+        if (from === undefined || to === undefined) continue;
+        const gap = distanceToSegment(desk.seat, from, to);
+        expect(gap, `desk ${desk.id} ↔ ${a}-${b}`).toBeGreaterThan(6);
+      }
+    }
   });
 });

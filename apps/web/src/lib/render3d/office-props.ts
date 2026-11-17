@@ -8,6 +8,7 @@
  */
 
 import {
+  type Desk,
   DESKS,
   DOOR,
   OFFICE_HEIGHT,
@@ -19,48 +20,27 @@ import {
   ZONE_SLOTS,
   type Point,
 } from "../render/office-layout.ts";
-import type { WorldPoint } from "../render/view-fit.ts";
 import {
   DESK_TOP_HEIGHT,
   FURNITURE_SCALE,
   WALL_PIECE_WIDTH,
 } from "../render/world-heights.ts";
-import type { FurnitureModel } from "./asset-manifest.ts";
+import {
+  type Facing,
+  type Footprint,
+  place,
+  type Prop,
+  rug,
+  shift,
+} from "./prop-place.ts";
 
-/** 모델 앞면이 보는 쪽 — north = −z(북쪽 벽 쪽). */
-export type Facing = "north" | "south" | "east" | "west";
-
-/** y축 회전(앞면이 +z인 Kenney 모델을 그쪽으로)·앞면 법선. */
-const FACINGS: Readonly<Record<Facing, readonly [number, WorldPoint]>> = {
-  south: [0, { x: 0, y: 0, z: 1 }],
-  north: [Math.PI, { x: 0, y: 0, z: -1 }],
-  east: [Math.PI / 2, { x: 1, y: 0, z: 0 }],
-  west: [-Math.PI / 2, { x: -1, y: 0, z: 0 }],
-};
-
-export function facingYaw(f: Facing): number {
-  return FACINGS[f][0];
-}
-
-export function facingNormal(f: Facing): WorldPoint {
-  return FACINGS[f][1];
-}
-
-/** 논리 px, 회전 뒤 x·z 크기. */
-export interface Footprint {
-  readonly width: number;
-  readonly depth: number;
-}
-
-/** `blocks: false` = 깔개·자기 자리 의자·소파(앉는 칸)·책상(카운터) 위 물건. */
-export interface Prop {
-  readonly model: FurnitureModel;
-  readonly at: Point;
-  readonly facing: Facing;
-  readonly footprint: Footprint;
-  readonly elevation: number;
-  readonly blocks: boolean;
-}
+export {
+  type Facing,
+  facingNormal,
+  facingYaw,
+  type Footprint,
+  type Prop,
+} from "./prop-place.ts";
 
 /**
  * 앉은 사람이 보는 쪽 — 카메라(남동) 쪽인 동쪽이라 얼굴이 3/4 정면으로 보인다. 책상·노트북은
@@ -72,73 +52,27 @@ export const MONITOR_OFFSET: Point = { x: 12, y: 0 };
 /** 노트북 배율 — 가구 배율의 1.5배. 인형 비율 캐릭터 손에 맞고, 뚜껑 뒷면 불빛이 보일 만큼. */
 export const LAPTOP_SCALE = FURNITURE_SCALE * 1.5;
 
-/** GLB 바닥 크기(x, z) — 앞면 +z 기준, 키트 파일에서 잰 값. */
-const BASE = {
-  "bookcase-closed-wide": [0.8, 0.25],
-  "bookcase-open": [0.4, 0.25],
-  "cardboard-box-closed": [0.212, 0.212],
-  "cardboard-box-open": [0.372, 0.212],
-  "chair-cushion": [0.2, 0.2],
-  "chair-desk": [0.335, 0.314],
-  desk: [0.734, 0.392],
-  "kitchen-bar": [0.43, 0.21],
-  "kitchen-coffee-machine": [0.19, 0.24],
-  laptop: [0.264, 0.24],
-  "lounge-sofa": [0.98, 0.41],
-  "potted-plant": [0.212, 0.241],
-  "rug-rectangle": [1.57, 0.92],
-  "rug-round": [0.92, 0.92],
-  "table-coffee": [0.661, 0.4],
-  table: [0.841, 0.447],
-  trashcan: [0.208, 0.234],
-  "wall-doorway": [1, 0.089],
-  "wall-window": [1, 0.089],
-  wall: [1, 0.05],
-} as const satisfies Partial<Record<FurnitureModel, readonly [number, number]>>;
-type Placed = keyof typeof BASE;
+/** 리드 곁책상(ㄱ자의 짧은 쪽) 가운데 = 리드 자리 + 이 값 — 앞면이 남쪽(의자 쪽), 동쪽 끝이
+ * 본 책상 동쪽 끝(+ 19.5)과 맞고, 본 책상 북쪽 끝(− 14.1)에 0.1 띄고 붙는다. 리드 북쪽(카메라
+ * 반대쪽)이라 리드 얼굴·노트북을 가리지 않는다. */
+const LEAD_SIDE_DESK: Point = { x: 5.4, y: -21.7 };
 
-interface Options {
-  readonly scale?: number;
-  readonly elevation?: number;
-  readonly blocks?: boolean;
-}
-
-function place(
-  model: Placed,
-  at: Point,
-  facing: Facing,
-  options: Options = {},
-): Prop {
-  const [x, z] = BASE[model];
-  const px = (options.scale ?? FURNITURE_SCALE) * TILE;
-  const turned = facing === "east" || facing === "west";
-  const [width, depth] = turned ? [z * px, x * px] : [x * px, z * px];
-  return {
-    model,
-    at,
-    facing,
-    footprint: { width, depth },
-    elevation: options.elevation ?? 0,
-    blocks: options.blocks ?? true,
-  };
-}
-
-/** 깔개 — 긴 쪽(x)을 `long` px에 맞춘다. */
-function rug(model: "rug-rectangle" | "rug-round", at: Point, long: number) {
-  const scale = long / TILE / BASE[model][0];
-  return place(model, at, "south", { scale, blocks: false });
-}
-
-function shift(p: Point, dx: number, dy = 0): Point {
-  return { x: p.x + dx, y: p.y + dy };
-}
-
-/** 자리 + 책상 — 책상 앞면·노트북 자판은 사람(서쪽)을 본다. 책상 동쪽 끝 = 자리 + 19.5라
- * 동쪽 끝 자리(구역 원점 + 100)에서 세로 통로(x 210·350)까지 6.5px — 몸 반폭(6) 이상. */
-function deskSet(seat: Point): Prop[] {
+/** 자리 + 책상 — 책상 앞면·노트북 자판은 사람(서쪽)을 본다. 책상 동쪽 끝 = 자리 + 19.5.
+ * 리드(머리 자리)는 책상 둘을 ㄱ자로 붙인 팀장 책상 — 새 에셋 없이 멤버 책상과 갈린다. */
+export function deskSet(desk: Desk): Prop[] {
+  const { seat } = desk;
   return [
     place("chair-desk", seat, SEATED_FACING, { blocks: false }),
     place("desk", shift(seat, 12), "west"),
+    ...(desk.head
+      ? [
+          place(
+            "desk",
+            shift(seat, LEAD_SIDE_DESK.x, LEAD_SIDE_DESK.y),
+            "south",
+          ),
+        ]
+      : []),
     place("laptop", shift(seat, MONITOR_OFFSET.x, MONITOR_OFFSET.y), "west", {
       scale: LAPTOP_SCALE,
       elevation: DESK_TOP_HEIGHT,
@@ -229,7 +163,7 @@ export const PROPS: readonly Prop[] = [
   ...westWall(),
   rug("rug-rectangle", { x: DOOR.x, y: 12 }, 24),
   ...westSide(),
-  ...DESKS.flatMap((desk) => deskSet(desk.seat)),
+  ...DESKS.flatMap((desk) => deskSet(desk)),
   ...meetingRoom(),
   ...lounge(),
   place("potted-plant", { x: 48, y: 274 }, "south"),

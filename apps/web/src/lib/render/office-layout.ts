@@ -4,8 +4,9 @@
  * 담는다.
  *
  * 논리 크기 480×288(16px 타일 30×18). 팀 구역 4개(Z0~Z3)가 2×2로 놓이고,
- * 구역마다 책상 2줄×3(머리 자리 1 + 멤버 5) = 24자리. 오른쪽에 문·회의실·
- * 휴게 공간.
+ * 구역마다 쐐기형 섬(설계 §3.6) — 리드(머리 자리) 1이 서쪽 끝 가운데, 그 앞(동쪽)에
+ * 멤버 열 2자리·3자리(열 안은 책상을 옆으로 붙인 벤치) = 24자리. 모두 동쪽(카메라 쪽)을
+ * 본다. 오른쪽에 문·회의실·휴게 공간.
  */
 
 export const OFFICE_WIDTH = 480;
@@ -43,41 +44,59 @@ export interface Desk {
   readonly head: boolean;
 }
 
+/**
+ * 구역 안 자리(구역 원점 기준, 논리 px) — 순서가 자리 번호(0 = 머리). 가구 발자국(가구 배율
+ * 2.4)으로 쟀다: 책상은 자리 동쪽 + 4.5 ~ + 19.5, 세로 28.2라 벤치 간격 28(책상이 0.2 겹쳐
+ * 붙음 — 바닥 발자국 겹침 검사는 1 줄여 본다). 자리는 정수 — 감독 프레임(`director.ts`)이
+ * 위치를 정수로 반올림해 내보내 자리와 같아야 앉는다. 열 사이 46 — 앞 열 책상 끝과 뒤 열
+ * 의자 사이 걷는 줄(자리 − 14)이 책상에서 12.5 떨어진다. 가장 위·아래 책상이 위 복도
+ * (y 66)·구역 사이 복도(y 170)에서 6.9 떨어지게 리드 줄을 원점 + 31에 둔다. 동쪽 끝 책상
+ * (+ 115.5)에서 세로 통로(+ 126)까지 10.5.
+ */
+const BENCH = 28;
+const LEAD_ROW = 31;
+const ZONE_SEATS: readonly Point[] = [
+  { x: 4, y: LEAD_ROW }, // 머리(리드)
+  { x: 50, y: LEAD_ROW - BENCH / 2 }, // 가까운 열 — 리드 줄 위·아래
+  { x: 50, y: LEAD_ROW + BENCH / 2 },
+  { x: 96, y: LEAD_ROW }, // 먼 열 — 가운데·위·아래
+  { x: 96, y: LEAD_ROW - BENCH },
+  { x: 96, y: LEAD_ROW + BENCH },
+];
+
 function buildDesks(): Desk[] {
-  const desks: Desk[] = [];
-  ZONE_ORIGINS.forEach((zoneOrigin, zone) => {
-    for (let r = 0; r < 2; r += 1) {
-      for (let c = 0; c < 3; c += 1) {
-        const origin = { x: zoneOrigin.x + 40 * c, y: zoneOrigin.y + 52 * r };
-        desks.push({
-          id: zone * 6 + r * 3 + c,
-          seat: { x: origin.x + 20, y: origin.y + 7 },
-          monitor: { x: origin.x + 2, y: origin.y - 5 },
-          zone,
-          head: r === 0 && c === 0,
-        });
-      }
-    }
-  });
-  return desks;
+  return ZONE_ORIGINS.flatMap((zoneOrigin, zone) =>
+    ZONE_SEATS.map((offset, i) => {
+      const seat = { x: zoneOrigin.x + offset.x, y: zoneOrigin.y + offset.y };
+      return {
+        id: zone * SEATS_PER_ZONE + i,
+        seat,
+        monitor: { x: seat.x - 18, y: seat.y - 12 },
+        zone,
+        head: i === 0,
+      };
+    }),
+  );
 }
 
-/** 책상 24개 — `id = zone × 6 + r × 3 + c`. 머리 자리(리드) = (r, c) = (0, 0). */
+/** 책상 24개 — `id = zone × 6 + 구역 안 순서`. 머리 자리(리드) = 순서 0, 멤버는 1~5(가까운
+ * 열 위·아래 → 먼 열 가운데·위·아래 — 먼저 온 멤버가 리드 가까이 앉는다). */
 export const DESKS: readonly Desk[] = buildDesks();
 
 /**
- * 팻말(구역 원점 + (15.5, 71)) — 판 가운데 x가 구역 깔개·책상 묶음 가운데(원점 + 63.5).
+ * 팻말(구역 원점 + (7.5, 71)) — 판 가운데 x가 구역 깔개·책상 묶음 가운데(원점 + 55.5 — 리드
+ * 곁책상 서쪽 끝 − 4.7 ~ 먼 열 책상 동쪽 끝 + 115.5). 먼 열 아래 책상 바로 앞(남쪽)에 선다.
  * 판 앞면에 프로젝트 이름·`+N` 칩을 3D 텍스처로 그린다.
  */
 export const ZONE_SIGNS: readonly Point[] = ZONE_ORIGINS.map((origin) => ({
-  x: origin.x + 15.5,
+  x: origin.x + 7.5,
   y: origin.y + 71,
 }));
 
 /** 팀 넘침 `+N팀` 판 — 북쪽 벽 조각 10번(300~330) 안, 문 조각 바로 왼쪽. */
 export const TEAM_OVERFLOW: Point = { x: 301, y: 10 };
 
-/** 팻말 판 — 구역 원점 + 15.5 ~ + 111.5(옛 `+N` 칸 자리까지 흡수한 폭 96). */
+/** 팻말 판 — 구역 원점 + 7.5 ~ + 103.5(옛 `+N` 칸 자리까지 흡수한 폭 96). */
 export const SIGN_SIZE: Size = { width: 96, height: 10 };
 export const TEAM_OVERFLOW_SIZE: Size = { width: 28, height: 14 };
 
@@ -85,7 +104,7 @@ export type ZoneName =
   "library" | "window" | "shredder" | "mailbox" | "meeting";
 
 const WALK_TOP = 66; // Z0·Z1 앞 가로 복도
-const WALK_MIDDLE = 122; // Z0·Z1 책상 두 줄 사이 가로 복도
+const WALK_MIDDLE = 122; // 파쇄기 앞 줄 — 서쪽 세로 통로(x 64)에 붙는다
 const AT_WALL = 46; // 창가·우편함 앞에 서는 줄
 const MEETING_BACK = 72;
 const MEETING_FRONT = 108;
