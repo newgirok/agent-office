@@ -267,6 +267,15 @@ export function createOfficeState(deps: {
                 }
               : workingOnTool(input.tool_name, input.tool_input);
 
+          // 최종 리뷰 I-A1: 이 PreToolUse가 가드를 통과했고(grace 밖이거나 다른 이름) 행이
+          // 실제로 기다림을 벗어나면(working으로 바뀜) 가드도 같이 지운다 — 안 그러면 승인
+          // 거절(Post 없음) 뒤 남은 가드가 다음에 오는 무관한 도구의 Post를 계속 삼킨다.
+          // AskUserQuestion처럼 행이 여전히 기다림이면(reason만 바뀜) 가드를 그대로 둔다 —
+          // sweep도 기다림인 동안은 지우지 않는다(아래).
+          if (guard !== undefined && next.status !== "waiting") {
+            pendingPermission.delete(key);
+          }
+
           return upsert(
             key,
             sessionId,
@@ -458,8 +467,13 @@ export function createOfficeState(deps: {
 
         case "SubagentStop": {
           // 설계 §2.3: 행이 없어도(이벤트 하나 없이 끝난 서브에이전트 등) "끝남"을
-          // 기억해, 그 뒤 늦게 온 이벤트가 행을 새로 만들지 못하게 막는다.
-          endedKeys.set(key, meta.receivedAt + ENDED_MEMORY_MS);
+          // 기억해, 그 뒤 늦게 온 이벤트가 행을 새로 만들지 못하게 막는다. agent_id가
+          // 없으면 key가 세션 자신(메인 행)이라, 기억하면 메인 세션 이벤트를 최대 60초
+          // 숨기게 된다 — 진짜 서브에이전트 key(agent_id 있음)일 때만 기억한다
+          // (최종 리뷰 M1 / security L1).
+          if (agentId !== null) {
+            endedKeys.set(key, meta.receivedAt + ENDED_MEMORY_MS);
+          }
           if (!rows.has(key)) {
             return [];
           }
@@ -503,9 +517,17 @@ export function createOfficeState(deps: {
       }
 
       // 설계 §3.3: 만료된 승인 가드·유령 key·유령 세션 기억도 지운다 — 안 그러면
-      // 서버가 켜진 동안 무한히 커진다.
+      // 서버가 켜진 동안 무한히 커진다. 단, 최종 리뷰 I-A1: grace(2초)가 지났어도 그
+      // key 행이 아직 waiting이면 가드를 남긴다 — 승인 기다림은 사용자가 답할 때까지
+      // (수십 초~수 분) 이어지므로, 60초 sweep 주기로 가드를 지우면 §2.2가 막으려던
+      // "병렬 도구의 늦은 Post가 기다림을 지우는" 문제가 그대로 돌아온다. 행이 기다림을
+      // 벗어나는 길(PreToolUse 통과·Stop·UserPromptSubmit·SessionEnd·같은 이름 Post)은
+      // 모두 가드를 직접 지우므로, 여기 남는 건 "아직 진짜로 기다리는 중"뿐이다.
       for (const [key, guard] of pendingPermission) {
-        if (now - guard.at >= PERMISSION_PRE_GRACE_MS) {
+        if (
+          now - guard.at >= PERMISSION_PRE_GRACE_MS &&
+          rows.get(key)?.status !== "waiting"
+        ) {
           pendingPermission.delete(key);
         }
       }

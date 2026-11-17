@@ -1121,7 +1121,7 @@ describe("createOfficeState — 순서 가드·유령 행 (설계 §3.3)", () =>
     expect(state.snapshot()[0]).toMatchObject({ status: "waiting" });
   });
 
-  it("sweep(now)은 만료된 승인 가드를 지운다", () => {
+  it("sweep(now)은 grace(2초)가 지나도 기다림이 이어지는 동안은 승인 가드를 지우지 않는다(최종 리뷰 I-A1)", () => {
     const state = createOfficeState({ branchOf: noBranch });
     state.apply(
       {
@@ -1136,8 +1136,10 @@ describe("createOfficeState — 순서 가드·유령 행 (설계 §3.3)", () =>
 
     state.sweep(100 + PERMISSION_PRE_GRACE_MS + 1);
 
-    // sweep이 가드를 지우지 않았다면, receivedAt=150은 guard.at+2000보다 작아 막혔을 것이다.
-    const [message] = state.apply(
+    // 행이 아직 waiting이니 sweep이 가드를 지우지 않아, 같은 이름 도구의 PreToolUse가
+    // grace(2초) 안에 오면 여전히 막힌다 — 가드를 더 세게 쓰는 state-permission.test.ts의
+    // sweep 묶음(I-A1)이 이 구분을 자세히 다룬다.
+    const message = state.apply(
       {
         hook_event_name: "PreToolUse",
         session_id: "s1",
@@ -1148,7 +1150,7 @@ describe("createOfficeState — 순서 가드·유령 행 (설계 §3.3)", () =>
       },
       meta(150),
     );
-    expect(message).toMatchObject({ type: "upsert" });
+    expect(message).toEqual([]);
   });
 
   it("유령 서브에이전트: SubagentStop 뒤 60초 안에 오는 이벤트는 버리고, 60초+1ms 뒤 같은 key의 SubagentStart는 행을 다시 만든다", () => {
