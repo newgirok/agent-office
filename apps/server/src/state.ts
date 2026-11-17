@@ -283,12 +283,20 @@ export function createOfficeState(deps: {
             expiresAt: meta.receivedAt + FINISHED_TOOL_MEMORY_MS,
           });
 
-          // 설계 §3.3-1: 이 도구의 Post(승인됨·거절됨)가 왔으니 가드를 푼다.
+          // 설계 §2.2: 가드가 다른 도구 이름으로 걸려 있으면(병렬로 부른 다른 도구) 이
+          // Post는 "끝남" 기억만 남기고 상태·말풍선을 바꾸지 않는다 — tool_use_id가 없어
+          // 가드와 짝지을 수 없으니, 기다림이 실제로 안 끝났는데 지워지는 쪽보다 안전하다.
           const guard = pendingPermission.get(key);
           if (
             guard !== undefined &&
-            (guard.toolName === null || guard.toolName === input.tool_name)
+            guard.toolName !== null &&
+            guard.toolName !== input.tool_name
           ) {
+            return [];
+          }
+
+          // 설계 §3.3-1: 이 도구의 Post(승인됨·거절됨)가 왔으니 가드를 푼다.
+          if (guard !== undefined) {
             pendingPermission.delete(key);
           }
 
@@ -317,16 +325,34 @@ export function createOfficeState(deps: {
             toolName: toolName || null,
             at: meta.receivedAt,
           });
-          const bubbleText =
-            toolName === "ExitPlanMode"
-              ? BUBBLE.planApproval
-              : permissionBubbleText(toolName);
-          return upsert(key, sessionId, agentId, agentType, input.cwd, meta, {
-            status: "waiting",
-            waitingReason: "permission",
-            activity: null,
-            bubbleText,
-          });
+          // 설계 §2.1: 보정한 도구 이름이 AskUserQuestion이면 PreToolUse의 질문 갈래와
+          // 같은 NextView(질문 말풍선) — 승인 기다림 말풍선이 아니다.
+          const next: NextView =
+            toolName === "AskUserQuestion"
+              ? {
+                  status: "waiting",
+                  waitingReason: "question",
+                  activity: null,
+                  bubbleText: BUBBLE.question,
+                }
+              : {
+                  status: "waiting",
+                  waitingReason: "permission",
+                  activity: null,
+                  bubbleText:
+                    toolName === "ExitPlanMode"
+                      ? BUBBLE.planApproval
+                      : permissionBubbleText(toolName),
+                };
+          return upsert(
+            key,
+            sessionId,
+            agentId,
+            agentType,
+            input.cwd,
+            meta,
+            next,
+          );
         }
 
         case "Notification": {
@@ -429,12 +455,13 @@ export function createOfficeState(deps: {
           });
 
         case "SubagentStop": {
+          // 설계 §2.3: 행이 없어도(이벤트 하나 없이 끝난 서브에이전트 등) "끝남"을
+          // 기억해, 그 뒤 늦게 온 이벤트가 행을 새로 만들지 못하게 막는다.
+          endedKeys.set(key, meta.receivedAt + ENDED_MEMORY_MS);
           if (!rows.has(key)) {
             return [];
           }
           forgetKey(sessionId, key);
-          // 설계 §3.3-2: 지운 key로 늦게 온 이벤트가 행을 다시 만들지 못하게 기억한다.
-          endedKeys.set(key, meta.receivedAt + ENDED_MEMORY_MS);
           return [{ type: "remove", key }];
         }
 
