@@ -12,6 +12,7 @@ import { BUBBLE_LINE_HEIGHT_PX, BUBBLE_PADDING_Y_PX } from "./bubble-layout.ts";
 import { OVERLAY_FONT_FAMILY } from "./overlay-font.ts";
 import {
   LABEL_BORDER_LEFT_PX,
+  LABEL_LINE_HEIGHT_PX,
   LABEL_PADDING_X_PX,
   labelIsBold,
 } from "./overlay-label-fit.ts";
@@ -138,5 +139,13 @@ describe("overlay.module.css와 크기 재기 상수(이름표 글 칸·말풍�
       new RegExp(`line-height:\\s*${BUBBLE_LINE_HEIGHT_PX}px;`),
     );
     expect(body).toMatch(new RegExp(`padding:\\s*${BUBBLE_PADDING_Y_PX}px `));
+  });
+
+  it(".label 줄 높이 14px·위아래 패딩 0 = LABEL_LINE_HEIGHT_PX(말풍선이 피할 이름표 상자 높이, Ruling 7)", () => {
+    const body = ruleBody("label");
+    expect(body).toMatch(
+      new RegExp(`line-height:\\s*${LABEL_LINE_HEIGHT_PX}px;`),
+    );
+    expect(body).toMatch(/padding:\s*0 /);
   });
 });

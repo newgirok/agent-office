@@ -8,7 +8,7 @@
 import type { Status } from "@agent-office/shared/screen";
 import type { CharacterFrame } from "./director.ts";
 import { writeRoleIcon, type IconStamp } from "./overlay-icon.ts";
-import type { LabelFitResult, LabelFitter } from "./overlay-label-fit.ts";
+import { labelBoxHeight, type LabelFitter } from "./overlay-label-fit.ts";
 import type { Entry } from "./overlay-tag.ts";
 import { write } from "./overlay-tag.ts";
 import { zoneOfDesk } from "./team-colors.ts";
@@ -77,9 +77,61 @@ export function withSelectedClass(
   return tokens.join(" ");
 }
 
+/** 말풍선이 피할 이름표 상자(CSS px) — `overlay.ts`가 틱마다 같은 객체를 다시 채워 쓴다
+ * (새 객체 없음). `bubble-layout.ts`의 `LabelObstacle`과 같은 모양. */
+export interface LabelBox {
+  key: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+function labelBoxWidthPx(f: CharacterFrame, fit: ViewFit): number {
+  const maxLogical =
+    f.labelFallback !== null
+      ? LEAD_BRANCH_LABEL_MAX_LOGICAL
+      : LABEL_MAX_LOGICAL;
+  return Math.round(maxLogical * fit.logicalScale);
+}
+
+/** 같은 구역 묶음에 드는 이름표인가 — 리드 브랜치 꼬리만(설계 §3.1). 역할 표 밖 서브
+ * 이름(§3.2)의 labelFallback은 구역 통일과 무관하다. `f.zone`은 책상이 없어도(걸어 나가는
+ * 중 등) 팀이 같으면 같은 구역이다(director.ts의 zoneOf). */
+function zoneLeadOf(f: CharacterFrame): number | null {
+  return f.lead && f.labelFallback !== null ? f.zone : null;
+}
+
+/** 구역 첫 단계(설계 §3.1) — 이름표를 쓰기 전에 구역마다 "리드 하나라도 대체 글로
+ * 떨어졌나"를 `out`(구역 수 길이, 재사용)에 적는다. 맞춤은 키별 캐시라 아래 `writeLabel`이
+ * 같은 값으로 다시 불러도 재측정이 없다 — 그래서 강제된 이름표도 틱마다 한 번만(값이
+ * 바뀔 때만) 쓴다(최종 리뷰 I-B1). */
+export function markZoneFallbacks(
+  frames: readonly CharacterFrame[],
+  fit: ViewFit,
+  labelFitter: LabelFitter,
+  out: boolean[],
+): void {
+  out.fill(false);
+  for (const f of frames) {
+    const zone = zoneLeadOf(f);
+    if (zone === null || !Number.isFinite(f.x) || !Number.isFinite(f.y)) {
+      continue;
+    }
+    const result = labelFitter.fit(
+      f.key,
+      f.label,
+      labelBoxWidthPx(f, fit),
+      f.status,
+      f.labelFallback,
+    );
+    if (result.fellBack) out[zone] = true;
+  }
+}
+
 /** 이름표(작은 창이면 글자 숨김)와 그 왼쪽 역할 아이콘(작은 창에서도 보임, 눌러도 같은 key).
- * 결과의 `fellBack`·`fallbackText`는 구역별 두 번째 단계(`overlay.ts`)가 같은 구역
- * 리드 이름표를 통일할 때 재측정 없이 읽는다(설계 §3.1). */
+ * 같은 구역 리드가 떨어졌으면(`zoneFellBack`, `markZoneFallbacks`) 미리 잰 대체 글로 쓴다.
+ * 이름표가 보이면 `box`를 그 상자로 채우고 true(말풍선이 피할 장애물, Ruling 7). */
 export function writeLabel(
   f: CharacterFrame,
   entry: Entry,
@@ -89,17 +141,15 @@ export function writeLabel(
   selectedKey: string | null,
   labelFitter: LabelFitter,
   stamp: IconStamp,
-): LabelFitResult {
+  zoneFellBack: readonly boolean[],
+  box: LabelBox,
+): boolean {
   const scale = fit.logicalScale;
   const at: ScreenPoint = {
     x: Math.round(foot.x - 2 * scale),
     y: Math.round(foot.y + LABEL_GAP * scale),
   };
-  const maxLogical =
-    f.labelFallback !== null
-      ? LEAD_BRANCH_LABEL_MAX_LOGICAL
-      : LABEL_MAX_LOGICAL;
-  const boxWidthPx = Math.round(maxLogical * scale);
+  const boxWidthPx = labelBoxWidthPx(f, fit);
   const fitResult = labelFitter.fit(
     f.key,
     f.label,
@@ -107,33 +157,31 @@ export function writeLabel(
     f.status,
     f.labelFallback,
   );
+  const zone = zoneLeadOf(f);
+  // 구역이 떨어졌으면 미리 잰 대체 글(같은 칸) — 아니면 null이라 맞춘 글 그대로.
+  const forcedText =
+    zone !== null && zoneFellBack[zone] === true
+      ? fitResult.fallbackText
+      : null;
+  const hidden = !f.visible || f.label === "" || fit.small;
   write(entry.label, {
-    text: fitResult.text,
+    text: forcedText ?? fitResult.text,
     transform: `translate(${at.x}px, ${at.y}px)`,
     className: labelClassOf(f.status, f.deskId, f.key === selectedKey),
-    hidden: !f.visible || f.label === "" || fit.small,
+    hidden,
     zIndex,
     maxWidth: boxWidthPx,
     ariaLabel: `${f.label} · ${f.folder}`,
   });
   writeRoleIcon(f, entry.role, at, zIndex, stamp);
-  return fitResult;
-}
-
-/** 구역에 떨어진(fellBack) 리드가 하나라도 있으면, 그 구역 나머지 리드 이름표도
- * 같은 칸에 미리 잰 `fallbackText`로 강제한다(설계 §3.1) — 재측정 없이 `write()`를
- * 한 번 더 부르는 것만(`overlay.ts`의 `setSelected`와 같은 방식, 이미 같은 글이면
- * 건드리지 않음). */
-export function forceLabelFallback(entry: Entry, fallbackText: string): void {
-  const label = entry.label;
-  if (label.text === fallbackText) return;
-  write(label, {
-    text: fallbackText,
-    transform: label.transform,
-    className: label.className,
-    hidden: label.hidden ?? true,
-    zIndex: label.zIndex,
-    maxWidth: label.maxWidth,
-    ariaLabel: label.ariaLabel,
-  });
+  if (hidden) return false;
+  box.key = f.key;
+  box.x = at.x;
+  box.y = at.y;
+  box.width =
+    forcedText !== null && fitResult.fallbackWidth !== null
+      ? fitResult.fallbackWidth
+      : fitResult.width;
+  box.height = labelBoxHeight(f.status);
+  return true;
 }

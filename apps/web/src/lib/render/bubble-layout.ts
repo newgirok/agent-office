@@ -3,7 +3,9 @@
  * 후보를 차례로 시도)을 따른다. 기다림(rank 0)은 후보가 다 겹쳐도 숨기지
  * 않고 ① 자리에 둔다 — 단 `forceWaiting`이 false(작은 창, 설계 §2.6)면 기다림도
  * 다른 순위처럼 뺀다(머리 위 "!"는 그대로). 폭은 `overlay.ts`가 이미 잰 값을 받기만 한다 — 여기선
- * 매 틱 레이아웃을 읽지 않는다(S5 전역 제약).
+ * 매 틱 레이아웃을 읽지 않는다(S5 전역 제약). 보이는 이웃 이름표 상자도 이미 놓인 말풍선과
+ * 같은 장애물이다(같은 후보 순서·최소 간격 — 최종 리뷰 Ruling 7, 설계 §3.6 "이름표·말풍선이
+ * 서로 덮어 못 읽게 되지 않음"). 주인 자신의 이름표는 빼고, 억지로 두는 기다림은 그대로 겹친다.
  */
 
 import type { Status } from "@agent-office/shared/screen";
@@ -81,6 +83,24 @@ export interface BubblePlacement {
   readonly head: number;
 }
 
+/** 장애물로 보는 이름표 상자(CSS px) — `key`는 그 이름표 주인(자기 말풍선엔 장애물 아님). */
+export interface LabelObstacle extends Rect {
+  readonly key: string;
+}
+
+/** `box`가 주인(`owner`)이 아닌 이름표 하나라도 최소 간격 안으로 들어오는지 — 틱마다
+ * 클로저를 안 만들게 for 문으로. */
+function nearLabel(
+  box: Rect,
+  owner: string,
+  labels: readonly LabelObstacle[],
+): boolean {
+  for (const label of labels) {
+    if (label.key !== owner && tooClose(box, label)) return true;
+  }
+  return false;
+}
+
 function order(
   a: BubbleRequest,
   b: BubbleRequest,
@@ -143,9 +163,11 @@ export function layoutBubbles(
     shownBefore: ReadonlySet<string>;
     /** 후보가 다 겹친 기다림을 ① 자리에 억지로 둘지(큰 창 true, 작은 창 false). */
     forceWaiting: boolean;
+    /** 보이는 이름표 상자 — 말풍선이 덮지 않게 피한다(없으면 빈 배열). */
+    labels: readonly LabelObstacle[];
   },
 ): ReadonlyMap<string, BubblePlacement> {
-  const { officeWidth, maxWidth, shownBefore, forceWaiting } = options;
+  const { officeWidth, maxWidth, shownBefore, forceWaiting, labels } = options;
   const ordered = [...requests].sort((a, b) => order(a, b, shownBefore));
   const placedBoxes: Rect[] = [];
   const result = new Map<string, BubblePlacement>();
@@ -157,6 +179,7 @@ export function layoutBubbles(
       const box = bubbleBox(at, req);
       if (!inBounds(box, officeWidth)) continue;
       if (placedBoxes.some((p) => tooClose(box, p))) continue;
+      if (nearLabel(box, req.key, labels)) continue;
       picked = { at, box };
       break;
     }

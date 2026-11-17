@@ -36,6 +36,7 @@ function layout(
     officeWidth: OFFICE_WIDTH,
     maxWidth: MAX_WIDTH,
     shownBefore: options.shownBefore ?? NONE,
+    labels: [],
     forceWaiting: options.forceWaiting ?? true,
   });
 }

@@ -12,7 +12,9 @@
  * `bubble-layout.ts`에 있다. 폭은 글이 바뀔 때만 재서 `text-measure.ts`의
  * 캐시로 매 틱 레이아웃 읽기를 피한다(S5 전역 제약). 이름표 글은 실제 칸 폭에
  * 맞춰 `overlay-label-fit.ts`가 가운데를 줄인다(CSS 끝 말줄임만으로는 브랜치
- * 꼬리 같은 구분 글이 뭉개진다).
+ * 꼬리 같은 구분 글이 뭉개진다). 말풍선 자리를 정할 때 보이는 이웃 이름표 상자도
+ * 장애물로 넘긴다(최종 리뷰 Ruling 7) — 상자는 이미 가진 값(맞출 때 잰 폭·발 점)으로만
+ * 만들고, 틱마다 같은 객체를 다시 채워 쓴다.
  */
 
 import type { Status } from "@agent-office/shared/screen";
@@ -36,9 +38,10 @@ import {
   type IconStamp,
 } from "./overlay-icon.ts";
 import {
-  forceLabelFallback,
+  markZoneFallbacks,
   withSelectedClass,
   writeLabel,
+  type LabelBox,
 } from "./overlay-label.ts";
 import { footPoint, headPoint } from "./overlay-points.ts";
 import type { Entry } from "./overlay-tag.ts";
@@ -95,11 +98,13 @@ export function createOverlay(
   let shownBefore = new Set<string>();
   // 기록 창이 열린 에이전트 — 그 이름표에만 선택 테두리(설계 §3.3).
   let selectedKey: string | null = null;
-  // 구역별 브랜치 꼬리 리드 묶음(설계 §3.1 두 번째 단계) — 구역 수가 고정이라
-  // 틱마다 새로 만들지 않고 비웠다 채운다(S5 성능 제약: 매 틱 새 배열·Map 금지).
-  const zoneLeads: { key: string; fallbackText: string | null }[][] =
-    Array.from({ length: ZONE_COUNT }, () => []);
+  // 구역마다 리드 이름표가 대체 글로 떨어졌나(설계 §3.1) — 구역 수가 고정이라 틱마다
+  // 새로 만들지 않고 다시 채운다(S5 성능 제약: 매 틱 새 배열·Map 금지).
   const zoneFellBack = new Array<boolean>(ZONE_COUNT).fill(false);
+  // 말풍선이 피할 보이는 이름표 상자(Ruling 7) — 상자 객체는 `labelBoxPool`에 두고
+  // 다시 채워 쓴다(캐릭터 수가 처음으로 늘 때만 새로 만든다).
+  const labelBoxPool: LabelBox[] = [];
+  const labelBoxes: LabelBox[] = [];
 
   function entryFor(key: string): Entry {
     let entry = entries.get(key);
@@ -127,6 +132,8 @@ export function createOverlay(
       const seen = new Set<string>();
       const prepared: Prepared[] = [];
       const requests: BubbleRequest[] = [];
+      markZoneFallbacks(frames, fit, labelFitter, zoneFellBack);
+      labelBoxes.length = 0;
 
       for (const f of frames) {
         if (!Number.isFinite(f.x) || !Number.isFinite(f.y)) continue;
@@ -144,7 +151,14 @@ export function createOverlay(
         prepared.push(next.prepared);
         if (next.request !== null) requests.push(next.request);
         const zIndex = next.prepared.zIndex;
-        const labelFit = writeLabel(
+        const box = (labelBoxPool[labelBoxes.length] ??= {
+          key: "",
+          x: 0,
+          y: 0,
+          width: 0,
+          height: 0,
+        });
+        const labelShown = writeLabel(
           f,
           entry,
           footPoint(f, fit),
@@ -153,21 +167,10 @@ export function createOverlay(
           selectedKey,
           labelFitter,
           stamp,
+          zoneFellBack,
+          box,
         );
-        // 리드 브랜치 꼬리만 구역 묶음에 넣는다(설계 §3.1) — 역할 표 밖 서브
-        // 이름(§3.2)의 labelFallback은 구역 통일과 무관하다. f.zone은 책상이
-        // 없어도(걸어 나가는 중 등) 팀이 같으면 같은 구역이다(director.ts의
-        // zoneOf) — deskId 기반 zoneOfDesk를 쓰면 퇴장 중 리드가 빠진다.
-        if (f.lead && f.labelFallback !== null) {
-          const zone = f.zone;
-          if (zone !== null) {
-            zoneLeads[zone]?.push({
-              key: f.key,
-              fallbackText: labelFit.fallbackText,
-            });
-            if (labelFit.fellBack) zoneFellBack[zone] = true;
-          }
-        }
+        if (labelShown) labelBoxes.push(box);
         writeHeadIcon(f, entry.icon, head, stamp);
       }
 
@@ -177,27 +180,12 @@ export function createOverlay(
         shownBefore,
         // 작은 창에서 겹친 기다림 말풍선은 어차피 못 읽는다 — 뒤 순위는 뺀다(§2.6).
         forceWaiting: !fit.small,
+        labels: labelBoxes,
       });
       for (const p of prepared) {
         writeBubbleEntry(p, placements.get(p.f.key), maxWidth);
       }
       shownBefore = new Set(placements.keys());
-
-      // 구역 두 번째 단계(설계 §3.1) — 캐시된 fit 결과만 읽어(재측정 없음) 한
-      // 구역에서 하나라도 떨어졌으면(fellBack) 나머지도 같은 칸에 맞춘 fallback으로.
-      for (let zone = 0; zone < ZONE_COUNT; zone += 1) {
-        const members = zoneLeads[zone];
-        if (members === undefined) continue;
-        if (zoneFellBack[zone]) {
-          for (const { key, fallbackText } of members) {
-            if (fallbackText === null) continue;
-            const entry = entries.get(key);
-            if (entry !== undefined) forceLabelFallback(entry, fallbackText);
-          }
-        }
-        members.length = 0;
-        zoneFellBack[zone] = false;
-      }
 
       for (const [key, entry] of entries) {
         if (seen.has(key)) continue;

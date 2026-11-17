@@ -134,12 +134,12 @@ it("말풍선은 한 줄 말줄임 클래스를 갖는다(80자)", () => {
 });
 
 it("상태별 클래스 — waiting·failed·done, waiting은 맨 위", () => {
-  // y·x를 넓게 벌려(Task B5 최소 간격 4px와 겹치지 않게) 세 말풍선이 모두 보이게 한다.
+  // y·x를 넓게 벌려(B5 최소 간격 4px·Ruling 7 이웃 이름표와 안 겹치게) 세 말풍선이 모두 보이게.
   overlay.update(
     [
       frame({ key: "w", status: "waiting", y: 20 }),
       frame({ key: "f", status: "failed", y: 220 }),
-      frame({ key: "d", status: "done", x: 160 }),
+      frame({ key: "d", status: "done", x: 400 }),
     ],
     big,
   );
