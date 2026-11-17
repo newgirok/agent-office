@@ -2,8 +2,10 @@
  * 에이전트별 최근 기록 모으기 — React 밖의 순수 모듈(화면 메모리뿐, 디스크·
  * localStorage 기록 없음). `OfficeStore`를 구독해 `agents` 배열이 바뀔 때마다
  * `recordAgents`로 key마다 보이는 말풍선 글을 최근 `HISTORY_MAX`줄까지 쌓는다.
- * 바로 앞 줄과 같은 글이면 더하지 않는다(다시 연결해 같은 snapshot이 와도
- * 두 번 쌓이지 않게). 뒤에 올 기록 창(클릭으로 열기)이 읽을 자료다.
+ * 바로 앞 줄과 글·`updatedAt`이 둘 다 같으면 더하지 않는다(다시 연결해 같은 행이
+ * snapshot으로 다시 와도 두 번 쌓이지 않게 — 서버는 같은 행을 같은 `updatedAt`으로
+ * 다시 보낸다). 글만 같고 `updatedAt`이 다르면(같은 명령을 두 번 돌림) 두 줄로 센다.
+ * 뒤에 올 기록 창(클릭으로 열기)이 읽을 자료다.
  */
 
 import type { AgentView, Status } from "@agent-office/shared/screen";
@@ -43,7 +45,13 @@ export function recordAgents(
       if (existing !== undefined) next.set(agent.key, existing);
       continue;
     }
-    if (existing !== undefined && existing.at(-1)?.text === text) {
+    const last = existing !== undefined ? existing.at(-1) : undefined;
+    if (
+      existing !== undefined &&
+      last !== undefined &&
+      last.text === text &&
+      last.at === agent.updatedAt
+    ) {
       next.set(agent.key, existing);
       continue;
     }

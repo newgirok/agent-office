@@ -45,14 +45,19 @@
   flex: 1 1 auto;
 }
 
+/* .role·.folder는 JS가 가운데를 줄인다(history-panel.tsx `fitHeadText`) — 여기 overflow·
+   white-space는 아직 안 쟀을 때(처음 마운트 전)의 안전망만. */
 .role {
   font-weight: 600;
   overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.folder,
+.folder {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
 .status {
   overflow: hidden;
   text-overflow: ellipsis;
