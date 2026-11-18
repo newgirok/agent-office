@@ -27,11 +27,17 @@ interface FaceSize {
 
 export const SIGN_TEXTURE_WIDTH = 1024;
 
-/** 판 크기(월드) → 캔버스 px — 판 앞면 전체(테두리 도형 없음), 폭 1024. */
-export function plateCanvasSize(width: number, tall: number): FaceSize {
+/** 판 크기(월드) → 캔버스 px — 판 앞면 전체(테두리 도형 없음). `textureWidth`를 생략하면
+ * 명판·`+N팀` 판의 폭 1024. 화면에 작게 보이는 판(카드)은 호출하는 쪽이 그 판 월드 폭에
+ * 비례한 작은 값을 준다(9단계 최종 리뷰 Ruling 4 — 과샘플링 줄이기, GPU 텍스처 메모리). */
+export function plateCanvasSize(
+  width: number,
+  tall: number,
+  textureWidth: number = SIGN_TEXTURE_WIDTH,
+): FaceSize {
   return {
-    width: SIGN_TEXTURE_WIDTH,
-    height: Math.round((SIGN_TEXTURE_WIDTH * tall) / width),
+    width: textureWidth,
+    height: Math.round((textureWidth * tall) / width),
   };
 }
 

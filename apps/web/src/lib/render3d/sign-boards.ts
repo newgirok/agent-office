@@ -38,6 +38,7 @@ import {
   PLATE_COLORS,
   sameCountFace,
   sameNameFace,
+  SIGN_TEXTURE_WIDTH,
 } from "./sign-face.ts";
 import {
   makeBoard,
@@ -87,6 +88,16 @@ const TAB_TALL = 0.56;
 const TAB_X = TAB_WIDTH / 2 - PLATE_WIDTH / 2;
 const TAB_Z = PLATE_DEPTH + 0.005;
 const TAB_RESERVE = (TAB_WIDTH + 0.1) / PLATE_WIDTH;
+/**
+ * 카드 글 텍스처 폭 — 명판과 같은 px/월드 밀도(`SIGN_TEXTURE_WIDTH` / 명판 월드 폭)를 카드
+ * 월드 폭에 맞춘다(9단계 최종 리뷰 Ruling 4). 카드는 1920 CSS 폭에서 화면 상 약 39px인데
+ * 그리는 픽셀 예산(`pixel-budget.ts`)이 그 창 크기에서 기기 픽셀 비율을 약 1.07로 묶어
+ * 기기 px로도 약 42px뿐이라, 219px면 과샘플 ~5배로 또렷하면서 명판 1024(과샘플 20배 넘음)
+ * 보다 훨씬 작다.
+ */
+const TAB_TEXTURE_WIDTH = Math.round(
+  (SIGN_TEXTURE_WIDTH * TAB_WIDTH) / PLATE_WIDTH,
+);
 
 export function createSignBoards(options: SignPlateOptions): SignBoards {
   const group = new Group();
@@ -125,7 +136,14 @@ export function createSignBoards(options: SignPlateOptions): SignBoards {
     sign.add(tabGroup);
     const tab = makeBoard<CountFace>(
       tabGroup,
-      { name: "tab", width: TAB_WIDTH, tall: TAB_TALL, x: TAB_X, y: PLATE_Y },
+      {
+        name: "tab",
+        width: TAB_WIDTH,
+        tall: TAB_TALL,
+        x: TAB_X,
+        y: PLATE_Y,
+        textureWidth: TAB_TEXTURE_WIDTH,
+      },
       tabBody,
       PLATE_COLORS.white.base,
       options,

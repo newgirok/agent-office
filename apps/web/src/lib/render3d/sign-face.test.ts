@@ -237,10 +237,17 @@ describe("키·크기", () => {
     expect(sameNameFace(a, b)).toBe(expected);
   });
 
-  it("plateCanvasSize — 판 앞면 비율 그대로, 폭 1024", () => {
+  it("plateCanvasSize — 판 앞면 비율 그대로, 폭 1024(생략 시 기본값)", () => {
     expect(plateCanvasSize(5.25, 0.78125)).toEqual({
       width: 1024,
       height: Math.round((1024 * 0.78125) / 5.25),
+    });
+  });
+
+  it("plateCanvasSize — textureWidth를 주면 그 폭으로(화면에 작게 보이는 판)", () => {
+    expect(plateCanvasSize(1.125, 0.56, 219)).toEqual({
+      width: 219,
+      height: Math.round((219 * 0.56) / 1.125),
     });
   });
 });

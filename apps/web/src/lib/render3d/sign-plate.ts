@@ -66,6 +66,9 @@ export interface Slot {
   readonly tall: number;
   readonly x: number;
   readonly y: number;
+  /** 글 텍스처 폭(px) — 생략하면 `plateCanvasSize` 기본값(명판 폭 1024). 화면에 작게 보이는
+   * 판은 과샘플링을 줄이려고 작은 값을 준다. */
+  readonly textureWidth?: number;
 }
 
 /** 판 몸(`<name>-shell`) + 앞면 글 평면(`<name>-face`) — 판 가운데 (x, y), 뒷면이 그룹 z 0. */
@@ -76,7 +79,7 @@ export function makeBoard<F>(
   fallback: string,
   options: SignPlateOptions,
 ): Board<F> {
-  const size = plateCanvasSize(slot.width, slot.tall);
+  const size = plateCanvasSize(slot.width, slot.tall, slot.textureWidth);
   const surface = options.makeCanvas(size.width, size.height);
   const texture = surface === null ? null : new CanvasTexture(surface.canvas);
   if (texture !== null) {
