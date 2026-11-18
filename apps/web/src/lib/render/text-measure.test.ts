@@ -8,6 +8,7 @@ import {
   measureFont,
   measureLabelFont,
   offscreenMeasure,
+  onFontsLoaded,
 } from "./text-measure.ts";
 
 it("같은 (글, 상태) 10번 — raw는 1번만 불린다", () => {
@@ -78,4 +79,17 @@ it("createLabelMeasurer — 같은 글이라도 굵기가 다르면 따로 재�
   expect(measure("abc", true)).toBe(4);
   measure("abc", true);
   expect(raw).toHaveBeenCalledTimes(2);
+});
+
+it("onFontsLoaded — loadingdone마다 부르고, 멈추면 더 안 부른다(document.fonts가 없으면 아무 일 없음)", () => {
+  const fonts = new EventTarget();
+  const loaded = vi.fn();
+  const stop = onFontsLoaded(fonts, loaded);
+
+  fonts.dispatchEvent(new Event("loadingdone"));
+  expect(loaded).toHaveBeenCalledTimes(1);
+  stop();
+  fonts.dispatchEvent(new Event("loadingdone"));
+  expect(loaded).toHaveBeenCalledTimes(1);
+  expect(() => onFontsLoaded(undefined, loaded)()).not.toThrow();
 });

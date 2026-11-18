@@ -52,6 +52,7 @@ import {
   createTextMeasurer,
   offscreenLabelMeasure,
   offscreenMeasure,
+  onFontsLoaded,
 } from "./text-measure.ts";
 
 export interface Overlay {
@@ -89,10 +90,20 @@ export function createOverlay(
   },
 ): Overlay {
   const entries = new Map<string, Entry>();
-  const measure = options?.measure ?? createTextMeasurer(offscreenMeasure());
-  const labelFitter: LabelFitter = createLabelFitter(
-    options?.labelMeasure ?? createLabelMeasurer(offscreenLabelMeasure()),
-  );
+  const makeMeasure = () =>
+    options?.measure ?? createTextMeasurer(offscreenMeasure());
+  const makeLabelFitter = (): LabelFitter =>
+    createLabelFitter(
+      options?.labelMeasure ?? createLabelMeasurer(offscreenLabelMeasure()),
+    );
+  let measure = makeMeasure();
+  let labelFitter = makeLabelFitter();
+  // 글꼴(IBM Plex Sans KR)이 다 불러와지기 전에 잰 폭은 대체 글꼴 폭이다 — 로드가 끝나면
+  // 폭 캐시를 새로 만들어 다음 update에서 다시 잰다(최종 리뷰 M1).
+  const stopFontWatch = onFontsLoaded(container.ownerDocument.fonts, () => {
+    measure = makeMeasure();
+    labelFitter = makeLabelFitter();
+  });
   const stamp: IconStamp = createIconStamp(container.ownerDocument);
   // 지난 update에 자리를 받은 key — 같은 순위에서 깜빡임(좌우로 튐)을 막는다.
   let shownBefore = new Set<string>();
@@ -219,6 +230,7 @@ export function createOverlay(
       }
     },
     destroy() {
+      stopFontWatch();
       for (const entry of entries.values()) removeEntry(entry);
       entries.clear();
     },

@@ -86,3 +86,23 @@ export function createLabelMeasurer(
     return value;
   };
 }
+
+/** `document.fonts`(`FontFaceSet`)가 만족하는 최소 모양 — 글꼴 로드가 끝날 때(`loadingdone`). */
+export interface FontLoadEvents {
+  addEventListener(type: "loadingdone", listener: () => void): void;
+  removeEventListener(type: "loadingdone", listener: () => void): void;
+}
+
+/** 글꼴 로드가 끝날 때마다 `loaded`를 부른다 — 멈추는 함수를 돌려준다. 로드 전에 잰 폭은
+ * 대체 글꼴 폭이라(최종 리뷰 M1) 위 캐시들을 이때 새로 만든다. `fonts`가 없으면(jsdom)
+ * 아무 일도 안 한다. */
+export function onFontsLoaded(
+  fonts: FontLoadEvents | undefined,
+  loaded: () => void,
+): () => void {
+  if (fonts === undefined) return () => undefined;
+  fonts.addEventListener("loadingdone", loaded);
+  return () => {
+    fonts.removeEventListener("loadingdone", loaded);
+  };
+}
