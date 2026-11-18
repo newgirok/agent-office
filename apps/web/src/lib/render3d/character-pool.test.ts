@@ -87,6 +87,20 @@ describe("createCharacterPool", () => {
     expect(parent.children).toHaveLength(pool.size);
   });
 
+  it("같은 key라도 역할(roleIcon)이 바뀌면 view를 새로 만든다(옛 view는 빼고 놓음)", () => {
+    const parent = new Group();
+    const { counts, make } = counting();
+    const pool = createCharacterPool(parent, make);
+    pool.sync([frame("a")], 0);
+    pool.sync([{ ...frame("a"), roleIcon: "hammer" }], 0);
+    expect(counts.make).toBe(2);
+    expect(counts.dispose).toBe(1);
+    expect(pool.size).toBe(1);
+    expect(parent.children).toHaveLength(1);
+    pool.sync([{ ...frame("a"), roleIcon: "hammer" }], 0);
+    expect(counts.make).toBe(2); // 같은 역할이면 다시 안 만든다
+  });
+
   it("dispose는 남은 view를 모두 빼고 놓는다", () => {
     const parent = new Group();
     const { counts, make } = counting();
@@ -131,6 +145,35 @@ describe("createCharacterPool — 역할 모자", () => {
     expect(worn()).toBe(2);
     pool.dispose();
     expect(worn()).toBe(0);
+    hats.dispose();
+  });
+
+  it("역할이 나중에 정해지면(표 밖 → 개발자) 모자도 바뀐다 — 최종 리뷰 M2", () => {
+    const parent = new Group();
+    const hats = createHatRack();
+    const pool = createCharacterPool(parent, (f) =>
+      createCharacterView({ model: kenneyLikeModel(), recolor: {} }, [], {
+        reducedMotion: false,
+        seed: f.look,
+        role: f.roleIcon,
+        hats,
+      }),
+    );
+    const worn = (name: string) => {
+      hats.sync();
+      return hats.group.children
+        .filter(isInstanced)
+        .filter((m) => m.name === name)
+        .reduce((sum, m) => sum + m.count, 0);
+    };
+    pool.sync([frame("a")], 0.1); // agentType 없음 — 표 밖(ring)
+    expect(worn("hat-headphones")).toBe(0);
+    pool.sync([{ ...frame("a"), roleIcon: "hammer" }], 0.1);
+    expect(worn("hat-headphones")).toBe(1);
+    pool.sync([{ ...frame("a"), roleIcon: "shield" }], 0.1);
+    expect(worn("hat-headphones")).toBe(0);
+    expect(worn("hat-guard-cap")).toBe(1);
+    pool.dispose();
     hats.dispose();
   });
 });
