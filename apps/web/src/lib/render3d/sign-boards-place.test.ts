@@ -151,7 +151,8 @@ describe("카드가 자리 이름표를 피한다 — Review Focus 1", () => {
 describe("카드가 앞 구역 가구에 가리지 않는다 — Review Focus 1", () => {
   it("카드 면에서 카메라 쪽으로 쏜 선이 가구(앞 구역 뒷줄 CRT 등)에 닿지 않는다", () => {
     // 뒤 구역(Z0·Z1) 명판 오른쪽 끝은 앞 구역 먼 열 위 자리 CRT에 가린다 — 창 크기와 상관없다.
-    const furniture = buildRetroFurniture(PROPS, PARTITION_SEGMENTS).group;
+    const built = buildRetroFurniture(PROPS, PARTITION_SEGMENTS);
+    const furniture = built.group;
     furniture.updateMatrixWorld(true);
     const { tabs } = setup();
     const toCamera = new Vector3(
@@ -175,6 +176,7 @@ describe("카드가 앞 구역 가구에 가리지 않는다 — Review Focus 1"
       }
       expect(hits, `zone ${z}`).toBe(0);
     });
+    built.dispose();
   });
 });
 
