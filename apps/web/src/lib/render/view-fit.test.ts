@@ -1,31 +1,42 @@
 import { describe, expect, it } from "vitest";
-import { DESKS } from "./office-layout.ts";
+import { DESKS, REST_SLOTS, ZONE_SLOTS } from "./office-layout.ts";
+import { WAYPOINTS } from "./office-paths.ts";
 import type { ScreenPoint, WorldPoint } from "./view-fit.ts";
 import {
   CAMERA_DIRECTION,
-  FIT_PADDING,
+  OVERLAY_REACH,
   ROOM,
   SMALL_PX_PER_UNIT,
   fitView,
   isSmallOffice,
   worldOf,
 } from "./view-fit.ts";
+import { HEAD_HEIGHT_SEATED, HEAD_HEIGHT_STANDING } from "./world-heights.ts";
 
-/** 방 상자(벽·받침·여유 포함) 꼭짓점 8개. */
+/** 방 상자(바닥 윗면 ~ 벽 높이, 벽 두께까지) 꼭짓점 8개 — 받침은 없다(8단계). */
 function roomCorners(): WorldPoint[] {
-  const xs = [-ROOM.margin, ROOM.width + ROOM.margin];
-  const ys = [-ROOM.baseDepth, ROOM.wallHeight];
-  const zs = [-ROOM.margin, ROOM.depth + ROOM.margin];
+  const t = ROOM.wallThickness;
+  const xs = [-t, ROOM.width + t];
+  const ys = [0, ROOM.wallHeight];
+  const zs = [-t, ROOM.depth + t];
   return xs.flatMap((x) => ys.flatMap((y) => zs.map((z) => ({ x, y, z }))));
 }
 
-const ROOM_CENTER: WorldPoint = {
-  x: ROOM.width / 2,
-  y: (ROOM.wallHeight - ROOM.baseDepth) / 2,
-  z: ROOM.depth / 2,
-};
+/** 말풍선 기준(머리 위)·이름표 기준(발)이 될 수 있는 모든 자리. */
+const STANDING = [
+  ...WAYPOINTS.nodes,
+  ...Object.values(ZONE_SLOTS).flat(),
+  ...REST_SLOTS.map((slot) => slot.point),
+];
+const HEADS: WorldPoint[] = [
+  ...STANDING.map((p) => worldOf(p, HEAD_HEIGHT_STANDING)),
+  ...DESKS.map((desk) => worldOf(desk.seat, HEAD_HEIGHT_SEATED)),
+];
+const FEET: WorldPoint[] = [...STANDING, ...DESKS.map((d) => d.seat)].map((p) =>
+  worldOf(p),
+);
 
-const EPS = 1e-9;
+const EPS = 1e-6;
 
 describe("worldOf", () => {
   it("논리 px를 타일 단위 월드로 — x→x, y→z, 높이는 y", () => {
@@ -38,9 +49,10 @@ describe("worldOf", () => {
   });
 });
 
-it("방은 30×18타일, 카메라는 (1, 0.86, 1) 방향 단위 벡터", () => {
+it("방은 30×18타일, 카메라는 (1, 0.86, 1) 방향 단위 벡터, 벽 두께 > 0", () => {
   expect(ROOM.width).toBe(30);
   expect(ROOM.depth).toBe(18);
+  expect(ROOM.wallThickness).toBeGreaterThan(0);
   const length = Math.hypot(1, 0.86, 1);
   expect(CAMERA_DIRECTION.x).toBeCloseTo(1 / length, 12);
   expect(CAMERA_DIRECTION.y).toBeCloseTo(0.86 / length, 12);
@@ -51,11 +63,25 @@ describe.each([
   [960, 576],
   [480, 288],
   [1920, 1009],
+  [1920, 388],
   [3840, 600],
   [300, 2000],
 ])("fitView(%i, %i)", (width, height) => {
   const fit = fitView(width, height);
   const points: ScreenPoint[] = roomCorners().map((p) => fit.project(p));
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  // 내용 = 방 상자 ∪ 말풍선 위끝(머리 위 − abovePx) ∪ 이름표 아래끝(발 + 1논리 px + belowPx).
+  const top = Math.min(
+    ...ys,
+    ...HEADS.map((p) => fit.project(p).y - OVERLAY_REACH.abovePx),
+  );
+  const bottom = Math.max(
+    ...ys,
+    ...FEET.map(
+      (p) => fit.project(p).y + fit.logicalScale + OVERLAY_REACH.belowPx,
+    ),
+  );
 
   it("방 상자 꼭짓점 8개가 모두 화면 안에 든다", () => {
     for (const p of points) {
@@ -66,26 +92,43 @@ describe.each([
     }
   });
 
-  it("방이 드는 가장 큰 확대 — 투영 폭/W·높이/H 중 큰 쪽이 1/1.04", () => {
-    const xs = points.map((p) => p.x);
-    const ys = points.map((p) => p.y);
-    const spanX = (Math.max(...xs) - Math.min(...xs)) / width;
-    const spanY = (Math.max(...ys) - Math.min(...ys)) / height;
-    expect(Math.abs(Math.max(spanX, spanY) - 1 / FIT_PADDING)).toBeLessThan(
-      EPS,
-    );
+  it("말풍선 위끝·이름표 아래끝 여유까지 화면 안, 세로 가운데", () => {
+    expect(top).toBeGreaterThanOrEqual(-EPS);
+    expect(bottom).toBeLessThanOrEqual(height + EPS);
+    expect(Math.abs(top - (height - bottom))).toBeLessThan(EPS);
   });
 
-  it("방 상자 가운데가 화면 가운데", () => {
-    const center = fit.project(ROOM_CENTER);
-    expect(center.x).toBeCloseTo(width / 2, 9);
-    expect(center.y).toBeCloseTo(height / 2, 9);
+  it("가장 큰 확대 — 방 상자가 폭에 꼭 맞거나, 내용이 높이에 꼭 맞는다", () => {
+    const spanX = (Math.max(...xs) - Math.min(...xs)) / width;
+    const spanY = (bottom - top) / height;
+    expect(Math.abs(Math.max(spanX, spanY) - 1)).toBeLessThan(EPS);
+  });
+
+  it("방 상자 가운데가 화면 가로 가운데", () => {
+    expect((Math.max(...xs) + Math.min(...xs)) / 2).toBeCloseTo(width / 2, 9);
   });
 
   it("logicalScale은 pxPerUnit / 16(타일)", () => {
     expect(fit.cssWidth).toBe(width);
     expect(fit.cssHeight).toBe(height);
     expect(fit.logicalScale).toBe(fit.pxPerUnit / 16);
+  });
+});
+
+/** 7단계 배율(받침 0.5·둘레 0.3·여유 1.04) — 앱 창 960×608·480×320·1920×1009·1920×420의
+ * 사무실 영역(띠 32 뺌)과 같은 크기 그대로. */
+describe.each([
+  [960, 576, 26.5331],
+  [480, 288, 13.2665],
+  [1920, 977, 45.6697],
+  [1920, 388, 18.137],
+  [960, 608, 26.5331],
+  [480, 320, 13.2665],
+  [1920, 1009, 47.1655],
+  [1920, 420, 19.6328],
+])("fitView(%i, %i) — 7단계보다 크게", (width, height, stage7) => {
+  it(`배율 > ${stage7}`, () => {
+    expect(fitView(width, height).pxPerUnit).toBeGreaterThan(stage7);
   });
 });
 
@@ -111,6 +154,7 @@ it.each([
     }),
   ];
   for (const value of values) expect(Number.isFinite(value)).toBe(true);
+  expect(fit.pxPerUnit).toBeGreaterThan(0);
 });
 
 it("SMALL_PX_PER_UNIT은 폭 720·충분히 높은 창에서 방이 폭에 맞을 때의 배율", () => {

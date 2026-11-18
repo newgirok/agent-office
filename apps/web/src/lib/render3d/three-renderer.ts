@@ -62,7 +62,7 @@ function disposeObject(root: Object3D): void {
       : [object.material];
     for (const material of materials) {
       if ("map" in material && material.map instanceof Texture) {
-        material.map.dispose(); // 캐릭터 colormap·바닥 판자 텍스처
+        material.map.dispose(); // 캐릭터 colormap·카펫 텍스처
       }
       material.dispose();
     }
@@ -112,7 +112,12 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
     makeCanvas: domSignCanvas(host.ownerDocument),
     anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
   });
-  scene.add(buildRoom(), signs.group, buildWallBoards(), zoneRugs.group);
+  scene.add(
+    buildRoom(() => host.ownerDocument.createElement("canvas")),
+    signs.group,
+    buildWallBoards(),
+    zoneRugs.group,
+  );
   // 정적 그림자 — 지금 한 번 굽고, 가구가 오면 다시 한 번.
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;

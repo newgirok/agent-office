@@ -19,7 +19,7 @@ const ROOM_POINTS: readonly WorldPoint[] = [
   { x: 6.5, y: 0.5, z: 5.6875 },
   { x: 21.25, y: 1.6, z: 3 },
   { x: 3, y: 0, z: 15.5 },
-  { x: 27, y: -ROOM.baseDepth, z: 18 },
+  { x: 27, y: 0, z: ROOM.depth + ROOM.wallThickness },
 ];
 
 describe.each([

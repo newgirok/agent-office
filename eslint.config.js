@@ -58,6 +58,7 @@ export default defineConfig([
             "apps/web/src/lib/render/overlay-css.test.ts",
             "apps/web/src/features/office/app-title-bar-css.test.ts",
             "apps/web/src/features/office/history-panel-css.test.ts",
+            "apps/web/src/features/office/office-view-css.test.ts",
           ],
           defaultProject: "apps/web/tsconfig.node.json",
         },
