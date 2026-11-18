@@ -3,10 +3,13 @@
  * 그린다. S5: `createElementNS`·`setAttribute`로만 만든다(`innerHTML` 금지). 그림마다 SVG를
  * 한 번 만들고 `cloneNode(true)`로 찍으며, 칸의 그림이 바뀔 때만 자식을 바꾼다.
  * 위치·숨김·z-index는 다른 칸처럼 `overlay-tag.ts`의 `write`로(바뀐 값만 DOM에).
+ * 역할 아이콘은 보통·큰 창에서 CSS(`.roleBig`)로 더 키운다(설계 §4) — SVG 자체는
+ * 늘 `ICON_CSS_PIXEL`로 그려(도장 캐시가 그림마다 하나), 보여 주는 크기만 CSS가 늘린다.
  */
 
 import type { CharacterFrame } from "./director.ts";
 import { HEAD_ICON_ART, type IconArt } from "./head-icon-art.ts";
+import { labelBoxHeight } from "./overlay-label-fit.ts";
 import type { IconCell, TagState } from "./overlay-tag.ts";
 import { makeTag, write } from "./overlay-tag.ts";
 import type { ScreenPoint } from "./view-fit.ts";
@@ -15,8 +18,16 @@ import styles from "./overlay.module.css";
 
 /** 그림 1칸 = 2 CSS px — 작은 창에서도 같다(놓치면 안 되는 표시라 줄이지 않음). */
 export const ICON_CSS_PIXEL = 2;
+/** 보통·큰 창의 역할 아이콘 칸(설계 §4) — 작은 창(`fit.small`)은 `ICON_CSS_PIXEL` 그대로
+ * (시제품에서 480에서 붐볐다). */
+export const ROLE_ICON_BIG_CSS_PIXEL = 3;
 /** 역할 아이콘(7칸)과 이름표 사이 CSS px. */
 const ROLE_GAP_PX = 2;
+/** 큰 역할 아이콘(7×3=21px)이 이름표보다 커 위로 번지는 만큼 끌어올려, 아래끝이
+ * 상태 테두리 이름표의 최대 높이(`OVERLAY_REACH.belowPx`와 같음)를 넘지 않게 한다
+ * — 맞춤 여백(`view-fit.ts`)을 더 늘리지 않는다. */
+const ROLE_ICON_BIG_OFFSET_PX =
+  labelBoxHeight("waiting") - 7 * ROLE_ICON_BIG_CSS_PIXEL;
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -124,23 +135,28 @@ export function writeHeadIcon(
   );
 }
 
-/** 역할 아이콘 — 이름표 왼쪽 위(`labelAt`)에서 아이콘 폭 + 틈만큼 왼쪽. 작은 창에서도 보인다. */
+/** 역할 아이콘 — 이름표 왼쪽 위(`labelAt`)에서 아이콘 폭 + 틈만큼 왼쪽. 작은 창에서도 보인다.
+ * `big`(= `!fit.small`)이면 `.roleBig`로 더 크게 보이고(설계 §4), 커진 만큼 위로 당긴다
+ * (`ROLE_ICON_BIG_OFFSET_PX`). */
 export function writeRoleIcon(
   f: CharacterFrame,
   cell: IconCell,
   labelAt: ScreenPoint,
   zIndex: string,
   stamp: IconStamp,
+  big: boolean,
 ): void {
   const art = ROLE_ICON_ART[f.roleIcon];
   const width = Math.max(0, ...art.rows.map((row) => row.length));
-  const x = labelAt.x - width * ICON_CSS_PIXEL - ROLE_GAP_PX;
+  const px = big ? ROLE_ICON_BIG_CSS_PIXEL : ICON_CSS_PIXEL;
+  const x = labelAt.x - width * px - ROLE_GAP_PX;
+  const y = big ? labelAt.y + ROLE_ICON_BIG_OFFSET_PX : labelAt.y;
   writeIcon(
     cell,
     art,
     {
-      transform: `translate(${x}px, ${labelAt.y}px)`,
-      className: ROLE_CLASS,
+      transform: `translate(${x}px, ${y}px)`,
+      className: big ? `${ROLE_CLASS} ${cls("roleBig")}` : ROLE_CLASS,
       hidden: !f.visible,
       zIndex,
     },

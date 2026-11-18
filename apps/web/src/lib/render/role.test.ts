@@ -2,23 +2,23 @@ import { describe, expect, it } from "vitest";
 import { roleOf } from "./role.ts";
 
 describe("roleOf", () => {
-  it("메인(agentId === null) — crown·리드", () => {
+  it("메인(agentId === null) — crown·팀장", () => {
     expect(roleOf({ agentId: null, agentType: null })).toEqual({
       icon: "crown",
-      text: "리드",
+      text: "팀장",
     });
   });
 
   it.each([
-    ["general-purpose", "hammer", "구현"],
-    ["reviewer", "glasses", "리뷰"],
-    ["Reviewer", "glasses", "리뷰"],
-    ["code-reviewer", "glasses", "리뷰"],
-    ["superpowers:code-reviewer", "glasses", "리뷰"],
-    ["security", "shield", "보안"],
-    ["Explore", "compass", "탐색"],
-    ["Plan", "set-square", "설계"],
-    ["docs-writer", "book", "문서"],
+    ["general-purpose", "hammer", "개발자"],
+    ["reviewer", "glasses", "리뷰어"],
+    ["Reviewer", "glasses", "리뷰어"],
+    ["code-reviewer", "glasses", "리뷰어"],
+    ["superpowers:code-reviewer", "glasses", "리뷰어"],
+    ["security", "shield", "보안 담당"],
+    ["Explore", "compass", "조사원"],
+    ["Plan", "set-square", "설계자"],
+    ["docs-writer", "book", "문서 담당"],
   ])("%s → %s·%s", (agentType, icon, text) => {
     expect(roleOf({ agentId: "x", agentType })).toEqual({ icon, text });
   });

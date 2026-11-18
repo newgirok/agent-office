@@ -70,9 +70,9 @@ describe("labelLeads", () => {
       zoneMap({ a: 0, b: 0 }),
     );
     expect(result.find((f) => f.key === "a")?.label).toBe("main");
-    expect(result.find((f) => f.key === "a")?.labelFallback).toBe("리드 1");
+    expect(result.find((f) => f.key === "a")?.labelFallback).toBe("팀장 1");
     expect(result.find((f) => f.key === "b")?.label).toBe("office-3d");
-    expect(result.find((f) => f.key === "b")?.labelFallback).toBe("리드 2");
+    expect(result.find((f) => f.key === "b")?.labelFallback).toBe("팀장 2");
   });
 
   it("같은 브랜치면 번호로 — 이미 번호라 labelFallback은 null", () => {
@@ -85,9 +85,9 @@ describe("labelLeads", () => {
       branchMap({ a: "main", b: "main" }),
       zoneMap({ a: 0, b: 0 }),
     );
-    expect(result.find((f) => f.key === "a")?.label).toBe("리드 1");
+    expect(result.find((f) => f.key === "a")?.label).toBe("팀장 1");
     expect(result.find((f) => f.key === "a")?.labelFallback).toBeNull();
-    expect(result.find((f) => f.key === "b")?.label).toBe("리드 2");
+    expect(result.find((f) => f.key === "b")?.label).toBe("팀장 2");
     expect(result.find((f) => f.key === "b")?.labelFallback).toBeNull();
   });
 
@@ -101,8 +101,8 @@ describe("labelLeads", () => {
       branchMap({ a: "main" }),
       zoneMap({ a: 0, b: 0 }),
     );
-    expect(result.find((f) => f.key === "a")?.label).toBe("리드 1");
-    expect(result.find((f) => f.key === "b")?.label).toBe("리드 2");
+    expect(result.find((f) => f.key === "a")?.label).toBe("팀장 1");
+    expect(result.find((f) => f.key === "b")?.label).toBe("팀장 2");
   });
 
   it("다른 구역 리드 둘은 그대로 — 같은 객체", () => {
@@ -151,8 +151,8 @@ describe("labelLeads", () => {
       zoneMap({ a: 0, b: 0 }),
     );
     expect(result.find((f) => f.key === "a")?.label).toBe("main");
-    expect(result.find((f) => f.key === "a")?.labelFallback).toBe("리드 1");
+    expect(result.find((f) => f.key === "a")?.labelFallback).toBe("팀장 1");
     expect(result.find((f) => f.key === "b")?.label).toBe("office-3d");
-    expect(result.find((f) => f.key === "b")?.labelFallback).toBe("리드 2");
+    expect(result.find((f) => f.key === "b")?.labelFallback).toBe("팀장 2");
   });
 });

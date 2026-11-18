@@ -17,9 +17,10 @@ import styles from "./overlay.module.css";
 
 /** 발 점에서 이름표 위끝까지 논리 px(× `logicalScale`). */
 const LABEL_GAP = 1;
-/** 이름표 최대 폭(논리 px, 설계 §3.2) — `logicalScale`을 곱해서 쓴다. 이름표는 늘
- * 왼쪽 정렬이라 가장자리 고리가 필요 없다. */
-export const LABEL_MAX_LOGICAL = 28;
+/** 이름표 최대 폭(논리 px, 설계 §4) — `logicalScale`을 곱해서 쓴다. 이름표는 늘
+ * 왼쪽 정렬이라 가장자리 고리가 필요 없다. 28 → 40(설계 §4, "보안 담당"이 줄임
+ * 없이 들어가게). */
+export const LABEL_MAX_LOGICAL = 40;
 /** 브랜치 꼬리 리드 이름표만 쓰는 넓은 칸(`f.labelFallback !== null`일 때,
  * 설계 §5 "리드 브랜치 꼬리") — 같은 구역에 리드가 둘 이상일 때만 생겨 이웃과
  * 겹칠 일이 적다. */
@@ -173,7 +174,7 @@ export function writeLabel(
     maxWidth: boxWidthPx,
     ariaLabel: `${f.label} · ${f.folder}`,
   });
-  writeRoleIcon(f, entry.role, at, zIndex, stamp);
+  writeRoleIcon(f, entry.role, at, zIndex, stamp, !fit.small);
   if (hidden) return false;
   box.key = f.key;
   box.x = at.x;

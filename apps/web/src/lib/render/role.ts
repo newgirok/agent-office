@@ -1,6 +1,6 @@
 /**
- * 역할 — 구역 안 이름표(설계 §3.2). `agentType`을 아이콘·짧은 글자로 바꾼다.
- * 메인(`agentId === null`)은 리드, 서브는 종류별 표에서 찾고 모르면 원래 이름
+ * 역할 — 구역 안 이름표(설계 §3.2·§4). `agentType`을 아이콘·직함으로 바꾼다.
+ * 메인(`agentId === null`)은 팀장, 서브는 종류별 표에서 찾고 모르면 원래 이름
  * (`:` 뒤 부분), 그마저 없으면 "서브". 순수 함수.
  */
 
@@ -15,15 +15,16 @@ export interface Role {
 
 const SUBAGENT: Role = { icon: "ring", text: "서브" };
 
-/** 설계 §3.2 표 — key는 소문자, 플러그인 접두사(`plugin:x`)는 마지막 `:` 뒤만. */
+/** 설계 §4 표 — 하는 일이 아니라 직함으로. key는 소문자, 플러그인 접두사
+ * (`plugin:x`)는 마지막 `:` 뒤만. */
 const ROLE_TABLE: Readonly<Record<string, Role>> = {
-  "general-purpose": { icon: "hammer", text: "구현" },
-  reviewer: { icon: "glasses", text: "리뷰" },
-  "code-reviewer": { icon: "glasses", text: "리뷰" },
-  security: { icon: "shield", text: "보안" },
-  explore: { icon: "compass", text: "탐색" },
-  plan: { icon: "set-square", text: "설계" },
-  "docs-writer": { icon: "book", text: "문서" },
+  "general-purpose": { icon: "hammer", text: "개발자" },
+  reviewer: { icon: "glasses", text: "리뷰어" },
+  "code-reviewer": { icon: "glasses", text: "리뷰어" },
+  security: { icon: "shield", text: "보안 담당" },
+  explore: { icon: "compass", text: "조사원" },
+  plan: { icon: "set-square", text: "설계자" },
+  "docs-writer": { icon: "book", text: "문서 담당" },
 };
 
 function lastSegment(text: string): string {
@@ -32,7 +33,7 @@ function lastSegment(text: string): string {
 }
 
 export function roleOf(view: Pick<AgentView, "agentId" | "agentType">): Role {
-  if (view.agentId === null) return { icon: "crown", text: "리드" };
+  if (view.agentId === null) return { icon: "crown", text: "팀장" };
   const type = view.agentType;
   if (type === null) return SUBAGENT;
   const key = lastSegment(type.toLowerCase());
@@ -44,8 +45,8 @@ export function roleOf(view: Pick<AgentView, "agentId" | "agentType">): Role {
 
 /** 역할 표 밖 이름의 44px 칸 대체 글(설계 §3.2) — 앞 6글자(글자 묶음) + `…`.
  * `overlay-label-fit.ts`의 `labelFallback !== null` 규칙이 그대로 44칸을 쓰게
- * 한다. 메인(리드)·역할 표 안 이름·`agentType` 없음(그냥 "서브")이면 null —
- * 그 경우는 28칸 그대로(지금 동작). */
+ * 한다. 메인(팀장)·역할 표 안 이름·`agentType` 없음(그냥 "서브")이면 null —
+ * 그 경우는 보통 칸(`LABEL_MAX_LOGICAL`) 그대로(지금 동작). */
 const ROLE_LABEL_FALLBACK_CHARS = 6;
 
 export function roleLabelFallback(

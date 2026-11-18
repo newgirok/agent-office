@@ -52,7 +52,7 @@ it("머리 — 서브는 역할 글만, agent.folder, 상태 말", () => {
   );
 
   expect(screen.getByRole("dialog").getAttribute("aria-label")).toBe(
-    "리뷰 최근 기록",
+    "리뷰어 최근 기록",
   );
   expect(screen.getByText("my-app")).toBeDefined();
   expect(screen.getByText("기다림")).toBeDefined();
@@ -70,7 +70,7 @@ it("머리 — 리드는 역할 글에 branch를 ' · '로 덧붙인다, 안 줄
     />,
   );
 
-  const role = screen.getByText("리드 · stage-6/web");
+  const role = screen.getByText("팀장 · stage-6/web");
   expect(role).toBeDefined();
   expect(role.getAttribute("title")).toBeNull();
 });
@@ -79,7 +79,7 @@ it("머리 — 좁은 칸에서 브랜치가 가운데 줄임 글로 보이고, 
   const widthSpy = vi
     .spyOn(HTMLElement.prototype, "clientWidth", "get")
     .mockReturnValue(40);
-  const fullRole = "리드 · feature/very-long-branch-name-for-stage-7";
+  const fullRole = "팀장 · feature/very-long-branch-name-for-stage-7";
   const measure = headTextMeasure();
   const expected = middleEllipsis(fullRole, 40, (s) => measure(s, true));
 
@@ -109,7 +109,7 @@ it("머리 — 넓은 칸이면 가운데 줄임 없이 그대로, title도 없�
   const widthSpy = vi
     .spyOn(HTMLElement.prototype, "clientWidth", "get")
     .mockReturnValue(1000);
-  const fullRole = "리드 · feature/very-long-branch-name-for-stage-7";
+  const fullRole = "팀장 · feature/very-long-branch-name-for-stage-7";
 
   render(
     <HistoryPanel
@@ -135,7 +135,7 @@ it("머리 — 넓은 칸이면 가운데 줄임 없이 그대로, title도 없�
 it("머리 — 줄였으면 화면 읽기 도구는 전체 이름을 읽는다(M4): 줄인 글은 aria-hidden, 전체 글은 눈에만 숨김", () => {
   vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(40);
   const branch = "feature/very-long-branch-name-for-stage-7";
-  const fullRole = `리드 · ${branch}`;
+  const fullRole = `팀장 · ${branch}`;
   const folder = "agent-office-with-a-long-folder-name";
 
   render(
@@ -174,6 +174,6 @@ it("머리 — 안 줄였으면 글 하나뿐(눈에만 숨긴 사본 없음)", 
     />,
   );
 
-  expect(screen.getAllByText("리드 · stage-7/web")).toHaveLength(1);
+  expect(screen.getAllByText("팀장 · stage-7/web")).toHaveLength(1);
   expect(container.querySelector("[aria-hidden='true']")).toBeNull();
 });

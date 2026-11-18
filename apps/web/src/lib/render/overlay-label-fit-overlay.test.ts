@@ -73,7 +73,7 @@ it("기다림 이름표는 굵은 글꼴로 재고, 상태 여백(13) 안에 들
   );
 });
 
-it("labelFallback이 있으면 칸이 LEAD_BRANCH_LABEL_MAX_LOGICAL(44)×scale — 보통(28)보다 넓다", () => {
+it("labelFallback이 있으면 칸이 LEAD_BRANCH_LABEL_MAX_LOGICAL(44)×scale — 보통(40)보다 넓다", () => {
   const labelMeasure = vi.fn(charWidth);
   overlay = createOverlay(container, { labelMeasure });
   const fit = fitView(960, 576);
@@ -156,7 +156,7 @@ describe("역할 표 밖 이름도 44칸(설계 §3.2)", () => {
     expect(charWidth(text)).toBeLessThanOrEqual(box - LABEL_BOX_INSET_PX);
   });
 
-  it("역할 표 안 이름은 labelFallback이 null — 칸 28(보통), 구역 통일과 무관", () => {
+  it("역할 표 안 이름은 labelFallback이 null — 칸 40(보통), 구역 통일과 무관", () => {
     const labelMeasure = vi.fn(charWidth);
     overlay = createOverlay(container, { labelMeasure });
     const fit = fitView(960, 576);

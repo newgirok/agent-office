@@ -16,6 +16,8 @@ import {
   LABEL_PADDING_X_PX,
   labelIsBold,
 } from "./overlay-label-fit.ts";
+import { ROLE_ICON_BIG_CSS_PIXEL } from "./overlay-icon.ts";
+import { ROLE_ICON_ART } from "./role-icon-art.ts";
 import { statusBorderPx, TAG_BORDER_PX } from "./status-border.ts";
 import { TEAM_COLORS } from "./team-colors.ts";
 
@@ -147,5 +149,16 @@ describe("overlay.module.css와 크기 재기 상수(이름표 글 칸·말풍�
       new RegExp(`line-height:\\s*${LABEL_LINE_HEIGHT_PX}px;`),
     );
     expect(body).toMatch(/padding:\s*0 /);
+  });
+
+  it(".roleBig > svg 너비·높이 = 역할 아이콘 칸(7) × ROLE_ICON_BIG_CSS_PIXEL(설계 §4)", () => {
+    const grid = Math.max(
+      0,
+      ...Object.values(ROLE_ICON_ART).map((art) => art.rows.length),
+    );
+    const big = grid * ROLE_ICON_BIG_CSS_PIXEL;
+    const body = ruleBody("roleBig > svg");
+    expect(body).toMatch(new RegExp(`width:\\s*${big}px;`));
+    expect(body).toMatch(new RegExp(`height:\\s*${big}px;`));
   });
 });

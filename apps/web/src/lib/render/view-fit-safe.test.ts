@@ -7,7 +7,7 @@ import type { CharacterFrame } from "./director.ts";
 import { DESKS, REST_SLOTS, ZONE_SLOTS, type Point } from "./office-layout.ts";
 import { WAYPOINTS } from "./office-paths.ts";
 import { createOverlay, type Overlay } from "./overlay.ts";
-import { ICON_CSS_PIXEL } from "./overlay-icon.ts";
+import { ICON_CSS_PIXEL, ROLE_ICON_BIG_CSS_PIXEL } from "./overlay-icon.ts";
 import { labelBoxHeight } from "./overlay-label-fit.ts";
 import { headPoint } from "./overlay-points.ts";
 import { fitView, OVERLAY_REACH } from "./view-fit.ts";
@@ -111,10 +111,11 @@ describe.each([
           where,
         ).toBeLessThanOrEqual(height);
       }
-      expect(
-        translateY(part("role")) + 7 * ICON_CSS_PIXEL,
-        where,
-      ).toBeLessThanOrEqual(height);
+      // 보통·큰 창은 역할 아이콘이 커진다(설계 §4) — 작은 창만 ICON_CSS_PIXEL 그대로.
+      const rolePx = fit.small ? ICON_CSS_PIXEL : ROLE_ICON_BIG_CSS_PIXEL;
+      expect(translateY(part("role")) + 7 * rolePx, where).toBeLessThanOrEqual(
+        height,
+      );
     }
   });
 });

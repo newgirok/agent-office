@@ -132,7 +132,7 @@ describe("재생 — 1단계 재현 순서", () => {
     );
     const seated = frameAt(samples, "s:r", 13_000);
     expect(at(seated)).toEqual(SEAT_1);
-    expect(seated.label).toBe("리뷰");
+    expect(seated.label).toBe("리뷰어");
   });
 
   it("기다림이 걷는 중에 옴: 아이콘·말풍선은 즉시, 책상 도착 뒤 손 들기", () => {

@@ -7,7 +7,7 @@
  * 가운데를 줄이는 일은 `overlay-label-fit.ts`(오버레이 쪽)가 맡는다. `labelLeads`는
  * 보이는 리드를 **팀 구역**(`zoneOf` — 책상 자리가 없어도, 걸어 나가는 중이어도
  * 팀이 같으면 같은 구역)별로 묶어, 둘 이상이고 모든 꼬리가 서로 다르면 꼬리를,
- * 아니면 "리드 1"·"리드 2"…(프레임 순서)를 이름표 글로 쓴다. 꼬리를 쓴 프레임은
+ * 아니면 "팀장 1"·"팀장 2"…(프레임 순서)를 이름표 글로 쓴다. 꼬리를 쓴 프레임은
  * `labelFallback`에 그 순번을 같이 담아(오버레이가 칸이 좁으면 대신 쓴다) 둔다.
  * 안 바뀌는 프레임은 같은 객체를 그대로 돌려줘(Review Focus 6) 가만히 있는
  * 장면에서 DOM 쓰기가 생기지 않는다.
@@ -38,7 +38,7 @@ function labelsFor(
     tails.every((t) => t !== null) && new Set(tails).size === tails.length;
   const labels = new Map<string, LeadLabel>();
   leads.forEach((f, i) => {
-    const fallback = `리드 ${i + 1}`;
+    const fallback = `팀장 ${i + 1}`;
     labels.set(
       f.key,
       distinct

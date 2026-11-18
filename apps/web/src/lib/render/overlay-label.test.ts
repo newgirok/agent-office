@@ -72,7 +72,7 @@ it("이름표는 왼쪽 정렬 고정, textContent === label, 자식 없음(S5),
     `${Math.round(foot.x - 2 * big.logicalScale)}px`,
   );
   expect(labelOf().style.maxWidth).toBe(
-    `${Math.round(28 * big.logicalScale)}px`,
+    `${Math.round(40 * big.logicalScale)}px`,
   );
   expect(labelOf().classList.contains(cls("alignStart"))).toBe(true);
   overlay.update([frame()], fitView(700, 420));

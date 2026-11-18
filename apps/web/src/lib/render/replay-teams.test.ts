@@ -63,9 +63,9 @@ describe("재생 — 팀 배정", () => {
 
     for (const [key, label] of [
       ["s2", "b2"],
-      ["s1:a1", "구현"],
-      ["s1:a2", "리뷰"],
-      ["s2:a3", "탐색"],
+      ["s1:a1", "개발자"],
+      ["s1:a2", "리뷰어"],
+      ["s2:a3", "조사원"],
     ] as const) {
       const frame = frameAt(samples, key, END);
       expect(frame.label).toBe(label);
