@@ -4,14 +4,11 @@ import { TEAM_COLORS, teamColorOf, zoneOfDesk } from "./team-colors.ts";
 const STATUS_COLORS = ["#ffd23f", "#c2413a", "#4e7447"];
 
 describe("TEAM_COLORS", () => {
-  it("구역 수만큼 있고, 강조색·깔개색이 서로 다르며 상태색과 겹치지 않는다", () => {
+  it("구역 수만큼 있고, 강조색이 서로 다르며 상태색과 겹치지 않는다", () => {
     expect(TEAM_COLORS).toHaveLength(4);
     const accents = TEAM_COLORS.map((c) => c.accent);
-    const rugs = TEAM_COLORS.map((c) => c.rug);
     expect(new Set(accents).size).toBe(4);
-    expect(new Set(rugs).size).toBe(4);
     for (const accent of accents) expect(STATUS_COLORS).not.toContain(accent);
-    for (const rug of rugs) expect(STATUS_COLORS).not.toContain(rug);
   });
 });
 

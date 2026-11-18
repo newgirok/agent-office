@@ -157,10 +157,7 @@ function deltaE(a: string, b: string): number {
 
 describe("HAT_COLORS — 무채색·재질 톤", () => {
   const all = HAT_KINDS.flatMap((kind) => HAT_COLORS[kind]);
-  const reserved = [
-    ...STATUS_COLORS,
-    ...TEAM_COLORS.flatMap((t) => [t.accent, t.rug]),
-  ];
+  const reserved = [...STATUS_COLORS, ...TEAM_COLORS.map((t) => t.accent)];
 
   it("채도가 낮고(C* ≤ 30), 팀 색·상태색과 ΔE 12 이상 떨어진다", () => {
     for (const hex of all) {
