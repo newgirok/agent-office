@@ -1,4 +1,5 @@
-/* IBM Plex Sans KR — 8단계 설계 §5. 출처·서브셋 범위는 docs/operations/asset-provenance.md.
+/* IBM Plex Sans KR — 8단계 설계 §5. IBM 공식 완성본 WOFF2를 수정 없이 쓴다(출처·해시는
+   docs/operations/asset-provenance.md).
    저장소 파일만 상대 경로로 가리킨다(바깥 요청 0, S7) — `url()`에 http(s)·`//`를 쓰지 않는다.
    `font-display: swap`으로 로드 전엔 overlay-font.ts OVERLAY_FONT_FAMILY 뒤의 시스템 글꼴로
    보이다 바뀐다. Regular 400·SemiBold 600만 번들하고(기다림·막힘 굵은 글은 SemiBold로
