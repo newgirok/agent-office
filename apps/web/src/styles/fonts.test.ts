@@ -86,14 +86,26 @@ function listModuleCss(dir: string): string[] {
   });
 }
 
-describe("화면 전체 *.module.css의 font-family", () => {
-  const declarations = listModuleCss(SRC_ROOT).flatMap((file) => {
-    const css = readFileSync(file, "utf8");
-    return [...css.matchAll(/font-family:\s*([^;]+);/g)].map((m) => ({
-      file,
-      value: oneLine(m[1] ?? ""),
-    }));
+/** 앱 모드 제목 띠는 창 테두리라 Windows 제목 표시줄 지침대로 Segoe UI Variable을 쓴다
+ * (최종 리뷰 Ruling 5) — 그 글꼴은 `app-title-bar-css.test.ts`가 본다. */
+const TITLE_BAR_CSS = "/features/office/app-title-bar.module.css";
+
+describe("화면 전체 *.module.css의 font-family(제목 띠 빼고)", () => {
+  const files = listModuleCss(SRC_ROOT);
+
+  it("뺄 제목 띠 CSS가 실제로 있다(빼기가 헛돌지 않게)", () => {
+    expect(files.some((file) => file.endsWith(TITLE_BAR_CSS))).toBe(true);
   });
+
+  const declarations = files
+    .filter((file) => !file.endsWith(TITLE_BAR_CSS))
+    .flatMap((file) => {
+      const css = readFileSync(file, "utf8");
+      return [...css.matchAll(/font-family:\s*([^;]+);/g)].map((m) => ({
+        file,
+        value: oneLine(m[1] ?? ""),
+      }));
+    });
 
   it("적어도 하나는 찾는다(이 테스트가 빈 통과가 아님을 보장)", () => {
     expect(declarations.length).toBeGreaterThan(0);

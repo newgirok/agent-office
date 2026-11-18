@@ -1,14 +1,18 @@
 /**
  * 제목 띠 글꼴 — Node `fs`로 `app-title-bar.module.css` 글을 직접 읽어(렌더링 없음)
- * 제목·칩 글꼴이 오버레이 글꼴(`OVERLAY_FONT_FAMILY`)과 같은지 보는 이음새 테스트
- * (`lib/render/overlay-css.test.ts`와 같은 방식). Node 타입이 필요해
- * `tsconfig.node.json`이 검사한다.
+ * 제목·칩 글꼴이 Windows 제목 표시줄 지침의 시스템 글꼴(Segoe UI Variable)인지 본다 —
+ * 창 테두리는 OS 영역이라 8단계 글꼴(IBM Plex Sans KR)을 쓰지 않는다(최종 리뷰 Ruling 5).
+ * `lib/render/overlay-css.test.ts`와 같은 방식. Node 타입이 필요해 `tsconfig.node.json`이
+ * 검사한다.
  */
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
-import { OVERLAY_FONT_FAMILY } from "../../lib/render/overlay-font.ts";
+
+/** 제목 띠 글꼴 — 7단계까지와 같은 값. `styles/fonts.test.ts`는 이 파일만 Plex 검사에서 뺀다. */
+const TITLE_BAR_FONT_FAMILY =
+  '"Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif';
 
 const CSS = readFileSync(
   fileURLToPath(new URL("./app-title-bar.module.css", import.meta.url)),
@@ -22,13 +26,14 @@ function ruleBody(selector: string): string {
 }
 
 it.each(["title", "chip"])(
-  ".%s 글꼴이 OVERLAY_FONT_FAMILY와 같다(끝 sans-serif 대체 포함)",
+  ".%s 글꼴이 Segoe UI Variable(Windows 제목 표시줄 지침)이고 IBM Plex Sans KR이 아니다",
   (selector) => {
     const body = ruleBody(selector);
     // Prettier가 긴 font-family 값을 여러 줄로 접어도(printWidth) 같은 값으로 보게.
     expect(body.replace(/\s+/g, " ")).toContain(
-      `font-family: ${OVERLAY_FONT_FAMILY};`,
+      `font-family: ${TITLE_BAR_FONT_FAMILY};`,
     );
+    expect(body).not.toContain("IBM Plex Sans KR");
     expect(body).not.toMatch(/(?:^|[\s;])font:/); // 숏핸드가 글꼴을 따로 정하지 않게
   },
 );
@@ -74,9 +79,9 @@ it("컨테이너 쿼리 문턱이 두 단계(긴 글 → 짧은 글, 짧은 글 
   expect(widths[0]).toBeLessThan(widths[1] ?? 0);
 });
 
-/** 8단계 마무리 점검 — 데스크톱 최소 창(480)의 칩 영역은 새 글꼴에서 약 200px, 긴 글 셋은
- * 두 자리 수까지 약 224px(playwright 실측). 넓은 문턱이 그보다 작으면 480에서 긴 글이 남아
- * 마지막 칩이 잘린다. */
+/** 8단계 마무리 점검 — 데스크톱 최소 창(480)의 칩 영역은 약 191~200px, 긴 글 셋은 두 자리
+ * 수까지 약 224px(IBM Plex Sans KR일 때 playwright 실측, Segoe UI Variable은 이보다 좁다).
+ * 넓은 문턱이 그보다 작으면 480에서 긴 글이 남아 마지막 칩이 잘린다. */
 it("넓은 문턱이 긴 글 셋(두 자리 수 약 224px)보다 커서 480 창은 짧은 글 단계", () => {
   const widest = Math.max(...containerQueries().map((q) => q.maxWidth));
   expect(widest).toBeGreaterThanOrEqual(224);

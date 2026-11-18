@@ -36,11 +36,10 @@
 .title {
   min-width: 0;
   overflow: hidden;
-  /* 글꼴은 오버레이와 같은 글(overlay-font.ts OVERLAY_FONT_FAMILY, app-title-bar-css.test.ts). */
+  /* 창 테두리라 Windows 제목 표시줄 지침의 시스템 글꼴 — 8단계 오버레이 글꼴(overlay-font.ts)은
+     쓰지 않는다(최종 리뷰 Ruling 5, app-title-bar-css.test.ts). */
   font-size: 12px;
-  font-family:
-    "IBM Plex Sans KR", "Segoe UI Variable Text", "Segoe UI", system-ui,
-    sans-serif;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -68,9 +67,7 @@
   border-radius: 4px;
   font-size: 12px;
   line-height: 20px;
-  font-family:
-    "IBM Plex Sans KR", "Segoe UI Variable Text", "Segoe UI", system-ui,
-    sans-serif;
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
 }
 
 /* 기본(넓음): 긴 글만. */
@@ -81,11 +78,10 @@
   display: none;
 }
 
-/* 중간: 모든 칩이 짧은 글로. 문턱 240px — 960×608(칩 영역 약 680px, 긴 글 그대로)과
-   480×320으로 잡았다. 8단계 글꼴(IBM Plex Sans KR)로 제목이 좁아져 480의 칩 영역이 약
-   200px이 되고 긴 글 셋은 약 203px(두 자리 수면 약 224px)이라, 옛 문턱 200px에서는 긴 글이
-   남아 마지막 칩 오른쪽이 잘렸다 — 480은 짧은 글(셋 합 약 98px)로 줄어야 안 잘린다
-   (playwright 측정, 8단계 shots-T6 참고). */
+/* 중간: 모든 칩이 짧은 글로. 문턱 240px — 960×608(칩 영역 약 671px, 긴 글 그대로)과
+   480×320(칩 영역 약 191px)으로 잡았다. 긴 글 셋은 약 206px(8단계 한때 쓴 IBM Plex Sans
+   KR로는 두 자리 수면 약 224px)이라 480은 짧은 글(셋 합 약 98px)로 줄어야 안 잘린다 —
+   제목 띠 글꼴을 바꿔도 남는 여유를 두려고 240(playwright 측정, 8단계 shots-T6·shots-final). */
 @container titleChips (max-width: 240px) {
   /* 긴 글은 눈에만 숨긴다(display: none이면 화면 읽기 도구도 못 읽는다) — 짧은 글은
      aria-hidden이라 화면 읽기 도구는 늘 긴 글을 읽는다. */
