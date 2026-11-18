@@ -68,6 +68,8 @@
 
 ## 5. 글꼴 — IBM Plex Sans KR (🔴 새 에셋)
 
+> **구현 때 바뀜**(2026-11-18 최종 리뷰): 서브셋하지 않고 IBM 공식 완성본 WOFF2(`fonts/complete/woff2/hinted/`) Regular·SemiBold를 **수정 없이** 쓴다 — 서브셋은 OFL 수정본이라 예약 글꼴 이름 "Plex"를 쓸 수 없다. 한글 11,172자 전부, 합계 853 KiB. 그래서 아래 "서브셋 밖 글자"는 "글꼴에 없는 글자(악센트 라틴·한자·이모지)"이고 서브셋 도구 줄은 해당 없다. 쓰는 곳에서 **앱 모드 제목 띠는 빠졌다**(Segoe UI Variable — 창 테두리는 Windows 제목 표시줄 지침). 지금 규칙은 [화면 규칙 — 글꼴](../../frontend/conventions.md#글꼴8단계)·[에셋 대장](../../operations/asset-provenance.md).
+
 - 근거(조사): SIL OFL 1.1(앱에 같이 묶어 배포 가능), 기업용 UI 가독성 목적이라 11px에서 또렷, IBM이라는 정체성이 1990년대 기업 컴퓨팅·닷컴 감성과 바로 이어진다. Pretendard·Noto 등은 라이선스는 좋지만 현대적 인상.
 - 파일: 공식 배포본(IBM `plex` 저장소 릴리스)의 Regular·SemiBold(기다림·막힘 굵은 글)를 WOFF2로, 한글 KS X 1001 2,350자 + 라틴·기본 기호로 서브셋해 저장소에 넣는다(목표 합계 1MB 안팎). 받는 것은 개발 때 한 번이고, 앱은 저장소 파일만 쓴다(바깥 요청 0). [에셋 출처 대장](../../operations/asset-provenance.md)에 먼저 적고, OFL 전문을 같이 둔다.
 - 서브셋 밖 글자(드문 한글·이모지)는 지금 시스템 글꼴로 대체되도록 `font-family` 뒤에 둔다.
