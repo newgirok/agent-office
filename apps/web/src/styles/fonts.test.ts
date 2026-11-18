@@ -69,6 +69,14 @@ describe("fonts.css의 @font-face", () => {
   });
 });
 
+describe("fonts.css의 body", () => {
+  it("font-family가 OVERLAY_FONT_FAMILY와 같다(모듈 CSS가 정하지 않은 글 — 브라우저 화면 h1)", () => {
+    const body = /^body\s*{([^}]*)}/m.exec(FONTS_CSS)?.[1] ?? "";
+    const value = /font-family:\s*([^;]+);/.exec(body)?.[1] ?? "";
+    expect(oneLine(value)).toBe(OVERLAY_FONT_FAMILY);
+  });
+});
+
 /** 화면이 그리는 CSS 모듈만 — src 전체를 재귀로 찾는다. */
 function listModuleCss(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

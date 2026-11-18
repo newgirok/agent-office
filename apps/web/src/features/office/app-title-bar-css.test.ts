@@ -74,6 +74,14 @@ it("컨테이너 쿼리 문턱이 두 단계(긴 글 → 짧은 글, 짧은 글 
   expect(widths[0]).toBeLessThan(widths[1] ?? 0);
 });
 
+/** 8단계 마무리 점검 — 데스크톱 최소 창(480)의 칩 영역은 새 글꼴에서 약 200px, 긴 글 셋은
+ * 두 자리 수까지 약 224px(playwright 실측). 넓은 문턱이 그보다 작으면 480에서 긴 글이 남아
+ * 마지막 칩이 잘린다. */
+it("넓은 문턱이 긴 글 셋(두 자리 수 약 224px)보다 커서 480 창은 짧은 글 단계", () => {
+  const widest = Math.max(...containerQueries().map((q) => q.maxWidth));
+  expect(widest).toBeGreaterThanOrEqual(224);
+});
+
 it("어느 컨테이너 쿼리 단계에서도 .chipWaiting은 숨기지 않는다(기다림은 늘 보인다)", () => {
   for (const { body } of containerQueries()) {
     expect(body).not.toMatch(/\.chipWaiting\b/);

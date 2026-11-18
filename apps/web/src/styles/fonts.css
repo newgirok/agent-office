@@ -19,3 +19,11 @@
   font-style: normal;
   font-display: swap;
 }
+
+/* 브라우저 화면의 제목(`app.tsx` h1)처럼 화면 모듈 CSS가 글꼴을 따로 정하지 않은 글도
+   같은 글꼴로(8단계 설계 §1 목표 4 "모든 화면 글") — 값은 OVERLAY_FONT_FAMILY와 같다. */
+body {
+  font-family:
+    "IBM Plex Sans KR", "Segoe UI Variable Text", "Segoe UI", system-ui,
+    sans-serif;
+}
