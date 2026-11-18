@@ -1,20 +1,24 @@
 /**
- * 팻말 면 그리기(`sign-face.ts`) — 가짜 캔버스 문맥이 호출을 기록한다. 글 폭 = 글자 수 × 50.
+ * 명판·카드·`+N팀` 판 면 그리기(`sign-face.ts`) — 가짜 캔버스 문맥이 호출을 기록한다.
+ * 글 폭 = 글자 수 × 50.
  */
 
 import { describe, expect, it } from "vitest";
 import { ELLIPSIS } from "../render/middle-ellipsis.ts";
 import { OVERLAY_FONT_FAMILY } from "../render/overlay-font.ts";
-import { SIGN_FRAME } from "../render/world-heights.ts";
 import {
-  drawPlaqueFace,
-  drawZoneFace,
-  FACE_COLORS,
-  faceSize,
-  sameZoneFace,
-  samePlaqueFace,
+  CAP_HEIGHT,
+  countText,
+  drawNameplate,
+  drawTab,
+  drawTeamPlaque,
+  NAME_FONT_SCALE,
+  PLATE_COLORS,
+  plateCanvasSize,
+  plateText,
+  sameCountFace,
+  sameNameFace,
   type SignContext,
-  type ZoneFace,
 } from "./sign-face.ts";
 
 interface Call {
@@ -22,6 +26,7 @@ interface Call {
   readonly args: readonly (string | number)[];
   readonly fillStyle: SignContext["fillStyle"];
   readonly font: string;
+  readonly baseline: CanvasTextBaseline;
 }
 
 const CHAR_WIDTH = 50;
@@ -39,166 +44,203 @@ function fakeContext(): { ctx: SignContext; calls: Call[] } {
     measureText: (s) => ({ width: Array.from(s).length * CHAR_WIDTH }),
   };
   function record(op: Call["op"], args: readonly (string | number)[]): void {
-    calls.push({ op, args, fillStyle: ctx.fillStyle, font: ctx.font });
+    calls.push({
+      op,
+      args,
+      fillStyle: ctx.fillStyle,
+      font: ctx.font,
+      baseline: ctx.textBaseline,
+    });
   }
   return { ctx, calls };
 }
 
-const SIZE = { width: 1024, height: 142 };
-const PAD = Math.round(0.04 * SIZE.width);
-const NAME_SLOT = SIZE.width - 2 * PAD;
+const SIZE = { width: 1024, height: 152 };
 
 function texts(calls: readonly Call[]): string[] {
   return calls.filter((c) => c.op === "fillText").map((c) => String(c.args[0]));
 }
 
-function zone(over: Partial<ZoneFace> = {}): ZoneFace {
-  return { name: "alpha", hidden: 0, hiddenWaiting: false, ...over };
-}
-
-function nameOf(face: ZoneFace): string {
+function plateOf(name: string, reserve = 0): { calls: Call[]; text: string } {
   const { ctx, calls } = fakeContext();
-  drawZoneFace(ctx, SIZE, face);
-  return (
-    texts(calls).find((t) => !t.startsWith("+") && !t.startsWith("!")) ?? ""
-  );
+  drawNameplate(ctx, SIZE, { name, reserve });
+  return { calls, text: texts(calls)[0] ?? "" };
 }
 
-describe("drawZoneFace", () => {
-  it("이름이 맞으면 그대로", () => {
-    expect(nameOf(zone({ name: "demo-crm" }))).toBe("demo-crm");
-  });
-
-  it("긴 이름은 가운데 줄임 — 앞·뒤는 원문, 잰 폭 ≤ 이름 칸", () => {
-    const long = "demo-quarterly-report-service-long-name";
-    const out = nameOf(zone({ name: long }));
-    expect(out).toContain(ELLIPSIS);
-    const [head = "", tail = ""] = out.split(ELLIPSIS);
-    expect(long.startsWith(head)).toBe(true);
-    expect(long.endsWith(tail)).toBe(true);
-    expect(Array.from(out).length * CHAR_WIDTH).toBeLessThanOrEqual(NAME_SLOT);
-  });
-
-  it("숨은 사람 중 기다림 → 노랑 칩 뒤 !+2", () => {
-    const { ctx, calls } = fakeContext();
-    drawZoneFace(ctx, SIZE, zone({ hidden: 2, hiddenWaiting: true }));
-    const chip = calls.findIndex(
-      (c) => c.op === "fillRect" && c.fillStyle === "#ffd23f",
-    );
-    const count = calls.findIndex(
-      (c) => c.op === "fillText" && c.args[0] === "!+2",
-    );
-    expect(chip).toBeGreaterThanOrEqual(0);
-    expect(count).toBeGreaterThan(chip);
-  });
-
-  it("기다림 없으면 진한 크림 칩 +2", () => {
-    const { ctx, calls } = fakeContext();
-    drawZoneFace(ctx, SIZE, zone({ hidden: 2 }));
-    expect(
-      calls.some((c) => c.op === "fillRect" && c.fillStyle === "#e6d7b8"),
-    ).toBe(true);
-    expect(texts(calls)).toContain("+2");
-  });
-
-  it("숨은 사람 0이면 칩 글 없음", () => {
-    const { ctx, calls } = fakeContext();
-    drawZoneFace(ctx, SIZE, zone());
-    expect(texts(calls).some((t) => t.startsWith("+"))).toBe(false);
-  });
-
-  it("칩이 있으면 같은 긴 이름이 더 짧게 줄어든다", () => {
-    const name = "demo-quarterly-report-service-long-name";
-    const plain = nameOf(zone({ name }));
-    const withChip = nameOf(zone({ name, hidden: 12, hiddenWaiting: true }));
-    expect(Array.from(withChip).length).toBeLessThan(Array.from(plain).length);
-  });
-
-  it("S5 — HTML 같은 이름도 글자 그대로", () => {
-    expect(nameOf(zone({ name: "<img src=x>" }))).toBe("<img src=x>");
-  });
-
-  it("글꼴 — OVERLAY_FONT_FAMILY, 판 높이의 0.62", () => {
-    const { ctx, calls } = fakeContext();
-    drawZoneFace(ctx, SIZE, zone());
-    const text = calls.find((c) => c.op === "fillText");
-    expect(text?.font).toContain(OVERLAY_FONT_FAMILY);
-    expect(text?.font).toContain(`${Math.round(0.62 * SIZE.height)}px`);
+describe("plateText — 라틴 글자만 대문자", () => {
+  it.each([
+    ["demo-pricing", "DEMO-PRICING"],
+    ["결제-v2", "결제-V2"],
+    ["2026", "2026"],
+    ["café", "CAFÉ"],
+    ["견적서", "견적서"],
+    ["αβγ", "αβγ"],
+    ["<img src=x>", "<IMG SRC=X>"],
+  ])("%s → %s", (name, expected) => {
+    expect(plateText(name)).toBe(expected);
   });
 });
 
-describe("drawPlaqueFace", () => {
-  it("숨은 팀 3·기다림 → 노랑 바탕 !+3팀", () => {
-    const { ctx, calls } = fakeContext();
-    drawPlaqueFace(ctx, SIZE, { hiddenTeams: 3, waiting: true });
-    expect(
-      calls.some((c) => c.op === "fillRect" && c.fillStyle === "#ffd23f"),
-    ).toBe(true);
-    expect(texts(calls)).toEqual(["!+3팀"]);
+describe("drawNameplate — 검정 바탕·흰 글자 각인 명판", () => {
+  it("바탕을 검정으로 먼저 칠하고, 글은 흰색 대문자 하나", () => {
+    const { calls, text } = plateOf("demo-pricing");
+    const first = calls[0];
+    expect(first?.op).toBe("fillRect");
+    expect(first?.args).toEqual([0, 0, SIZE.width, SIZE.height]);
+    expect(first?.fillStyle).toBe(PLATE_COLORS.black.base);
+    expect(text).toBe("DEMO-PRICING");
+    const fill = calls.find((c) => c.op === "fillText");
+    expect(fill?.fillStyle).toBe(PLATE_COLORS.black.core);
+    expect(PLATE_COLORS.black.base).toBe("#161616");
   });
 
-  it("숨은 팀 3·기다림 없음 → 크림 판 바탕 +3팀", () => {
+  it("흰 겹테 — 바탕 말고도 흰 선(fillRect)을 네 번 긋는다", () => {
+    const { calls } = plateOf("a");
+    const lines = calls.filter(
+      (c) => c.op === "fillRect" && c.fillStyle === PLATE_COLORS.black.core,
+    );
+    expect(lines).toHaveLength(4);
+  });
+
+  it("한글·숫자는 그대로", () => {
+    expect(plateOf("결제팀2").text).toBe("결제팀2");
+  });
+
+  it("긴 이름은 가운데 줄임 — 앞·뒤는 대문자 원문, 잰 폭 ≤ 판 안쪽", () => {
+    const long = "demo-quarterly-report-service-long-name";
+    const { text } = plateOf(long);
+    expect(text).toContain(ELLIPSIS);
+    const [head = "", tail = ""] = text.split(ELLIPSIS);
+    const upper = plateText(long);
+    expect(upper.startsWith(head)).toBe(true);
+    expect(upper.endsWith(tail)).toBe(true);
+    expect(Array.from(text).length * CHAR_WIDTH).toBeLessThan(SIZE.width);
+  });
+
+  it("오른쪽 끝을 카드 자리로 비우면(reserve) 글이 왼쪽 칸 가운데로 가고 긴 이름은 더 줄어든다", () => {
+    const long = "demo-quarterly-report-service-long-name";
+    const plain = plateOf(long);
+    const reserved = plateOf(long, 0.25);
+    expect(Array.from(reserved.text).length).toBeLessThan(
+      Array.from(plain.text).length,
+    );
+    const at = (calls: readonly Call[]) =>
+      Number(calls.find((c) => c.op === "fillText")?.args[1]);
+    expect(at(plain.calls)).toBe(SIZE.width / 2);
+    expect(at(reserved.calls)).toBe((SIZE.width * 0.75) / 2);
+    expect(Array.from(reserved.text).length * CHAR_WIDTH).toBeLessThanOrEqual(
+      SIZE.width * 0.75,
+    );
+  });
+
+  it("글꼴 — OVERLAY_FONT_FAMILY 600, 판 높이 × NAME_FONT_SCALE, 대문자 키가 판 세로 가운데", () => {
+    const { calls } = plateOf("abc");
+    const fill = calls.find((c) => c.op === "fillText");
+    const px = Math.round(NAME_FONT_SCALE * SIZE.height);
+    expect(fill?.font).toBe(`600 ${px}px ${OVERLAY_FONT_FAMILY}`);
+    expect(fill?.baseline).toBe("alphabetic");
+    const baseline = Number(fill?.args[2]);
+    const capTop = baseline - CAP_HEIGHT * px;
+    expect(capTop).toBeCloseTo(SIZE.height - baseline, 0);
+  });
+});
+
+describe("drawTab — +N 카드", () => {
+  it("기다림 없으면 흰 판 +2, 있으면 노란 판 !+2(검정 글)", () => {
+    const plain = fakeContext();
+    drawTab(plain.ctx, SIZE, { count: 2, waiting: false });
+    expect(plain.calls[0]?.fillStyle).toBe(PLATE_COLORS.white.base);
+    expect(texts(plain.calls)).toEqual(["+2"]);
+
+    const waiting = fakeContext();
+    drawTab(waiting.ctx, SIZE, { count: 2, waiting: true });
+    expect(waiting.calls[0]?.fillStyle).toBe(PLATE_COLORS.yellow.base);
+    expect(PLATE_COLORS.yellow.base).toBe("#ffd23f");
+    expect(texts(waiting.calls)).toEqual(["!+2"]);
+    const fill = waiting.calls.find((c) => c.op === "fillText");
+    expect(fill?.fillStyle).toBe(PLATE_COLORS.yellow.core);
+  });
+});
+
+describe("drawTeamPlaque — +N팀 판", () => {
+  it("기다림 없으면 검정 판 흰 글 +3팀", () => {
     const { ctx, calls } = fakeContext();
-    drawPlaqueFace(ctx, SIZE, { hiddenTeams: 3, waiting: false });
-    const background = calls.find((c) => c.op === "fillRect");
-    expect(background?.fillStyle).toBe(FACE_COLORS.plate);
-    expect(calls.some((c) => c.fillStyle === FACE_COLORS.waiting)).toBe(false);
+    drawTeamPlaque(ctx, SIZE, { count: 3, waiting: false });
+    expect(calls[0]?.fillStyle).toBe(PLATE_COLORS.black.base);
+    expect(calls.some((c) => c.fillStyle === PLATE_COLORS.yellow.base)).toBe(
+      false,
+    );
     expect(texts(calls)).toEqual(["+3팀"]);
+  });
+
+  it("기다림이면 노란 판 !+3팀", () => {
+    const { ctx, calls } = fakeContext();
+    drawTeamPlaque(ctx, SIZE, { count: 3, waiting: true });
+    expect(calls[0]?.fillStyle).toBe(PLATE_COLORS.yellow.base);
+    expect(texts(calls)).toEqual(["!+3팀"]);
   });
 });
 
 describe("키·크기", () => {
-  it.each([
-    ["이름만 다름", zone({ name: "a" }), zone({ name: "b" }), false],
-    ["hidden만 다름", zone({ hidden: 1 }), zone({ hidden: 2 }), false],
-    [
-      "hiddenWaiting만 다름",
-      zone({ hiddenWaiting: false }),
-      zone({ hiddenWaiting: true }),
-      false,
-    ],
-    [
-      "완전히 같음",
-      zone({ name: "a", hidden: 1 }),
-      zone({ name: "a", hidden: 1 }),
-      true,
-    ],
-    ["둘 다 null", null, null, true],
-    ["한쪽만 null", zone(), null, false],
-  ])("sameZoneFace — %s → %s", (_label, a, b, expected) => {
-    expect(sameZoneFace(a, b)).toBe(expected);
+  it("countText — 기다림이면 ! 글자도(색에만 기대지 않음)", () => {
+    expect(countText(2, false, "")).toBe("+2");
+    expect(countText(2, true, "팀")).toBe("!+2팀");
   });
 
   it.each([
     [
       "수만 다름",
-      { hiddenTeams: 2, waiting: false },
-      { hiddenTeams: 3, waiting: false },
+      { count: 2, waiting: false },
+      { count: 3, waiting: false },
       false,
     ],
     [
       "기다림만 다름",
-      { hiddenTeams: 2, waiting: false },
-      { hiddenTeams: 2, waiting: true },
+      { count: 2, waiting: false },
+      { count: 2, waiting: true },
       false,
     ],
     [
       "완전히 같음",
-      { hiddenTeams: 2, waiting: false },
-      { hiddenTeams: 2, waiting: false },
+      { count: 2, waiting: true },
+      { count: 2, waiting: true },
       true,
     ],
     ["둘 다 null", null, null, true],
-    ["한쪽만 null", { hiddenTeams: 0, waiting: false }, null, false],
-  ])("samePlaqueFace — %s → %s", (_label, a, b, expected) => {
-    expect(samePlaqueFace(a, b)).toBe(expected);
+    ["한쪽만 null", { count: 0, waiting: false }, null, false],
+  ])("sameCountFace — %s → %s", (_label, a, b, expected) => {
+    expect(sameCountFace(a, b)).toBe(expected);
   });
 
-  it("faceSize — 테두리 안 판 비율", () => {
-    expect(SIGN_FRAME).toBe(0.04);
-    expect(faceSize(6, 0.9)).toEqual({
+  it.each([
+    [
+      "이름만 다름",
+      { name: "a", reserve: 0 },
+      { name: "b", reserve: 0 },
+      false,
+    ],
+    [
+      "자리만 다름",
+      { name: "a", reserve: 0 },
+      { name: "a", reserve: 0.2 },
+      false,
+    ],
+    [
+      "완전히 같음",
+      { name: "a", reserve: 0.2 },
+      { name: "a", reserve: 0.2 },
+      true,
+    ],
+    ["둘 다 null", null, null, true],
+    ["한쪽만 null", { name: "a", reserve: 0 }, null, false],
+  ])("sameNameFace — %s → %s", (_label, a, b, expected) => {
+    expect(sameNameFace(a, b)).toBe(expected);
+  });
+
+  it("plateCanvasSize — 판 앞면 비율 그대로, 폭 1024", () => {
+    expect(plateCanvasSize(5.25, 0.78125)).toEqual({
       width: 1024,
-      height: Math.round((1024 * 0.82) / 5.92),
+      height: Math.round((1024 * 0.78125) / 5.25),
     });
   });
 });

@@ -15,21 +15,6 @@ export const FURNITURE_SCALE = 2.4;
 /** 책상 윗면 — 노트북이 놓이는 높이(GLB 책상 높이 0.384 × 배율). */
 export const DESK_TOP_HEIGHT = 0.384 * FURNITURE_SCALE;
 
-/**
- * 구역 팻말 판 가운데 높이 — 시제품(0.4)보다 낮은 0.3 × 배율(약 0.72). 팻말이 아래 줄
- * 책상 바로 앞(2px)에 서서, 책상 윗면(0.92) 근처까지만 올라와야 그 줄을 가리지 않는다.
- */
-export const SIGN_PLATE_HEIGHT = 0.3 * FURNITURE_SCALE;
-
-/**
- * 구역 팻말 판 높이(위끝 약 1.17) — 판 뒤(북쪽) 앉은 캐릭터는 카메라 고도(약 31°)에서
- * 높이 약 0.52 밑만 가려진다(좌판 0.79보다 낮음) — 머리·몸은 그대로 보인다.
- */
-export const SIGN_PLATE_TALL = 0.9;
-
-/** 팻말·`+N팀` 판 테두리(나무·강조색) 두께. */
-export const SIGN_FRAME = 0.04;
-
 /** 벽 조각 하나의 폭(논리 px) — 북쪽 벽 480 = 30px × 16, 문 조각이 `DOOR.x`(350)를 품는다. */
 export const WALL_PIECE_WIDTH = 30;
 

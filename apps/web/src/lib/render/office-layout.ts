@@ -1,6 +1,6 @@
 /**
  * 사무실 배치 좌표 — 설계 §3.4. 길 그래프는 `office-paths.ts`, 3D 가구
- * 배치는 `render3d/office-props.ts`에 있다. 이 파일은 크기·자리·칸·팻말 좌표만
+ * 배치는 `render3d/office-props.ts`에 있다. 이 파일은 크기·자리·칸·명판 좌표만
  * 담는다.
  *
  * 논리 크기 480×288(16px 타일 30×18). 팀 구역 4개(Z0~Z3)가 2×2로 놓이고,
@@ -84,20 +84,25 @@ function buildDesks(): Desk[] {
 export const DESKS: readonly Desk[] = buildDesks();
 
 /**
- * 팻말(구역 원점 + (7.5, 71)) — 판 가운데 x가 구역 깔개·책상 묶음 가운데(원점 + 55.5 — 리드
- * 곁책상 서쪽 끝 − 4.7 ~ 먼 열 책상 동쪽 끝 + 115.5). 먼 열 아래 책상 바로 앞(남쪽)에 선다.
- * 판 앞면에 프로젝트 이름·`+N` 칩을 3D 텍스처로 그린다.
+ * 명판 자리 = 구역 앞(카메라 쪽) 칸막이 가운데(구역 원점 + (55.5, 76)) — 9단계. x는 책상 묶음
+ * 가운데(리드 곁책상 서쪽 끝 − 4.7 ~ 먼 열 책상 동쪽 끝 + 115.5), y는 먼 열 아래 책상 바로 앞
+ * (남쪽) — 옛 바닥 팻말 발자국 가운데 그대로라 길·통로는 옛 팻말과 같다. 그 칸막이 앞면에
+ * 각인 명판을 붙인다(`render3d/sign-boards.ts`).
  */
 export const ZONE_SIGNS: readonly Point[] = ZONE_ORIGINS.map((origin) => ({
-  x: origin.x + 7.5,
-  y: origin.y + 71,
+  x: origin.x + 55.5,
+  y: origin.y + 76,
 }));
 
 /** 팀 넘침 `+N팀` 판 — 북쪽 벽 조각 10번(300~330) 안, 문 조각 바로 왼쪽. */
 export const TEAM_OVERFLOW: Point = { x: 301, y: 10 };
 
-/** 팻말 판 — 구역 원점 + 7.5 ~ + 103.5(옛 `+N` 칸 자리까지 흡수한 폭 96). */
-export const SIGN_SIZE: Size = { width: 96, height: 10 };
+/**
+ * 명판 앞면(폭 × 세로 높이, 논리 px — `/ TILE`로 월드) — 앞 칸막이 96 가운데에 폭 84, 세로
+ * 12.5(월드 약 0.78). 실물보다 크게 — 960×608 앱 1배에서 대문자 높이 ≥ 7 CSS px(9단계 설계 §2).
+ * `+N팀` 판도 같은 단위(세로 높이).
+ */
+export const SIGN_SIZE: Size = { width: 84, height: 12.5 };
 export const TEAM_OVERFLOW_SIZE: Size = { width: 28, height: 14 };
 
 export type ZoneName =

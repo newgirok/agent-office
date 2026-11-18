@@ -16,9 +16,7 @@ import {
   OFFICE_HEIGHT,
   OFFICE_WIDTH,
   REST_SLOTS,
-  SIGN_SIZE,
   TILE,
-  ZONE_SIGNS,
   ZONE_SLOTS,
   type Point,
 } from "../render/office-layout.ts";
@@ -26,7 +24,6 @@ import { FURNITURE_SCALE, WALL_PIECE_WIDTH } from "../render/world-heights.ts";
 import { PARTITION_SEGMENTS } from "./partition-layout.ts";
 import {
   type Facing,
-  type Footprint,
   place,
   type Prop,
   retro,
@@ -188,14 +185,3 @@ export const PROPS: readonly Prop[] = [
   place("potted-plant", { x: 368, y: 274 }, "south"),
   place("potted-plant", { x: 460, y: 274 }, "south"),
 ];
-
-/** 구역 팻말 판 발자국 — 판은 얇다(기둥 받침까지 3px). */
-const SIGN_DEPTH = 3;
-
-export const SIGN_FOOTPRINTS: readonly {
-  readonly at: Point;
-  readonly footprint: Footprint;
-}[] = ZONE_SIGNS.map((sign) => ({
-  at: shift(sign, SIGN_SIZE.width / 2, SIGN_SIZE.height / 2),
-  footprint: { width: SIGN_SIZE.width, depth: SIGN_DEPTH },
-}));

@@ -50,7 +50,6 @@ import { buildRoom, ROOM_BACKGROUND } from "./room.ts";
 import { createSignBoards, domSignCanvas } from "./sign-boards.ts";
 import { createSignFontsReady } from "./sign-fonts-ready.ts";
 import { buildWallBoards } from "./wall-boards.ts";
-import { buildZoneRugs } from "./zone-rugs.ts";
 
 /** 그리기 사이 시간 상한(ms) — 숨김에서 돌아와도 애니메이션이 한꺼번에 튀지 않게. */
 const MAX_DRAW_GAP_MS = 250;
@@ -116,7 +115,6 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
 
   const scene = new Scene();
   scene.background = new Color(ROOM_BACKGROUND);
-  const zoneRugs = buildZoneRugs();
   const signs = createSignBoards({
     makeCanvas: domSignCanvas(host.ownerDocument),
     anisotropy: Math.min(8, renderer.capabilities.getMaxAnisotropy()),
@@ -125,7 +123,6 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
     buildRoom(() => host.ownerDocument.createElement("canvas")),
     signs.group,
     buildWallBoards(),
-    zoneRugs.group,
   );
   // 정적 그림자 — 지금 한 번 굽고, 가구가 오면 다시 한 번.
   renderer.shadowMap.autoUpdate = false;
@@ -221,15 +218,13 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
     destroy() {
       destroyed = true;
       ticker.stop();
-      // 가구·화면·깔개·팻말은 공유 geometry·재질·인스턴스 버퍼를 스스로 놓는다 — 장면에서 먼저 뺀다.
+      // 가구·화면·명판은 공유 geometry·재질·인스턴스 버퍼를 스스로 놓는다 — 장면에서 먼저 뺀다.
       if (furniture !== null) {
         scene.remove(furniture.group);
         furniture.dispose();
       }
       scene.remove(retro.group);
       retro.dispose();
-      scene.remove(zoneRugs.group);
-      zoneRugs.dispose();
       scene.remove(signs.group);
       signs.dispose();
       scene.remove(screens.group);

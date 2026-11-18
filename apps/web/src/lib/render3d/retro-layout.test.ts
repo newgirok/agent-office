@@ -1,6 +1,6 @@
 /**
- * 90년대 사무실 배치(8단계 설계 §3) — 칸막이·소품 자리를 three 없이 본다. 기존 막기·겹침
- * 검사(`office-props.test.ts`)는 새 발자국까지 PROPS로 그대로 본다. 여기서는 칸막이 둘레·틈,
+ * 90년대 사무실 배치(8단계 설계 §3, 9단계 앞 칸막이) — 칸막이·소품 자리를 three 없이 본다. 기존
+ * 막기·겹침 검사(`office-props.test.ts`)는 새 발자국까지 PROPS로 그대로 본다. 여기서는 칸막이 둘레·틈,
  * 가로 복도 여유, 그리고 막히지 않은 길로 문에서 모든 칸에 닿는지(Review Focus 3)를 본다.
  */
 
@@ -10,13 +10,18 @@ import {
   DOOR,
   REST_SLOTS,
   ZONE_ORIGINS,
+  ZONE_SIGNS,
   ZONE_SLOTS,
   type Point,
 } from "../render/office-layout.ts";
 import { WAYPOINTS } from "../render/office-paths.ts";
-import { PARTITION_GAPS, PARTITION_SEGMENTS } from "./partition-layout.ts";
+import {
+  FRONT_PARTITIONS,
+  PARTITION_GAPS,
+  PARTITION_SEGMENTS,
+} from "./partition-layout.ts";
 import { crosses, rectOf } from "./prop-rect-kit.ts";
-import { PROPS, SIGN_FOOTPRINTS } from "./office-props.ts";
+import { deskSet, PROPS } from "./office-props.ts";
 
 const BODY_HALF_WIDTH = 6;
 const CORRIDORS = [66, 170] as const; // 가로 복도 y(`office-paths.ts`)
@@ -39,7 +44,9 @@ describe("PARTITION_SEGMENTS — 팀 구역 둘레 낮은 칸막이", () => {
   it("구역마다 북·서 둘레에 칸막이가 있고 PROPS에 같은 발자국으로 들어 있다", () => {
     ZONE_ORIGINS.forEach((origin, zone) => {
       const mine = PARTITION_SEGMENTS.filter((s) => s.zone === zone);
-      const north = mine.filter((s) => s.facing === "south");
+      const north = mine.filter(
+        (s) => s.facing === "south" && s.at.y < origin.y,
+      );
       const west = mine.filter((s) => s.facing === "east");
       expect(north.length, `zone ${zone} north`).toBeGreaterThanOrEqual(2);
       expect(west.length, `zone ${zone} west`).toBeGreaterThanOrEqual(2);
@@ -59,6 +66,24 @@ describe("PARTITION_SEGMENTS — 팀 구역 둘레 낮은 칸막이", () => {
       );
       expect(same, JSON.stringify(s)).toBe(true);
     }
+  });
+
+  it("구역마다 앞(카메라 쪽) 칸막이 하나 — 명판 자리(ZONE_SIGNS), 길이 96, 구역 책상보다 남쪽, 칸막이 목록에 든다", () => {
+    expect(FRONT_PARTITIONS).toHaveLength(ZONE_ORIGINS.length);
+    FRONT_PARTITIONS.forEach((front, zone) => {
+      expect(front.zone).toBe(zone);
+      expect(front.facing).toBe("south");
+      expect(front.at).toEqual(ZONE_SIGNS[zone]);
+      expect(front.length).toBe(96);
+      expect(PARTITION_SEGMENTS).toContain(front);
+      const south = Math.max(
+        ...DESKS.filter((d) => d.zone === zone)
+          .flatMap((d) => deskSet(d))
+          .filter((p) => p.blocks)
+          .map((p) => rectOf(p.at, p.footprint).z1),
+      );
+      expect(rectOf(front.at, front.footprint).z0).toBeGreaterThan(south);
+    });
   });
 
   it("틈(출입구)마다 길 간선이 지나가고, 리드·멤버 자리 길이 모두 틈으로 들어간다", () => {
@@ -125,11 +150,10 @@ describe("소품 — 파일 캐비닛·냉온수기·화이트보드·골판지 
 });
 
 describe("막히지 않은 길 — Review Focus 3", () => {
-  it("막는 가구·칸막이·팻말을 지나지 않는 간선만으로 문에서 모든 자리·칸에 닿는다", () => {
-    const rects = [
-      ...PROPS.filter((p) => p.blocks).map((p) => rectOf(p.at, p.footprint, 1)),
-      ...SIGN_FOOTPRINTS.map((s) => rectOf(s.at, s.footprint, 1)),
-    ];
+  it("막는 가구·칸막이(앞 칸막이 포함)를 지나지 않는 간선만으로 문에서 모든 자리·칸에 닿는다", () => {
+    const rects = PROPS.filter((p) => p.blocks).map((p) =>
+      rectOf(p.at, p.footprint, 1),
+    );
     const open = WAYPOINTS.edges.filter(([a, b]) => {
       const p = WAYPOINTS.nodes[a];
       const q = WAYPOINTS.nodes[b];

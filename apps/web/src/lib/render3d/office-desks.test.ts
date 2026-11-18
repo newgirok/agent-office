@@ -1,12 +1,13 @@
 /**
- * 구역 자리 가구(설계 §3.6 쐐기형 섬) — 리드 책상 구분, 팻말 가운데, 길과 책상 사이 여유.
+ * 구역 자리 가구(설계 §3.6 쐐기형 섬) — 리드 책상 구분, 앞 칸막이(명판) 가운데, 길과 책상 사이 여유.
  * three 없이 배치 데이터만 본다.
  */
 
 import { describe, expect, it } from "vitest";
 import { DESKS } from "../render/office-layout.ts";
 import { WAYPOINTS } from "../render/office-paths.ts";
-import { deskSet, PROPS, type Prop, SIGN_FOOTPRINTS } from "./office-props.ts";
+import { deskSet, PROPS, type Prop } from "./office-props.ts";
+import { FRONT_PARTITIONS } from "./partition-layout.ts";
 import { crosses, rectOf } from "./prop-rect-kit.ts";
 
 /** 캐릭터 몸 반폭(논리 px) — `office-props.test.ts`의 세로 통로 여유와 같은 값. */
@@ -37,8 +38,8 @@ describe("구역 자리 가구", () => {
     }
   });
 
-  it("구역 팻말 가운데 x = 책상 묶음(의자·책상) 가운데 ±1", () => {
-    SIGN_FOOTPRINTS.forEach((sign, zone) => {
+  it("앞 칸막이(명판) 가운데 x = 책상 묶음(의자·책상) 가운데 ±1", () => {
+    FRONT_PARTITIONS.forEach((sign, zone) => {
       const rects = DESKS.filter((desk) => desk.zone === zone)
         .flatMap((desk) => deskSet(desk))
         .filter((p) =>

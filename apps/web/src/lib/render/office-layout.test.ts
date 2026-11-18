@@ -99,9 +99,9 @@ describe("office-layout 값 — 설계 §3.4", () => {
     });
   });
 
-  it("팻말·팀 넘침 좌표와 크기", () => {
-    expect(ZONE_SIGNS[3]).toEqual({ x: 231.5, y: 259 });
-    expect(SIGN_SIZE).toEqual({ width: 96, height: 10 });
+  it("명판(앞 칸막이 가운데)·팀 넘침 좌표와 크기", () => {
+    expect(ZONE_SIGNS[3]).toEqual({ x: 279.5, y: 264 });
+    expect(SIGN_SIZE).toEqual({ width: 84, height: 12.5 });
     expect(TEAM_OVERFLOW).toEqual({ x: 301, y: 10 });
     expect(TEAM_OVERFLOW_SIZE).toEqual({ width: 28, height: 14 });
   });

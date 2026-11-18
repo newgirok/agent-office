@@ -22,11 +22,9 @@ import {
   facingYaw,
   PROPS,
   SEATED_FACING,
-  SIGN_FOOTPRINTS,
 } from "./office-props.ts";
 
 const blocking = PROPS.filter((prop) => prop.blocks);
-const signRects = SIGN_FOOTPRINTS.map((s) => rectOf(s.at, s.footprint, 1));
 const WALLS = new Set(["wall", "wall-window", "wall-doorway"]);
 /** 세로 통로 가운데 선(`office-paths.ts`)·캐릭터 몸 반폭(논리 px) — 통로를 걷는 몸이 안 닿을 여유. */
 const VERTICAL_AISLES = [64, 210, 350] as const;
@@ -50,20 +48,31 @@ describe("facing", () => {
 });
 
 describe("PROPS", () => {
-  it("모든 prop·팻말의 발자국이 480×288 안", () => {
-    const all = [...PROPS, ...SIGN_FOOTPRINTS];
-    for (const item of all) {
+  it("모든 prop의 발자국이 480×288 안", () => {
+    for (const item of PROPS) {
       const r = rectOf(item.at, item.footprint);
       expect(r.x0, JSON.stringify(item)).toBeGreaterThanOrEqual(0);
       expect(r.z0, JSON.stringify(item)).toBeGreaterThanOrEqual(0);
       expect(r.x1, JSON.stringify(item)).toBeLessThanOrEqual(OFFICE_WIDTH);
       expect(r.z1, JSON.stringify(item)).toBeLessThanOrEqual(OFFICE_HEIGHT);
     }
-    expect(SIGN_FOOTPRINTS).toHaveLength(4);
   });
 
-  it("rug-rectangle이 회의실·문 앞 2개뿐(구역 깔개는 zone-rugs.ts)", () => {
+  it("rug-rectangle이 회의실·문 앞 2개뿐", () => {
     expect(PROPS.filter((p) => p.model === "rug-rectangle")).toHaveLength(2);
+  });
+
+  it("구역 깔개가 없다(9단계) — 깔개 모듈도, 렌더러가 장면에 넣는 곳도 없다", () => {
+    expect(Object.keys(import.meta.glob("./*.ts"))).not.toContain(
+      "./zone-rugs.ts",
+    );
+    const renderer = import.meta.glob<string>("./three-renderer.ts", {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    })["./three-renderer.ts"];
+    expect(renderer).toContain("scene.add(");
+    expect(renderer).not.toMatch(/rug/i);
   });
 
   it("자리마다 의자(멤버 chair-desk·리드 팀장 의자, at = seat)·컴퓨터(west — 사람 쪽) 하나, 문짝 책상은 24 + 리드 곁책상 4", () => {
@@ -102,19 +111,16 @@ describe("PROPS", () => {
     }
   });
 
-  it("막는 prop·팻말이 길 간선·문·구역 칸·쉼 칸을 막지 않는다", () => {
+  it("막는 prop(앞 칸막이 포함)이 길 간선·문·구역 칸·쉼 칸을 막지 않는다", () => {
     const points = [
       DOOR,
       ...Object.values(ZONE_SLOTS).flat(),
       ...REST_SLOTS.map((slot) => slot.point),
     ];
-    const rects = [
-      ...blocking.map((p) => ({
-        name: `${p.model}@${p.at.x},${p.at.y}`,
-        rect: rectOf(p.at, p.footprint, 1),
-      })),
-      ...signRects.map((rect, i) => ({ name: `sign ${i}`, rect })),
-    ];
+    const rects = blocking.map((p) => ({
+      name: `${p.model}@${p.at.x},${p.at.y}`,
+      rect: rectOf(p.at, p.footprint, 1),
+    }));
     for (const { name, rect } of rects) {
       for (const [from, to] of WAYPOINTS.edges) {
         const a = WAYPOINTS.nodes[from];
@@ -131,12 +137,10 @@ describe("PROPS", () => {
     }
   });
 
-  it("바닥의 막는 발자국끼리·팻말과 겹치지 않는다", () => {
-    const floor = blocking.filter((p) => p.elevation === 0);
-    const rects = [
-      ...floor.map((p) => rectOf(p.at, p.footprint, 1)),
-      ...signRects,
-    ];
+  it("바닥의 막는 발자국끼리 겹치지 않는다", () => {
+    const rects = blocking
+      .filter((p) => p.elevation === 0)
+      .map((p) => rectOf(p.at, p.footprint, 1));
     rects.forEach((a, i) => {
       rects.slice(i + 1).forEach((b, j) => {
         expect(overlaps(a, b), `${i} × ${i + 1 + j}`).toBe(false);
@@ -144,11 +148,10 @@ describe("PROPS", () => {
     });
   });
 
-  it("세로 통로(x 64·210·350)에서 막는 바닥 발자국·팻말까지 몸 반폭 이상", () => {
-    const floor = [
-      ...blocking.filter((p) => p.elevation === 0),
-      ...SIGN_FOOTPRINTS,
-    ].map((p) => rectOf(p.at, p.footprint));
+  it("세로 통로(x 64·210·350)에서 막는 바닥 발자국까지 몸 반폭 이상", () => {
+    const floor = blocking
+      .filter((p) => p.elevation === 0)
+      .map((p) => rectOf(p.at, p.footprint));
     for (const x of VERTICAL_AISLES) {
       const ys = WAYPOINTS.edges.flatMap(([from, to]) => {
         const a = WAYPOINTS.nodes[from];

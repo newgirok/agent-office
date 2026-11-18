@@ -1,6 +1,8 @@
 /**
- * 팀 구역 칸막이 자리(8단계 설계 §3) — three를 모른다. 칸막이는 구역의 북·서 둘레(카메라
- * 반대쪽)에만 선다: 남쪽은 구역 팻말, 동쪽(카메라 쪽)은 세로 통로라 시선을 막지 않는다.
+ * 팀 구역 칸막이 자리(8단계 설계 §3, 9단계 앞 칸막이) — three를 모른다. 칸막이는 구역의
+ * 북·서 둘레(카메라 반대쪽)와 앞(남쪽, 카메라 쪽) 한 조각에 선다. 앞 칸막이는 옛 바닥 팻말
+ * 자리(`ZONE_SIGNS`, 폭 96 — 깊이 2.8은 옛 팻말 3보다 얇다)라 길·통로를 새로 막지 않고, 그
+ * 앞면에 팀 명판이 붙는다(`sign-boards.ts`). 동쪽은 세로 통로라 시선을 막지 않는다.
  * 길 간선이 둘레를 지나는 곳(북쪽 = 멤버 열 뒤 걷는 줄, 서쪽 = 리드 자리 줄)은 몸 반폭 6 +
  * 2px씩 비워 틈(출입구)을 두고, 북쪽 둘레는 마지막(동쪽) 걷는 줄 앞에서 끝난다 — 먼 열 위
  * 책상이 위 복도에서 6.9px뿐이라 칸막이가 들어갈 자리가 없다(복도 여유 우선).
@@ -10,7 +12,12 @@
  * 서쪽 끝 − 4.7까지 0.25), 서쪽 남쪽 끝 + 78(사이 복도까지 8). 받침 두께 2.8px(0.175월드).
  */
 
-import { type Point, TILE, ZONE_ORIGINS } from "../render/office-layout.ts";
+import {
+  type Point,
+  TILE,
+  ZONE_ORIGINS,
+  ZONE_SIGNS,
+} from "../render/office-layout.ts";
 import { WAYPOINTS } from "../render/office-paths.ts";
 import type { Facing, Footprint } from "./prop-place.ts";
 import { PARTITION } from "./retro-props.ts";
@@ -19,7 +26,7 @@ export interface PartitionSegment {
   readonly zone: number;
   /** 가운데(논리 px). */
   readonly at: Point;
-  /** north 둘레 = "south"(x로 뻗음), west 둘레 = "east"(z로 뻗음). */
+  /** north 둘레·앞 칸막이 = "south"(x로 뻗음), west 둘레 = "east"(z로 뻗음). */
   readonly facing: Extract<Facing, "south" | "east">;
   /** 길이(논리 px). */
   readonly length: number;
@@ -126,9 +133,22 @@ function zoneLayout(origin: Point, zone: number) {
 
 const LAYOUTS = ZONE_ORIGINS.map(zoneLayout);
 
-export const PARTITION_SEGMENTS: readonly PartitionSegment[] = LAYOUTS.flatMap(
-  (l) => l.segments,
+/** 앞 칸막이 길이(논리 px) — 옛 바닥 팻말 폭. */
+const FRONT_LENGTH = 96;
+
+/** 구역마다 앞(카메라 쪽) 칸막이 하나 — 구역 번호 순. */
+export const FRONT_PARTITIONS: readonly PartitionSegment[] = ZONE_SIGNS.map(
+  (at, zone) =>
+    segment(zone, "south", at.y, [
+      at.x - FRONT_LENGTH / 2,
+      at.x + FRONT_LENGTH / 2,
+    ]),
 );
+
+export const PARTITION_SEGMENTS: readonly PartitionSegment[] = [
+  ...LAYOUTS.flatMap((l) => l.segments),
+  ...FRONT_PARTITIONS,
+];
 export const PARTITION_GAPS: readonly PartitionGap[] = LAYOUTS.flatMap(
   (l) => l.gaps,
 );
