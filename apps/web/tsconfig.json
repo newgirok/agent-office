@@ -14,6 +14,7 @@
     "src/lib/render/overlay-css.test.ts",
     "src/features/office/app-title-bar-css.test.ts",
     "src/features/office/history-panel-css.test.ts",
-    "src/features/office/office-view-css.test.ts"
+    "src/features/office/office-view-css.test.ts",
+    "src/assets/fonts/asset-files.test.ts"
   ]
 }

@@ -1,7 +1,9 @@
 /**
  * three.js 렌더러 — 화면(`office-view.tsx`)이 동적 import로만 부른다(별도 청크).
  * 방(`room.ts`)을 창에 꽉 차게 맞춘 직교 카메라(`camera-rig.ts`)로 30fps 상한 루프에서 그린다.
- * 가구·캐릭터 에셋은 마운트 뒤 기다리지 않고 읽기 시작한다(로딩 중에도 방·팻말은 그려진다).
+ * 가구·캐릭터 에셋은 마운트 뒤 기다리지 않고 읽기 시작한다(로딩 중에도 방은 그려진다).
+ * 팻말은 글꼴(`sign-fonts-ready.ts`)이 준비된 뒤(로드 거부로 대체 글꼴 확정도 포함)에만
+ * 그린다 — 그 전 setBoard로 들어온 board는 쌓아만 둔다(Review Focus 2).
  * 90년대 코드 도형 가구(`retro-build.ts` — 문짝 책상·CRT·칸막이 등)와 CRT 뒷면 상태 불빛은
  * 파일이 없어 곧바로 더하고, Kenney 가구(`furniture.ts`)는 에셋이 오면 더한다. 캐릭터(`character-pool.ts`)는 에셋 로딩이
  * 끝난 뒤부터(실패 포함 — 없는 모델은 캡슐) 그린다. 역할 모자(`role-hats.ts`)는 모양마다
@@ -28,6 +30,7 @@ import {
 } from "three";
 import { deskScreens } from "../render/desk-screens.ts";
 import type { OfficeRenderer } from "../render/office-renderer.ts";
+import type { OfficeBoard } from "../render/team-seating.ts";
 import type { ViewFit } from "../render/view-fit.ts";
 import { CHARACTER_LOOKS } from "./asset-manifest.ts";
 import { loadOfficeAssets, type OfficeAssets } from "./asset-loader.ts";
@@ -45,6 +48,7 @@ import { buildRetroFurniture } from "./retro-build.ts";
 import { createHatRack } from "./role-hats.ts";
 import { buildRoom, ROOM_BACKGROUND } from "./room.ts";
 import { createSignBoards, domSignCanvas } from "./sign-boards.ts";
+import { createSignFontsReady } from "./sign-fonts-ready.ts";
 import { buildWallBoards } from "./wall-boards.ts";
 import { buildZoneRugs } from "./zone-rugs.ts";
 
@@ -152,6 +156,17 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
   // 않는다(실패한 파일만 빠지고, 없는 가구는 buildFurniture가 건너뛴다).
   let assets: OfficeAssets | null = null;
   let destroyed = false;
+
+  // 팻말은 글꼴이 준비된 뒤(또는 로드가 거부돼 대체 글꼴로 확정된 뒤)에만 그린다
+  // (Review Focus 2) — 그 전엔 setBoard로 들어오는 board를 쌓아만 둔다.
+  const fontGate = createSignFontsReady<OfficeBoard>(
+    host.ownerDocument.fonts,
+    (board) => {
+      if (destroyed) return;
+      if (signs.update(board)) renderer.shadowMap.needsUpdate = true;
+    },
+  );
+
   void loadOfficeAssets().then((loaded) => {
     if (destroyed) {
       disposeAssets(loaded);
@@ -192,8 +207,7 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
       render();
     },
     setBoard(board) {
-      // 판이 보이고 숨을 때만 정적 그림자를 다시 굽는다.
-      if (signs.update(board)) renderer.shadowMap.needsUpdate = true;
+      fontGate.setBoard(board);
     },
     setViewport(fit: ViewFit, dpr: number) {
       renderer.setPixelRatio(

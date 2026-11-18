@@ -25,7 +25,10 @@ it.each(["title", "chip"])(
   ".%s 글꼴이 OVERLAY_FONT_FAMILY와 같다(끝 sans-serif 대체 포함)",
   (selector) => {
     const body = ruleBody(selector);
-    expect(body).toContain(`font-family: ${OVERLAY_FONT_FAMILY};`);
+    // Prettier가 긴 font-family 값을 여러 줄로 접어도(printWidth) 같은 값으로 보게.
+    expect(body.replace(/\s+/g, " ")).toContain(
+      `font-family: ${OVERLAY_FONT_FAMILY};`,
+    );
     expect(body).not.toMatch(/(?:^|[\s;])font:/); // 숏핸드가 글꼴을 따로 정하지 않게
   },
 );

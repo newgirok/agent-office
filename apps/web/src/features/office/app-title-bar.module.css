@@ -38,7 +38,9 @@
   overflow: hidden;
   /* 글꼴은 오버레이와 같은 글(overlay-font.ts OVERLAY_FONT_FAMILY, app-title-bar-css.test.ts). */
   font-size: 12px;
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-family:
+    "IBM Plex Sans KR", "Segoe UI Variable Text", "Segoe UI", system-ui,
+    sans-serif;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -66,7 +68,9 @@
   border-radius: 4px;
   font-size: 12px;
   line-height: 20px;
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-family:
+    "IBM Plex Sans KR", "Segoe UI Variable Text", "Segoe UI", system-ui,
+    sans-serif;
 }
 
 /* 기본(넓음): 긴 글만. */

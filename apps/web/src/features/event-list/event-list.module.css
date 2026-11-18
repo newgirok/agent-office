@@ -1,5 +1,9 @@
 .root {
-  font-family: monospace;
+  /* overlay-font.ts OVERLAY_FONT_FAMILY와 같은 글(8단계 설계 §5 "글 목록") — 자식도
+     이 font-family를 물려받는다(.connection·.session 등 따로 안 적음). */
+  font-family:
+    "IBM Plex Sans KR", "Segoe UI Variable Text", "Segoe UI", system-ui,
+    sans-serif;
 }
 
 .connection {

@@ -17,7 +17,9 @@
   border: 1px solid #2b1d1a;
   border-radius: 6px;
   box-shadow: 0 4px 12px rgb(0 0 0 / 35%);
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  font-family:
+    "IBM Plex Sans KR", "Segoe UI Variable Text", "Segoe UI", system-ui,
+    sans-serif;
   font-size: 12px;
   overflow: hidden;
 }

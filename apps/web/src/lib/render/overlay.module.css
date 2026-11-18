@@ -9,9 +9,12 @@
   color: #2b1d1a;
   background: #fbf6ea;
   border: 1px solid #2b1d1a;
-  /* overlay-font.ts OVERLAY_FONT_FAMILY와 같은 글(overlay-css.test.ts) — Segoe UI를 앞에
-     둬 역슬래시가 ₩로 안 보이게(맑은 고딕은 한글에만 대체로). */
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  /* overlay-font.ts OVERLAY_FONT_FAMILY와 같은 글(overlay-css.test.ts) — IBM Plex Sans KR
+     (styles/fonts.css, 8단계 설계 §5) 뒤 Segoe UI를 둬 역슬래시가 ₩로 안 보이게
+     (맑은 고딕은 한글에만 대체로). */
+  font-family:
+    "IBM Plex Sans KR", "Segoe UI Variable Text", "Segoe UI", system-ui,
+    sans-serif;
   pointer-events: none;
 }
 

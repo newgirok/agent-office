@@ -1,0 +1,21 @@
+/* IBM Plex Sans KR — 8단계 설계 §5. 출처·서브셋 범위는 docs/operations/asset-provenance.md.
+   저장소 파일만 상대 경로로 가리킨다(바깥 요청 0, S7) — `url()`에 http(s)·`//`를 쓰지 않는다.
+   `font-display: swap`으로 로드 전엔 overlay-font.ts OVERLAY_FONT_FAMILY 뒤의 시스템 글꼴로
+   보이다 바뀐다. Regular 400·SemiBold 600만 번들하고(기다림·막힘 굵은 글은 SemiBold로
+   매칭), 700(bold)을 요청하면 브라우저가 더 무거운 쪽이 없어 600으로 매칭한다. */
+
+@font-face {
+  font-family: "IBM Plex Sans KR";
+  src: url("../assets/fonts/ibm-plex-sans-kr-regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "IBM Plex Sans KR";
+  src: url("../assets/fonts/ibm-plex-sans-kr-semibold.woff2") format("woff2");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}

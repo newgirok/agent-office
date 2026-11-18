@@ -4,7 +4,9 @@
 
 .connection {
   margin: 0 0 0.5em;
-  font-family: monospace;
+  font-family:
+    "IBM Plex Sans KR", "Segoe UI Variable Text", "Segoe UI", system-ui,
+    sans-serif;
   font-weight: bold;
 }
 
@@ -50,7 +52,9 @@
 
 .list > summary {
   cursor: pointer;
-  font-family: monospace;
+  font-family:
+    "IBM Plex Sans KR", "Segoe UI Variable Text", "Segoe UI", system-ui,
+    sans-serif;
 }
 
 /* 앱 모드(설계 §3.7) — 창 전체를 위 제목 표시줄 띠(app-title-bar.module.css)와 그 아래
@@ -77,7 +81,9 @@
   bottom: 4px;
   margin: 0;
   padding: 1px 4px;
-  font-family: monospace;
+  font-family:
+    "IBM Plex Sans KR", "Segoe UI Variable Text", "Segoe UI", system-ui,
+    sans-serif;
   font-size: 11px;
   color: #2b1d1a;
   background: #fbf6ea;
