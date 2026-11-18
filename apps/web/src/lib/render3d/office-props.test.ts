@@ -1,8 +1,17 @@
 /**
- * 3D 가구 배치(`office-props.ts`) — three 없이 배치 데이터만 본다. 가구가 4단계 길·문·칸을
- * 막지 않는 것이 시제품 배치보다 우선이다.
+ * 3D 가구 배치(`office-props.ts`) — 대부분 three 없이 배치 데이터만 본다. 가구가 4단계
+ * 길·문·칸을 막지 않는 것이 시제품 배치보다 우선이다. "구역 바닥에 팀 색 깔개가 없다" 하나는
+ * WebGL 없이 `buildRoom`·`buildRetroFurniture`(three-renderer.ts와 같은 함수)로 실제 장면
+ * 메시를 보는 구조 검사다 — Kenney GLB 깔개(비동기 로드)·WebGL 렌더링 자체는 범위 밖.
  */
 
+import {
+  type BufferGeometry,
+  Color,
+  InstancedMesh,
+  type Material,
+  Mesh,
+} from "three";
 import { describe, expect, it } from "vitest";
 import {
   DESKS,
@@ -15,8 +24,12 @@ import {
   ZONE_SLOTS,
 } from "../render/office-layout.ts";
 import { WAYPOINTS } from "../render/office-paths.ts";
+import { TEAM_COLORS } from "../render/team-colors.ts";
 import { CAMERA_DIRECTION } from "../render/view-fit.ts";
+import { PARTITION_SEGMENTS } from "./partition-layout.ts";
 import { covers, crosses, overlaps, rectOf } from "./prop-rect-kit.ts";
+import { buildRetroFurniture } from "./retro-build.ts";
+import { buildRoom } from "./room.ts";
 import {
   facingNormal,
   facingYaw,
@@ -29,6 +42,14 @@ const WALLS = new Set(["wall", "wall-window", "wall-doorway"]);
 /** 세로 통로 가운데 선(`office-paths.ts`)·캐릭터 몸 반폭(논리 px) — 통로를 걷는 몸이 안 닿을 여유. */
 const VERTICAL_AISLES = [64, 210, 350] as const;
 const BODY_HALF_WIDTH = 6;
+
+/** `instanceof InstancedMesh`를 바로 쓰면 제네릭이 `any`로 좁혀져(sign-boards.ts의 `isMesh`와
+ * 같은 이유) 뒤 `mesh.geometry` 접근이 lint에 걸린다 — 반환 타입에 제네릭을 직접 써서 비킨다. */
+function isInstancedMesh(
+  object: Mesh,
+): object is InstancedMesh<BufferGeometry, Material | Material[]> {
+  return object instanceof InstancedMesh;
+}
 
 describe("facing", () => {
   it("앞면 +z 기준 yaw — south 0, north π, east π/2, west −π/2", () => {
@@ -62,18 +83,54 @@ describe("PROPS", () => {
     expect(PROPS.filter((p) => p.model === "rug-rectangle")).toHaveLength(2);
   });
 
-  it("구역 깔개가 없다(9단계) — 깔개 모듈도, 렌더러가 장면에 넣는 곳도 없다", () => {
-    expect(Object.keys(import.meta.glob("./*.ts"))).not.toContain(
-      "./zone-rugs.ts",
-    );
-    const renderer = import.meta.glob<string>("./three-renderer.ts", {
-      query: "?raw",
-      import: "default",
-      eager: true,
-    })["./three-renderer.ts"];
-    expect(renderer).toContain("scene.add(");
-    expect(renderer).not.toMatch(/rug/i);
-  });
+  it(
+    "구역 바닥에 팀 색 깔개가 없다(9단계) — `buildRoom`·`buildRetroFurniture`(three-renderer.ts가 " +
+      "쓰는 바로 그 함수)로 실제 장면 메시를 봐서, rug라는 이름이 없고 팀 색(TEAM_COLORS 강조색)을 " +
+      "쓰는 메시는 칸막이 윗단 띠(`partition/partition-trim`)뿐이며 바닥(y 0)이 아니다. " +
+      "Kenney GLB 깔개(rug-rectangle·rug-round, GLTFLoader로 비동기 로드라 여기서 못 본다)는 " +
+      "회의실·문 앞 2개뿐임을 위 테스트가 본다 — 구역 수(4)와 안 맞는다.",
+    () => {
+      const room = buildRoom(() => null);
+      const retro = buildRetroFurniture(PROPS, PARTITION_SEGMENTS);
+      const meshes: Mesh[] = [];
+      for (const group of [room, retro.group]) {
+        group.traverse((o) => {
+          if (o instanceof Mesh) meshes.push(o as Mesh);
+        });
+      }
+      expect(meshes.length).toBeGreaterThan(0);
+      for (const mesh of meshes) {
+        expect(mesh.name.toLowerCase(), mesh.name).not.toContain("rug");
+      }
+
+      const accentHex = new Set(
+        TEAM_COLORS.map((c) => new Color(c.accent).getHex()),
+      );
+      const sample = new Color();
+      for (const mesh of meshes) {
+        const materials = Array.isArray(mesh.material)
+          ? mesh.material
+          : [mesh.material];
+        for (const material of materials) {
+          if (!("color" in material)) continue;
+          expect(
+            accentHex.has((material.color as Color).getHex()),
+            mesh.name,
+          ).toBe(false);
+        }
+        if (!isInstancedMesh(mesh) || mesh.instanceColor === null) continue;
+        for (let i = 0; i < mesh.count; i += 1) {
+          mesh.getColorAt(i, sample);
+          if (!accentHex.has(sample.getHex())) continue;
+          // 팀 색을 쓰는 유일한 인스턴스 메시는 칸막이 윗단 띠고, 바닥이 아니라 허리쯤(y > 0.5)이다.
+          expect(mesh.name).toBe("partition/partition-trim");
+          mesh.geometry.computeBoundingBox();
+          expect(mesh.geometry.boundingBox?.min.y ?? 0).toBeGreaterThan(0.5);
+        }
+      }
+      retro.dispose();
+    },
+  );
 
   it("자리마다 의자(멤버 chair-desk·리드 팀장 의자, at = seat)·컴퓨터(west — 사람 쪽) 하나, 문짝 책상은 24 + 리드 곁책상 4", () => {
     const at = (model: string, p: { x: number; y: number }) =>
