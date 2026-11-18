@@ -60,7 +60,11 @@ export default defineConfig([
             "apps/web/src/features/office/history-panel-css.test.ts",
             "apps/web/src/features/office/office-view-css.test.ts",
             "apps/web/src/assets/fonts/asset-files.test.ts",
+            "apps/web/src/styles/fonts.test.ts",
           ],
+          // 기본값 8을 막 넘겨(9) typescript-eslint가 느려진다고 거절한다 — 늘어난
+          // 파일 수만큼만 올린다(새 Node 테스트 파일이 더 느는 정도가 아님).
+          maximumDefaultProjectFileMatchCount_THIS_WILL_SLOW_DOWN_LINTING: 9,
           defaultProject: "apps/web/tsconfig.node.json",
         },
         tsconfigRootDir: import.meta.dirname,
