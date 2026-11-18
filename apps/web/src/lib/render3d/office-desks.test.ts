@@ -41,8 +41,11 @@ describe("구역 자리 가구", () => {
     SIGN_FOOTPRINTS.forEach((sign, zone) => {
       const rects = DESKS.filter((desk) => desk.zone === zone)
         .flatMap((desk) => deskSet(desk))
-        .filter((p) => p.model === "chair-desk" || p.model === "desk")
+        .filter((p) =>
+          ["chair-desk", "lead-chair", "door-desk"].includes(p.model),
+        )
         .map((p) => rectOf(p.at, p.footprint));
+      expect(rects.length, `zone ${zone}`).toBeGreaterThanOrEqual(13);
       const middle =
         (Math.min(...rects.map((r) => r.x0)) +
           Math.max(...rects.map((r) => r.x1))) /
@@ -55,9 +58,10 @@ describe("구역 자리 가구", () => {
 
   it("자리로 들어가는 마지막 한 칸 말고는 길이 책상에서 몸 반폭 이상 떨어진다", () => {
     const seats = new Set(DESKS.map((d) => `${d.seat.x},${d.seat.y}`));
-    const desks = PROPS.filter((p) => p.model === "desk").map((p) =>
+    const desks = PROPS.filter((p) => p.model === "door-desk").map((p) =>
       rectOf(p.at, p.footprint, -BODY_HALF_WIDTH + 0.5),
     );
+    expect(desks).toHaveLength(28);
     for (const [from, to] of WAYPOINTS.edges) {
       const a = WAYPOINTS.nodes[from];
       const b = WAYPOINTS.nodes[to];

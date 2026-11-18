@@ -18,7 +18,9 @@ import { describe, expect, it, vi } from "vitest";
 import { worldOf } from "../render/view-fit.ts";
 import type { FurnitureModel } from "./asset-manifest.ts";
 import { buildFurniture } from "./furniture.ts";
+import { REPAINT_BY_MODEL } from "./furniture-palette.ts";
 import type { Prop } from "./office-props.ts";
+import type { PropModel } from "./prop-place.ts";
 
 function boxModel(
   material: MeshBasicMaterial,
@@ -33,7 +35,7 @@ function boxModel(
   return root;
 }
 
-function prop(model: FurnitureModel, x: number, y: number): Prop {
+function prop(model: PropModel, x: number, y: number): Prop {
   return {
     model,
     at: { x, y },
@@ -57,7 +59,7 @@ describe("buildFurniture", () => {
     const wood = new MeshBasicMaterial({ color: "#d3a46d" });
     const models = new Map<FurnitureModel, Object3D>([
       [
-        "desk",
+        "chair-desk",
         boxModel(wood, [
           [0, 0.1, 0],
           [0, 0.3, 0],
@@ -65,7 +67,7 @@ describe("buildFurniture", () => {
       ],
     ]);
     const props = Array.from({ length: 24 }, (_, i) =>
-      prop("desk", 20 + i * 16, 40),
+      prop("chair-desk", 20 + i * 16, 40),
     );
     const { group } = buildFurniture(models, props);
     const meshes = meshesOf(group);
@@ -108,13 +110,13 @@ describe("buildFurniture", () => {
     const wood = new MeshBasicMaterial({ color: "#d3a46d" });
     const models = new Map<FurnitureModel, Object3D>([
       ["table", boxModel(wood, [[0, 0.1, 0]])],
-      ["side-table", boxModel(wood, [[0, 0.1, 0]])],
-      ["bookcase-open", boxModel(wood, [[0, 0.1, 0]])],
+      ["table-coffee", boxModel(wood, [[0, 0.1, 0]])],
+      ["bookcase-closed-wide", boxModel(wood, [[0, 0.1, 0]])],
     ]);
     const { group } = buildFurniture(models, [
       prop("table", 40, 40),
-      prop("side-table", 80, 40),
-      prop("bookcase-open", 120, 40),
+      prop("table-coffee", 80, 40),
+      prop("bookcase-closed-wide", 120, 40),
     ]);
     const meshes = meshesOf(group);
     expect(meshes).toHaveLength(1);
@@ -124,26 +126,66 @@ describe("buildFurniture", () => {
 
   it("Map에 없는 모델의 prop은 건너뛰고 던지지 않는다", () => {
     const models = new Map<FurnitureModel, Object3D>([
-      ["desk", boxModel(new MeshBasicMaterial(), [[0, 0.1, 0]])],
+      ["chair-desk", boxModel(new MeshBasicMaterial(), [[0, 0.1, 0]])],
     ]);
     const build = () =>
       buildFurniture(models, [
-        prop("desk", 40, 40),
+        prop("chair-desk", 40, 40),
         prop("lounge-sofa", 80, 80),
       ]);
     expect(build).not.toThrow();
     expect(meshesOf(build().group)).toHaveLength(1);
   });
 
+  it("코드 도형 prop(문짝 책상 등)은 Kenney 모델이 아니라 건너뛴다", () => {
+    const models = new Map<FurnitureModel, Object3D>([
+      ["table", boxModel(new MeshBasicMaterial(), [[0, 0.1, 0]])],
+    ]);
+    const { group } = buildFurniture(models, [
+      prop("table", 40, 40),
+      prop("door-desk", 80, 40),
+      prop("partition", 120, 40),
+    ]);
+    expect(meshesOf(group)).toHaveLength(1);
+  });
+
+  it("90년대 팔레트로 다시 칠한다 — 책상 의자 진회색, Kenney 흰 벽은 벽 단면 색, 유리는 그대로", () => {
+    const named = (name: string, color: string) =>
+      Object.assign(new MeshBasicMaterial({ color }), { name });
+    const one = (material: MeshBasicMaterial) =>
+      boxModel(material, [[0, 0.1, 0]]);
+    const models = new Map<FurnitureModel, Object3D>([
+      ["chair-desk", one(named("carpet", "#ef5e57"))],
+      ["wall", one(named("_defaultMat", "#ffffff"))],
+      ["wall-window", one(named("glass", "#b3d4c5"))],
+    ]);
+    const { group } = buildFurniture(models, [
+      prop("chair-desk", 40, 40),
+      prop("wall", 80, 40),
+      prop("wall-window", 120, 40),
+    ]);
+    const colors = new Map(
+      meshesOf(group).map((mesh) => {
+        const m = mesh.material;
+        if (!(m instanceof MeshStandardMaterial)) throw new Error("재질");
+        return [m.name, `#${m.color.getHexString()}`];
+      }),
+    );
+    expect(colors.get("carpet")).toBe(REPAINT_BY_MODEL["chair-desk"]?.carpet);
+    expect(colors.get("carpet")).toBe("#4b4b4e");
+    expect(colors.get("_defaultMat")).toBe("#c6c2b4");
+    expect(colors.get("glass")).toBe("#b3d4c5");
+  });
+
   it("dispose — 만든 geometry를 놓아준다", () => {
     const wood = new MeshBasicMaterial();
     const models = new Map<FurnitureModel, Object3D>([
-      ["desk", boxModel(wood, [[0, 0.1, 0]])],
+      ["chair-desk", boxModel(wood, [[0, 0.1, 0]])],
       ["table", boxModel(wood, [[0, 0.1, 0]])],
     ]);
     const furniture = buildFurniture(models, [
-      prop("desk", 40, 40),
-      prop("desk", 80, 40),
+      prop("chair-desk", 40, 40),
+      prop("chair-desk", 80, 40),
       prop("table", 120, 40),
     ]);
     const geometries: BufferGeometry[] = meshesOf(furniture.group).map(

@@ -5,7 +5,9 @@
  * 수만큼으로 묶인다. 모델이 없는 prop은 건너뛴다(Review Focus 1 — 던지지 않는다).
  *
  * Kenney GLB 재질은 `KHR_materials_unlit`(빛을 안 받는 `MeshBasicMaterial`)이라 같은 색·map의
- * `MeshStandardMaterial`로 바꿔 빛·그림자를 받게 한다. 같은 이름·색·map이면 한 재질을 같이 쓴다.
+ * `MeshStandardMaterial`로 바꿔 빛·그림자를 받게 한다. 색은 90년대 팔레트로 다시 칠한다
+ * (`furniture-palette.ts`). 같은 이름·색·map이면 한 재질을 같이 쓴다. 코드 도형 prop(문짝
+ * 책상·칸막이 등)은 `retro-build.ts`가 그리므로 여기서는 건너뛴다.
  */
 
 import {
@@ -26,7 +28,8 @@ import {
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { TILE } from "../render/office-layout.ts";
 import { worldOf } from "../render/view-fit.ts";
-import type { FurnitureModel } from "./asset-manifest.ts";
+import { type FurnitureModel, isFurnitureModel } from "./asset-manifest.ts";
+import { repaintOf } from "./furniture-palette.ts";
 import { facingYaw, type Prop } from "./office-props.ts";
 
 interface Part {
@@ -86,13 +89,18 @@ function placement(prop: Prop, box: Box3): Matrix4 {
     .multiply(toOrigin);
 }
 
-/** 키트 재질 이름별 거칠기(시제품 값) — 금속은 조금 매끈, 유리는 은은히 빛난다. */
-function lit(source: Material): MeshStandardMaterial {
-  const color =
-    source instanceof MeshBasicMaterial ||
+/** 원래 색 — 다시 칠할 색이 있으면 그 색. */
+function colorOf(source: Material, model: FurnitureModel): Color {
+  const repaint = repaintOf(model, source.name);
+  if (repaint !== null) return new Color(repaint);
+  return source instanceof MeshBasicMaterial ||
     source instanceof MeshStandardMaterial
-      ? source.color
-      : new Color("#ffffff");
+    ? source.color.clone()
+    : new Color("#ffffff");
+}
+
+/** 키트 재질 이름별 거칠기(시제품 값) — 금속은 조금 매끈, 유리는 은은히 빛난다. */
+function lit(source: Material, color: Color): MeshStandardMaterial {
   const map =
     source instanceof MeshBasicMaterial ||
     source instanceof MeshStandardMaterial
@@ -117,13 +125,12 @@ function lit(source: Material): MeshStandardMaterial {
   return material;
 }
 
-function keyOf(source: Material): string {
-  const hasColor =
+function keyOf(source: Material, color: Color): string {
+  const hasMap =
     source instanceof MeshBasicMaterial ||
     source instanceof MeshStandardMaterial;
-  const color = hasColor ? source.color.getHexString() : "";
-  const map = hasColor ? (source.map?.uuid ?? "") : "";
-  return `${source.name}|${color}|${map}`;
+  const map = hasMap ? (source.map?.uuid ?? "") : "";
+  return `${source.name}|${color.getHexString()}|${map}`;
 }
 
 /** 속성 이름·색인 유무가 같아야 합칠 수 있다. */
@@ -140,16 +147,20 @@ export function buildFurniture(
   const geometries: BufferGeometry[] = [];
   const materials = new Map<string, MeshStandardMaterial>();
   const instanced: InstancedMesh[] = [];
-  const convert = (source: Material): MeshStandardMaterial => {
-    const key = keyOf(source);
+  const convert = (
+    source: Material,
+    model: FurnitureModel,
+  ): MeshStandardMaterial => {
+    const color = colorOf(source, model);
+    const key = keyOf(source, color);
     const found = materials.get(key);
     if (found !== undefined) return found;
-    const made = lit(source);
+    const made = lit(source, color);
     materials.set(key, made);
     return made;
   };
-  const convertAll = (m: Material | Material[]) =>
-    Array.isArray(m) ? m.map(convert) : convert(m);
+  const convertAll = (m: Material | Material[], model: FurnitureModel) =>
+    Array.isArray(m) ? m.map((one) => convert(one, model)) : convert(m, model);
   const addMesh = (mesh: Mesh) => {
     mesh.castShadow = true;
     mesh.receiveShadow = true;
@@ -158,9 +169,11 @@ export function buildFurniture(
 
   const byModel = new Map<FurnitureModel, Prop[]>();
   for (const prop of props) {
-    const list = byModel.get(prop.model) ?? [];
+    const { model } = prop;
+    if (!isFurnitureModel(model)) continue;
+    const list = byModel.get(model) ?? [];
     list.push(prop);
-    byModel.set(prop.model, list);
+    byModel.set(model, list);
   }
 
   // 한 번만 쓰는 모델의 조각 — 재질 → 속성 모양 → 월드로 옮긴 geometry.
@@ -174,7 +187,7 @@ export function buildFurniture(
     const { parts, box } = templateOf(root);
     const placed = list.map((prop) => placement(prop, box));
     for (const part of parts) {
-      const material = convertAll(part.material);
+      const material = convertAll(part.material, model);
       if (list.length > 1 || Array.isArray(material)) {
         const geometry = part.geometry.clone();
         geometries.push(geometry);

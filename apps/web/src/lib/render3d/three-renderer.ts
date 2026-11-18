@@ -2,7 +2,8 @@
  * three.js 렌더러 — 화면(`office-view.tsx`)이 동적 import로만 부른다(별도 청크).
  * 방(`room.ts`)을 창에 꽉 차게 맞춘 직교 카메라(`camera-rig.ts`)로 30fps 상한 루프에서 그린다.
  * 가구·캐릭터 에셋은 마운트 뒤 기다리지 않고 읽기 시작한다(로딩 중에도 방·팻말은 그려진다).
- * 가구(`furniture.ts`)·모니터 화면은 에셋이 오면 더한다. 캐릭터(`character-pool.ts`)는 에셋 로딩이
+ * 90년대 코드 도형 가구(`retro-build.ts` — 문짝 책상·CRT·칸막이 등)와 CRT 뒷면 상태 불빛은
+ * 파일이 없어 곧바로 더하고, Kenney 가구(`furniture.ts`)는 에셋이 오면 더한다. 캐릭터(`character-pool.ts`)는 에셋 로딩이
  * 끝난 뒤부터(실패 포함 — 없는 모델은 캡슐) 그린다. 정적 그림자는 굽기 한 번 —
  * 방·팻말을 더한 뒤, 가구가 오면, 팻말 판이 보이고 숨을 때 한 번 더(매 프레임 그림자 맵 갱신 없음).
  * WebGL이 없는 jsdom에서는 테스트하지 않는다(실제 브라우저 스크린숏으로 확인).
@@ -37,7 +38,9 @@ import { buildFurniture } from "./furniture.ts";
 import { pickLook } from "./look.ts";
 import { createMonitorScreens } from "./monitor-screens.ts";
 import { PROPS } from "./office-props.ts";
+import { PARTITION_SEGMENTS } from "./partition-layout.ts";
 import { renderPixelRatio } from "./pixel-budget.ts";
+import { buildRetroFurniture } from "./retro-build.ts";
 import { buildRoom, ROOM_BACKGROUND } from "./room.ts";
 import { createSignBoards, domSignCanvas } from "./sign-boards.ts";
 import { buildWallBoards } from "./wall-boards.ts";
@@ -133,7 +136,9 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
   // 구도는 장면이 곧바로 부르는 setViewport가 정한다.
   const camera = new OrthographicCamera();
 
+  const retro = buildRetroFurniture(PROPS, PARTITION_SEGMENTS);
   const screens = createMonitorScreens();
+  scene.add(retro.group, screens.group);
   let furniture: ReturnType<typeof buildFurniture> | null = null;
   const people = new Group();
   scene.add(people);
@@ -152,8 +157,6 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
     assets = loaded;
     furniture = buildFurniture(loaded.furniture, PROPS);
     scene.add(furniture.group);
-    // 노트북 모델이 없으면 불빛만 떠 있지 않게 뺀다.
-    if (loaded.furniture.has("laptop")) scene.add(screens.group);
     pool = createCharacterPool(people, (frame) =>
       createCharacterView(sourceFor(loaded, frame.look), loaded.clips, {
         reducedMotion,
@@ -203,6 +206,8 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
         scene.remove(furniture.group);
         furniture.dispose();
       }
+      scene.remove(retro.group);
+      retro.dispose();
       scene.remove(zoneRugs.group);
       zoneRugs.dispose();
       scene.remove(signs.group);

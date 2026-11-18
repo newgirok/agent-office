@@ -64,7 +64,8 @@ describe("buildZoneRugs", () => {
       ];
       const desks = DESKS.filter((d) => d.zone === zone)
         .flatMap((d) => deskSet(d))
-        .filter((p) => p.model === "desk");
+        .filter((p) => p.model === "door-desk");
+      expect(desks.length, `zone ${zone}`).toBe(7);
       for (const p of desks) {
         expect(z0 * TILE, `zone ${zone}`).toBeLessThanOrEqual(
           p.at.y - p.footprint.depth / 2,

@@ -7,28 +7,16 @@
  */
 
 import bookcaseClosedWideUrl from "../../assets/office-3d/furniture/bookcase-closed-wide.glb?url";
-import bookcaseOpenUrl from "../../assets/office-3d/furniture/bookcase-open.glb?url";
-import booksUrl from "../../assets/office-3d/furniture/books.glb?url";
 import cardboardBoxClosedUrl from "../../assets/office-3d/furniture/cardboard-box-closed.glb?url";
 import cardboardBoxOpenUrl from "../../assets/office-3d/furniture/cardboard-box-open.glb?url";
 import chairCushionUrl from "../../assets/office-3d/furniture/chair-cushion.glb?url";
 import chairDeskUrl from "../../assets/office-3d/furniture/chair-desk.glb?url";
-import coatRackStandingUrl from "../../assets/office-3d/furniture/coat-rack-standing.glb?url";
-import deskUrl from "../../assets/office-3d/furniture/desk.glb?url";
 import kitchenBarUrl from "../../assets/office-3d/furniture/kitchen-bar.glb?url";
-import kitchenCabinetUrl from "../../assets/office-3d/furniture/kitchen-cabinet.glb?url";
 import kitchenCoffeeMachineUrl from "../../assets/office-3d/furniture/kitchen-coffee-machine.glb?url";
-import lampRoundFloorUrl from "../../assets/office-3d/furniture/lamp-round-floor.glb?url";
-import lampSquareTableUrl from "../../assets/office-3d/furniture/lamp-square-table.glb?url";
-import laptopUrl from "../../assets/office-3d/furniture/laptop.glb?url";
-import loungeChairUrl from "../../assets/office-3d/furniture/lounge-chair.glb?url";
 import loungeSofaUrl from "../../assets/office-3d/furniture/lounge-sofa.glb?url";
-import plantSmall1Url from "../../assets/office-3d/furniture/plant-small-1.glb?url";
-import plantSmall2Url from "../../assets/office-3d/furniture/plant-small-2.glb?url";
 import pottedPlantUrl from "../../assets/office-3d/furniture/potted-plant.glb?url";
 import rugRectangleUrl from "../../assets/office-3d/furniture/rug-rectangle.glb?url";
 import rugRoundUrl from "../../assets/office-3d/furniture/rug-round.glb?url";
-import sideTableUrl from "../../assets/office-3d/furniture/side-table.glb?url";
 import tableCoffeeUrl from "../../assets/office-3d/furniture/table-coffee.glb?url";
 import tableUrl from "../../assets/office-3d/furniture/table.glb?url";
 import trashcanUrl from "../../assets/office-3d/furniture/trashcan.glb?url";
@@ -57,33 +45,23 @@ export interface CharacterLookSpec {
 }
 
 /**
- * 가구 — 시제품(`spike-main.js.txt`의 `place(...)`)이 쓴 모델 + 카운터에 가장 가까운
- * `kitchen-bar`. 파쇄기·우편함·화이트보드·시계·게시판은 키트에 가까운 모델이 없다(코드 도형).
+ * 가구 — 배치(`office-props.ts`)가 쓰는 Kenney 모델만 읽는다. 8단계(90년대 사무실)에서
+ * 노트북·책상·열린 책장은 코드 도형(문짝 책상·CRT·파일 캐비닛)으로 바꿨고, 놓지 않던 모델과
+ * 함께 로드 목록에서 뺐다(파일은 폴더에 남김 — `asset-files.test.ts`의 `KEPT_UNUSED`).
+ * 우편함·시계·게시판은 키트에 가까운 모델이 없다(코드 도형).
  */
 export type FurnitureModel =
   | "bookcase-closed-wide"
-  | "bookcase-open"
-  | "books"
   | "cardboard-box-closed"
   | "cardboard-box-open"
   | "chair-cushion"
   | "chair-desk"
-  | "coat-rack-standing"
-  | "desk"
   | "kitchen-bar"
-  | "kitchen-cabinet"
   | "kitchen-coffee-machine"
-  | "lamp-round-floor"
-  | "lamp-square-table"
-  | "laptop"
-  | "lounge-chair"
   | "lounge-sofa"
-  | "plant-small-1"
-  | "plant-small-2"
   | "potted-plant"
   | "rug-rectangle"
   | "rug-round"
-  | "side-table"
   | "table-coffee"
   | "table"
   | "trashcan"
@@ -93,28 +71,16 @@ export type FurnitureModel =
 
 export const FURNITURE_URLS: Readonly<Record<FurnitureModel, string>> = {
   "bookcase-closed-wide": bookcaseClosedWideUrl,
-  "bookcase-open": bookcaseOpenUrl,
-  books: booksUrl,
   "cardboard-box-closed": cardboardBoxClosedUrl,
   "cardboard-box-open": cardboardBoxOpenUrl,
   "chair-cushion": chairCushionUrl,
   "chair-desk": chairDeskUrl,
-  "coat-rack-standing": coatRackStandingUrl,
-  desk: deskUrl,
   "kitchen-bar": kitchenBarUrl,
-  "kitchen-cabinet": kitchenCabinetUrl,
   "kitchen-coffee-machine": kitchenCoffeeMachineUrl,
-  "lamp-round-floor": lampRoundFloorUrl,
-  "lamp-square-table": lampSquareTableUrl,
-  laptop: laptopUrl,
-  "lounge-chair": loungeChairUrl,
   "lounge-sofa": loungeSofaUrl,
-  "plant-small-1": plantSmall1Url,
-  "plant-small-2": plantSmall2Url,
   "potted-plant": pottedPlantUrl,
   "rug-rectangle": rugRectangleUrl,
   "rug-round": rugRoundUrl,
-  "side-table": sideTableUrl,
   "table-coffee": tableCoffeeUrl,
   table: tableUrl,
   trashcan: trashcanUrl,
@@ -122,6 +88,11 @@ export const FURNITURE_URLS: Readonly<Record<FurnitureModel, string>> = {
   "wall-window": wallWindowUrl,
   wall: wallUrl,
 };
+
+/** 이 이름이 로드 목록의 Kenney 가구인가(코드 도형 prop과 가른다). */
+export function isFurnitureModel(name: string): name is FurnitureModel {
+  return Object.hasOwn(FURNITURE_URLS, name);
+}
 
 export const CHARACTER_LOOKS: readonly CharacterLookSpec[] = [
   { model: femaleAUrl, recolor: {} },

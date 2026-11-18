@@ -1,10 +1,12 @@
 /**
- * 3D 가구 배치 — 4단계 2D 배치(설계 §3.4)를 Kenney 모델 목록으로. three를 모른다.
- * 좌표는 논리 px(바닥 평면, `worldOf`로 월드). 렌더러(`furniture.ts`)는 모델을 `footprint`
+ * 3D 가구 배치 — 4단계 2D 배치(설계 §3.4)를 Kenney 모델·코드 도형 목록으로. three를 모른다.
+ * 좌표는 논리 px(바닥 평면, `worldOf`로 월드). 렌더러(`furniture.ts`)는 Kenney 모델을 `footprint`
  * 상자 안에 균등 배율(긴 쪽 기준)로 맞춰 `at` 가운데·`elevation`(월드) 높이에 놓는다.
  * 발자국 = GLB 바닥 크기 × 배율이라 가구는 모두 `FURNITURE_SCALE`, 벽은 조각 폭의 배율.
- * 가구가 길(`WAYPOINTS`)·문·칸을 막지 않는지는 `office-props.test.ts`가 본다.
- * 키트에 없는 게시판·화이트보드·시계·우편함은 코드 도형(`wall-boards.ts`).
+ * 8단계 90년대 가구(문짝 책상·CRT·팀장 의자·파일 캐비닛·냉온수기·화이트보드·칸막이)는 코드
+ * 도형(`retro-build.ts`)이고 발자국은 조각 목록 크기다. 가구가 길(`WAYPOINTS`)·문·칸을 막지
+ * 않는지는 `office-props.test.ts`·`retro-layout.test.ts`가 본다.
+ * 키트에 없는 게시판·시계·우편함은 벽 코드 도형(`wall-boards.ts`).
  */
 
 import {
@@ -20,19 +22,18 @@ import {
   ZONE_SLOTS,
   type Point,
 } from "../render/office-layout.ts";
-import {
-  DESK_TOP_HEIGHT,
-  FURNITURE_SCALE,
-  WALL_PIECE_WIDTH,
-} from "../render/world-heights.ts";
+import { FURNITURE_SCALE, WALL_PIECE_WIDTH } from "../render/world-heights.ts";
+import { PARTITION_SEGMENTS } from "./partition-layout.ts";
 import {
   type Facing,
   type Footprint,
   place,
   type Prop,
+  retro,
   rug,
   shift,
 } from "./prop-place.ts";
+import { COMPUTER_OFFSET } from "./retro-desks.ts";
 
 export {
   type Facing,
@@ -43,41 +44,41 @@ export {
 } from "./prop-place.ts";
 
 /**
- * 앉은 사람이 보는 쪽 — 카메라(남동) 쪽인 동쪽이라 얼굴이 3/4 정면으로 보인다. 책상·노트북은
- * 자리 동쪽, 노트북 화면은 사람(서쪽)을 보고 뚜껑 뒷면이 카메라 쪽(상태색 불빛).
+ * 앉은 사람이 보는 쪽 — 카메라(남동) 쪽인 동쪽이라 얼굴이 3/4 정면으로 보인다. 책상·컴퓨터는
+ * 자리 동쪽, CRT 화면은 사람(서쪽)을 보고 뒷면이 카메라 쪽(상태색 불빛).
  */
 export const SEATED_FACING: Facing = "east";
-/** 노트북(책상 모니터) 상자 가운데 = 자리 + 이 값(논리 px) — 자판이 손(자리 + 9) 밑에 온다. */
-export const MONITOR_OFFSET: Point = { x: 12, y: 0 };
-/** 노트북 배율 — 가구 배율의 1.5배. 인형 비율 캐릭터 손에 맞고, 뚜껑 뒷면 불빛이 보일 만큼. */
-export const LAPTOP_SCALE = FURNITURE_SCALE * 1.5;
 
 /** 리드 곁책상(ㄱ자의 짧은 쪽) 가운데 = 리드 자리 + 이 값 — 앞면이 남쪽(의자 쪽), 동쪽 끝이
  * 본 책상 동쪽 끝(+ 19.5)과 맞고, 본 책상 북쪽 끝(− 14.1)에 0.1 띄고 붙는다. 리드 북쪽(카메라
- * 반대쪽)이라 리드 얼굴·노트북을 가리지 않는다. */
+ * 반대쪽)이라 리드 얼굴·CRT를 가리지 않는다. */
 const LEAD_SIDE_DESK: Point = { x: 5.4, y: -21.7 };
 
-/** 자리 + 책상 — 책상 앞면·노트북 자판은 사람(서쪽)을 본다. 책상 동쪽 끝 = 자리 + 19.5.
- * 리드(머리 자리)는 책상 둘을 ㄱ자로 붙인 팀장 책상 — 새 에셋 없이 멤버 책상과 갈린다. */
+/** 자리 + 문짝 책상 + 컴퓨터 — 책상 앞면·CRT 화면·키보드는 사람(서쪽)을 본다. 책상 동쪽
+ * 끝 = 자리 + 19.5. 리드(머리 자리)는 문짝 책상 둘을 ㄱ자로 붙인 팀장 책상 + 높은 등받이
+ * 팀장 의자, 멤버는 Kenney 책상 의자. */
 export function deskSet(desk: Desk): Prop[] {
   const { seat } = desk;
   return [
-    place("chair-desk", seat, SEATED_FACING, { blocks: false }),
-    place("desk", shift(seat, 12), "west"),
+    desk.head
+      ? retro("lead-chair", seat, SEATED_FACING, { blocks: false })
+      : place("chair-desk", seat, SEATED_FACING, { blocks: false }),
+    retro("door-desk", shift(seat, 12), "west"),
     ...(desk.head
       ? [
-          place(
-            "desk",
+          retro(
+            "door-desk",
             shift(seat, LEAD_SIDE_DESK.x, LEAD_SIDE_DESK.y),
             "south",
           ),
         ]
       : []),
-    place("laptop", shift(seat, MONITOR_OFFSET.x, MONITOR_OFFSET.y), "west", {
-      scale: LAPTOP_SCALE,
-      elevation: DESK_TOP_HEIGHT,
-      blocks: false,
-    }),
+    retro(
+      "computer",
+      shift(seat, COMPUTER_OFFSET.x, COMPUTER_OFFSET.y),
+      "west",
+      { blocks: false },
+    ),
   ];
 }
 
@@ -113,24 +114,28 @@ function westWall(): Prop[] {
   });
 }
 
-/** 북서 자료실·서쪽 파쇄기와 서류 상자. */
+/** 북서 자료실(닫힌 책장 + 파일 캐비닛 둘 — 열린 책장 대신)·서쪽 파쇄기와 서류 상자. */
 function westSide(): Prop[] {
   return [
     place("bookcase-closed-wide", { x: 18, y: 7.5 }, "south"),
-    place("bookcase-open", { x: 41.5, y: 7.5 }, "south"),
-    place("bookcase-open", { x: 57.5, y: 7.5 }, "south"),
+    retro("filing-cabinet", { x: 41.5, y: 8 }, "south"),
+    retro("filing-cabinet", { x: 57.5, y: 8 }, "south"),
     // 파쇄기 — 키트에 가장 가까운 것은 금속 휴지통.
     place("trashcan", { x: 12, y: ZONE_SLOTS.shredder[0]?.y ?? 122 }, "east"),
     place("cardboard-box-closed", { x: 12, y: 148 }, "east"),
     place("cardboard-box-open", { x: 27, y: 150 }, "south"),
+    place("cardboard-box-closed", { x: 14, y: 262 }, "east"),
   ];
 }
 
+/** 회의실 — 바퀴 달린 화이트보드는 테이블 서쪽에서 동쪽(테이블·카메라)을 본다. 위 복도
+ * (y 66)·회의 앞 줄(y 108)에서 몸 반폭 이상, 오른쪽 세로 통로(x 350)에서 26.8. */
 function meetingRoom(): Prop[] {
   const center = { x: 416, y: 90 };
   return [
     rug("rug-rectangle", center, 80),
     place("table", center, "south"),
+    retro("whiteboard", { x: 380, y: 87 }, "east"),
     ...ZONE_SLOTS.meeting.map((slot) =>
       place("chair-cushion", slot, slot.y < center.y ? "south" : "north", {
         blocks: false,
@@ -158,14 +163,27 @@ function lounge(): Prop[] {
   ];
 }
 
+/** 문 동쪽 구석 골판지 상자 더미(이사 온 닷컴 사무실), 휴게 옆 냉온수기. */
+function corners(): Prop[] {
+  return [
+    place("cardboard-box-open", { x: 452, y: 20 }, "south"),
+    place("cardboard-box-closed", { x: 468, y: 26 }, "west"),
+    retro("water-cooler", { x: 470, y: 140 }, "south"),
+  ];
+}
+
 export const PROPS: readonly Prop[] = [
   ...northWall(),
   ...westWall(),
   rug("rug-rectangle", { x: DOOR.x, y: 12 }, 24),
   ...westSide(),
   ...DESKS.flatMap((desk) => deskSet(desk)),
+  ...PARTITION_SEGMENTS.map((s) =>
+    retro("partition", s.at, s.facing, { length: s.length }),
+  ),
   ...meetingRoom(),
   ...lounge(),
+  ...corners(),
   place("potted-plant", { x: 48, y: 274 }, "south"),
   place("potted-plant", { x: 368, y: 274 }, "south"),
   place("potted-plant", { x: 460, y: 274 }, "south"),

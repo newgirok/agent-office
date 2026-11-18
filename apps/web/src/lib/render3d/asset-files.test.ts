@@ -58,12 +58,25 @@ function fileOfUrl(url: string): string {
   return join(ROOT, decodeURIComponent(rel));
 }
 
-/** 폴더에 남아 있지만 읽지 않는 파일 — 6단계에서 노트북으로 바꾼 모니터·키보드.
- * 파일과 에셋 대장 정리는 머지 뒤 문서 단계에서 정한다. */
+/** 폴더에 남아 있지만 읽지 않는 파일 — 6단계에서 노트북으로 바꾼 모니터·키보드, 8단계에서
+ * 코드 도형(문짝 책상·CRT·파일 캐비닛)으로 바꾸거나 놓지 않던 모델. 파일과 에셋 대장 정리는
+ * 머지 뒤 문서 단계에서 정한다. */
 const KEPT_UNUSED = [
-  join("furniture", "computer-keyboard.glb"),
-  join("furniture", "computer-screen.glb"),
-];
+  "bookcase-open",
+  "books",
+  "coat-rack-standing",
+  "computer-keyboard",
+  "computer-screen",
+  "desk",
+  "kitchen-cabinet",
+  "lamp-round-floor",
+  "lamp-square-table",
+  "laptop",
+  "lounge-chair",
+  "plant-small-1",
+  "plant-small-2",
+  "side-table",
+].map((name) => join("furniture", `${name}.glb`));
 
 const files = listFiles(ROOT);
 const models = files.filter((file) => MODEL_EXTENSIONS.includes(extname(file)));
@@ -149,6 +162,15 @@ describe("office-3d 에셋 파일", () => {
     expect(leftovers.map((file) => relative(ROOT, file)).sort()).toEqual(
       KEPT_UNUSED,
     );
+  });
+
+  it("노트북·Kenney 책상·열린 책장은 로드 목록에 없다(8단계 — 코드 도형)", () => {
+    const names = Object.values(FURNITURE_URLS).map((url) =>
+      basename(fileOfUrl(url)),
+    );
+    for (const name of ["laptop.glb", "desk.glb", "bookcase-open.glb"]) {
+      expect(names).not.toContain(name);
+    }
   });
 
   it("외형이 8가지 이상", () => {

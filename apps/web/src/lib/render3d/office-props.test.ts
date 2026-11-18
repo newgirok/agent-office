@@ -40,7 +40,7 @@ describe("facing", () => {
     expect(facingYaw("west")).toBeCloseTo(-Math.PI / 2);
   });
 
-  it("앉은 사람(east)이 카메라 쪽을 본다 — 노트북 뚜껑 뒷면도 같은 쪽", () => {
+  it("앉은 사람(east)이 카메라 쪽을 본다 — CRT 뒷면도 같은 쪽", () => {
     const n = facingNormal("east");
     const d = CAMERA_DIRECTION;
     expect(n.x * d.x + n.y * d.y + n.z * d.z).toBeGreaterThan(0);
@@ -66,35 +66,39 @@ describe("PROPS", () => {
     expect(PROPS.filter((p) => p.model === "rug-rectangle")).toHaveLength(2);
   });
 
-  it("자리마다 의자(at = seat)·노트북(west — 사람 쪽) 하나, 책상은 24 + 리드 곁책상 4", () => {
-    for (const model of ["chair-desk", "laptop"]) {
+  it("자리마다 의자(멤버 chair-desk·리드 팀장 의자, at = seat)·컴퓨터(west — 사람 쪽) 하나, 문짝 책상은 24 + 리드 곁책상 4", () => {
+    const at = (model: string, p: { x: number; y: number }) =>
+      PROPS.filter(
+        (q) => q.model === model && q.at.x === p.x && q.at.y === p.y,
+      );
+    for (const desk of DESKS) {
+      const chair = desk.head ? "lead-chair" : "chair-desk";
+      expect(at(chair, desk.seat), `desk ${desk.id}`).toHaveLength(1);
+      expect(at(chair, desk.seat)[0]?.blocks).toBe(false);
+    }
+    expect(PROPS.filter((p) => p.model === "chair-desk")).toHaveLength(20);
+    expect(PROPS.filter((p) => p.model === "lead-chair")).toHaveLength(4);
+    expect(PROPS.filter((p) => p.model === "computer")).toHaveLength(24);
+    expect(PROPS.filter((p) => p.model === "door-desk")).toHaveLength(28);
+    for (const model of ["laptop", "desk"]) {
       expect(
         PROPS.filter((p) => p.model === model),
         model,
-      ).toHaveLength(24);
+      ).toHaveLength(0);
     }
-    expect(PROPS.filter((p) => p.model === "desk")).toHaveLength(28);
-    for (const desk of DESKS) {
-      const chairs = PROPS.filter(
-        (p) =>
-          p.model === "chair-desk" &&
-          p.at.x === desk.seat.x &&
-          p.at.y === desk.seat.y,
-      );
-      expect(chairs, `desk ${desk.id}`).toHaveLength(1);
-    }
-    const desks = PROPS.filter((p) => p.model === "desk");
-    for (const laptop of PROPS.filter((p) => p.model === "laptop")) {
-      expect(laptop.facing).toBe("west");
-      // 노트북 발자국이 어느 책상 윗면 안(반올림 여유 0.5px).
-      const top = rectOf(laptop.at, laptop.footprint, 0.5);
+    const desks = PROPS.filter((p) => p.model === "door-desk");
+    for (const computer of PROPS.filter((p) => p.model === "computer")) {
+      expect(computer.facing).toBe("west");
+      expect(computer.blocks).toBe(false);
+      // 컴퓨터 발자국이 어느 문짝 책상 발자국 안(반올림 여유 0.5px).
+      const top = rectOf(computer.at, computer.footprint, 0.5);
       const on = desks.some((d) => {
         const r = rectOf(d.at, d.footprint);
         return (
           r.x0 <= top.x0 && top.x1 <= r.x1 && r.z0 <= top.z0 && top.z1 <= r.z1
         );
       });
-      expect(on, `laptop@${laptop.at.x},${laptop.at.y}`).toBe(true);
+      expect(on, `computer@${computer.at.x},${computer.at.y}`).toBe(true);
     }
   });
 

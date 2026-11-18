@@ -1,6 +1,7 @@
 /**
- * 북쪽 벽 물건 — Kenney 키트에 없는 4단계 벽 물건(게시판·시계·우편함·화이트보드)을 코드
- * 도형으로(새 에셋 아님). 상자 하나·무광 재질은 팻말 판(`signs.ts`)과 같이 쓴다.
+ * 북쪽 벽 물건 — Kenney 키트에 없는 4단계 벽 물건(게시판·시계·우편함)을 코드 도형으로(새
+ * 에셋 아님). 상자 하나·무광 재질은 팻말 판(`signs.ts`)과 같이 쓴다. 회의실 화이트보드는
+ * 8단계부터 바닥에 선 바퀴 달린 보드다(`retro-props.ts`).
  */
 
 import { CylinderGeometry, Group, type Material, Mesh } from "three";
@@ -63,9 +64,6 @@ export function buildWallBoards(): Group {
     wallSlab(81, 1.35, [1.2, 0.84, 0.07], matte("#c69c6d")),
     // 우편함(4단계 x 198, 24×16) — 우편 칸 앞 벽, 칸 구멍 3 × 2.
     wallSlab(mailX, 1.15, [1.5, 1, 0.3], wood),
-    // 화이트보드(4단계 x 396, 38×19) — 회의실 벽.
-    wallSlab(415, 1.3, [2.375, 1.2, 0.05], matte("#a9b4b8")),
-    wallSlab(415, 1.3, [2.2, 1.04, 0.07], matte("#f4f6f6")),
     clock(143.5, 1.95, dark, matte("#fbf1dc")),
   );
   for (const row of [0, 1]) {
