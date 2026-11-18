@@ -5,15 +5,22 @@
  * 객체만(WebGL 없음).
  */
 
-import { Box3, Color, Mesh, Vector3 } from "three";
+import { Box3, Color, Mesh, Raycaster, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { DESKS } from "../render/office-layout.ts";
 import { ROLE_ICON_BIG_CSS_PIXEL } from "../render/overlay-icon.ts";
 import { LABEL_MAX_LOGICAL } from "../render/overlay-label.ts";
 import { ROLE_ICON_ART } from "../render/role-icon-art.ts";
 import { TEAM_COLORS } from "../render/team-colors.ts";
-import { fitView, OVERLAY_REACH, worldOf } from "../render/view-fit.ts";
-import { FRONT_PARTITIONS } from "./partition-layout.ts";
+import {
+  CAMERA_DIRECTION,
+  fitView,
+  OVERLAY_REACH,
+  worldOf,
+} from "../render/view-fit.ts";
+import { PROPS } from "./office-props.ts";
+import { FRONT_PARTITIONS, PARTITION_SEGMENTS } from "./partition-layout.ts";
+import { buildRetroFurniture } from "./retro-build.ts";
 import { PARTITION, PARTITION_HEIGHT } from "./retro-props.ts";
 import { CAP_HEIGHT, PLATE_COLORS } from "./sign-face.ts";
 import {
@@ -53,7 +60,7 @@ describe("명판 자리·색", () => {
     });
   });
 
-  it("몸은 검정, 아래 띠 = TEAM_COLORS[z].accent, 카드는 명판 오른쪽 끝 앞에 꽂힌다", () => {
+  it("몸은 검정, 아래 띠 = TEAM_COLORS[z].accent, 카드는 명판 왼쪽 끝 앞에 꽂힌다", () => {
     const { zones, tabs } = setup();
     for (let z = 0; z < 4; z += 1) {
       const shell = standard(meshOf(zones[z], "nameplate-shell"));
@@ -74,7 +81,7 @@ describe("명판 자리·색", () => {
       const tab = new Box3().setFromObject(
         meshOf(tabs[z], "tab-face") ?? new Mesh(),
       );
-      expect(tab.max.x).toBeCloseTo(plate.max.x);
+      expect(tab.min.x).toBeCloseTo(plate.min.x);
       expect(tab.min.y).toBeGreaterThan(plate.min.y);
       expect(tab.max.y).toBeLessThan(plate.max.y);
       expect(tab.min.z).toBeGreaterThan(plate.max.z);
@@ -137,6 +144,36 @@ describe("카드가 자리 이름표를 피한다 — Review Focus 1", () => {
           `zone ${z} desk ${desk.id}`,
         ).toBeLessThanOrEqual(0.1);
       }
+    });
+  });
+});
+
+describe("카드가 앞 구역 가구에 가리지 않는다 — Review Focus 1", () => {
+  it("카드 면에서 카메라 쪽으로 쏜 선이 가구(앞 구역 뒷줄 CRT 등)에 닿지 않는다", () => {
+    // 뒤 구역(Z0·Z1) 명판 오른쪽 끝은 앞 구역 먼 열 위 자리 CRT에 가린다 — 창 크기와 상관없다.
+    const furniture = buildRetroFurniture(PROPS, PARTITION_SEGMENTS).group;
+    furniture.updateMatrixWorld(true);
+    const { tabs } = setup();
+    const toCamera = new Vector3(
+      CAMERA_DIRECTION.x,
+      CAMERA_DIRECTION.y,
+      CAMERA_DIRECTION.z,
+    ).normalize();
+    const ray = new Raycaster();
+    tabs.forEach((tab, z) => {
+      const box = new Box3().setFromObject(
+        meshOf(tab, "tab-face") ?? new Mesh(),
+      );
+      let hits = 0;
+      for (let i = 0; i <= 4; i += 1) {
+        for (let j = 0; j <= 4; j += 1) {
+          const x = box.min.x + ((box.max.x - box.min.x) * i) / 4;
+          const y = box.min.y + ((box.max.y - box.min.y) * j) / 4;
+          ray.set(new Vector3(x, y, box.max.z + 0.01), toCamera);
+          if (ray.intersectObject(furniture, true).length > 0) hits += 1;
+        }
+      }
+      expect(hits, `zone ${z}`).toBe(0);
     });
   });
 });

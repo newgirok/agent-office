@@ -1,6 +1,6 @@
 /**
  * 90년대 각인 플라스틱 판 앞면 그리기 — 9단계 설계 §2. 구역 명판(검정 바탕·흰 글자·흰 겹테,
- * 라틴 대문자), 명판 오른쪽 끝 `+N`·`!+N` 카드(흰·노랑 판), 북쪽 벽 `+N팀` 판. three를 모르는 순수 함수(2D
+ * 라틴 대문자), 명판 왼쪽 끝 `+N`·`!+N` 카드(흰·노랑 판), 북쪽 벽 `+N팀` 판. three를 모르는 순수 함수(2D
  * 캔버스 문맥만). 글은 `fillText`로만 그린다(S5 — HTML로 해석하지 않는다). 캔버스 URL은
  * 만들지 않는다(`toDataURL`·`toBlob` 없음 — CSP·S7). 면 값이 바뀔 때만 부른다(`sign-boards.ts`).
  */
@@ -55,7 +55,7 @@ export const NAME_FONT_SCALE = 0.64;
 const COUNT_FONT_SCALE = 0.62;
 const PLAQUE_FONT_SCALE = 0.5;
 
-/** 명판 면 값 — 이름과, 오른쪽 끝에서 카드가 덮는 폭 비율(카드가 없으면 0). */
+/** 명판 면 값 — 이름과, 왼쪽 끝에서 카드가 덮는 폭 비율(카드가 없으면 0). */
 export interface NameFace {
   readonly name: string;
   readonly reserve: number;
@@ -112,7 +112,7 @@ function engravedBorder(ctx: SignContext, size: FaceSize, color: string): void {
   ctx.fillRect(inset + w - line, inset, line, h);
 }
 
-/** 바탕 → 겹테 → 한 줄 글 — 글은 왼쪽 끝 ~ `right` 칸 가운데, 대문자 키가 판 세로 가운데에
+/** 바탕 → 겹테 → 한 줄 글 — 글은 `left` ~ 오른쪽 끝 칸 가운데, 대문자 키가 판 세로 가운데에
  * 오게 글 바닥선을 둔다. */
 function engravedPlate(
   ctx: SignContext,
@@ -120,7 +120,7 @@ function engravedPlate(
   look: PlateLook,
   text: string,
   scale: number,
-  right = size.width,
+  left = 0,
 ): void {
   ctx.fillStyle = look.base;
   ctx.fillRect(0, 0, size.width, size.height);
@@ -132,13 +132,13 @@ function engravedPlate(
   ctx.fillStyle = look.core;
   const pad = Math.round(0.22 * size.height);
   ctx.fillText(
-    fitText(ctx, text, right - 2 * pad),
-    right / 2,
+    fitText(ctx, text, size.width - left - 2 * pad),
+    (left + size.width) / 2,
     (size.height + CAP_HEIGHT * px) / 2,
   );
 }
 
-/** 구역 명판 — 프로젝트 이름(라틴 대문자, 길면 가운데 줄임). 카드가 덮는 오른쪽 끝은 비운다. */
+/** 구역 명판 — 프로젝트 이름(라틴 대문자, 길면 가운데 줄임). 카드가 덮는 왼쪽 끝은 비운다. */
 export function drawNameplate(
   ctx: SignContext,
   size: FaceSize,
@@ -150,11 +150,11 @@ export function drawNameplate(
     PLATE_COLORS.black,
     plateText(face.name),
     NAME_FONT_SCALE,
-    size.width * (1 - face.reserve),
+    size.width * face.reserve,
   );
 }
 
-/** 명판 오른쪽 끝 카드 — `+N`(흰 판) / `!+N`(노란 판). */
+/** 명판 왼쪽 끝 카드 — `+N`(흰 판) / `!+N`(노란 판). */
 export function drawTab(
   ctx: SignContext,
   size: FaceSize,

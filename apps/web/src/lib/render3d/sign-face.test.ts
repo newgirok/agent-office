@@ -117,7 +117,7 @@ describe("drawNameplate — 검정 바탕·흰 글자 각인 명판", () => {
     expect(Array.from(text).length * CHAR_WIDTH).toBeLessThan(SIZE.width);
   });
 
-  it("오른쪽 끝을 카드 자리로 비우면(reserve) 글이 왼쪽 칸 가운데로 가고 긴 이름은 더 줄어든다", () => {
+  it("왼쪽 끝을 카드 자리로 비우면(reserve) 글이 오른쪽 칸 가운데로 가고 긴 이름은 더 줄어든다", () => {
     const long = "demo-quarterly-report-service-long-name";
     const plain = plateOf(long);
     const reserved = plateOf(long, 0.25);
@@ -127,7 +127,7 @@ describe("drawNameplate — 검정 바탕·흰 글자 각인 명판", () => {
     const at = (calls: readonly Call[]) =>
       Number(calls.find((c) => c.op === "fillText")?.args[1]);
     expect(at(plain.calls)).toBe(SIZE.width / 2);
-    expect(at(reserved.calls)).toBe((SIZE.width * 0.75) / 2);
+    expect(at(reserved.calls)).toBe((SIZE.width * 1.25) / 2);
     expect(Array.from(reserved.text).length * CHAR_WIDTH).toBeLessThanOrEqual(
       SIZE.width * 0.75,
     );
