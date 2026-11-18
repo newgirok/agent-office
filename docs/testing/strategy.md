@@ -11,6 +11,7 @@
 | 4. 여럿 | 세션 2개 + 서브에이전트가 맞게 나뉜다 | 팀 배정 순수 모듈 단위 테스트 + 감독·재생 테스트(여러 세션 기록) + 데모 테스트 + 설치판 실제 worktree 세션 수동 확인 | **완료**(2026-11-15) — [로드맵](../roadmap.md) 참고 |
 | 5. 3D 사무실 | 데모가 3D로 4단계와 같은 장면, 실제 세션이 맞게 나뉨, 기본 창에서 이름표·말풍선이 보이고 최대화해도 꽉 참, CPU·GPU 측정, 바깥 요청 0 | 투영·맞춤·그리기 순수 함수 단위 테스트 + three 객체 테스트(WebGL 없이) + CSS 이음새 테스트 + CSP 확인(절차 B) + 데모 스크린숏 + 설치판 실제 세션·측정 + impeccable 재점검 | **완료**(2026-11-16) — [로드맵](../roadmap.md#5단계-측정2026-11-16) 참고 |
 | 6. 다듬기 | 사용자 확인 | 기록 모으기·창 자리·몸 판정 단위 테스트 + 기록 창·`OfficeView` 통합 테스트(jsdom) + CSS 이음새 테스트 + 가리기 누수 테스트 + 개발 서버 스크린숏 + 설치판 실제 세션·측정 + impeccable 재점검 + 리뷰 리포트·스크린숏으로 사용자 확인 | **완료**(2026-11-17) — [로드맵](../roadmap.md#6단계-측정2026-11-17) 참고 |
+| 7. 작은 흠 정리 + 리드 자리 | 사용자 확인 | 상태 기계 테스트(정리 끼운 승인 가드·병렬 도구 Post·행 없는 `SubagentStop`) + 계약 길이 상한 테스트 + 이름표·말풍선·기록 단위 테스트 + 배치·길 테스트 + 개발 실행 합성 이벤트 확인 + 설치판 실제 세션 + headless 상대 성능 비교 + impeccable 재점검 + 리뷰 리포트·스크린숏으로 사용자 확인 | **완료**(2026-11-18) — 설치판 측정은 화면 잠금으로 못 함, [로드맵](../roadmap.md#7단계-측정2026-11-18) 참고 |
 
 ## 무엇을 테스트하나
 
@@ -22,7 +23,8 @@
 ### 이벤트 계약 · 정규화 (`packages/shared`, 단위)
 - hook 원본 이벤트 → 화면 이벤트 변환이 PRD 표와 맞는가(도구 종류별 상태, 승인 대기, 서브에이전트 시작/끝)
 - 모르는 필드·모르는 이벤트는 버리는가
-- 명령 말풍선(6단계, `summarize.test.ts`): Bash·PowerShell은 `description` 첫 줄 그대로, description이 비었거나 공백·빈 첫 줄·서식 문자뿐이면 명령 첫 줄. 생각 중은 말풍선 없음(`state.test.ts`)
+- 명령 말풍선(6단계, `summarize.test.ts`): Bash·PowerShell은 `description` 첫 줄 그대로, description이 비었거나 공백·빈 첫 줄·서식 문자뿐이면 명령 첫 줄. 생각 중은 말풍선 없음(`state.test.ts`). 7단계: 기본 무시 문자(U+3164 등)·제어 문자뿐인 description도 명령 첫 줄
+- 계약 길이 상한(7단계, `hook-input.test.ts`): `session_id`·`agent_id` 128자는 통과, 129자는 버림. `app.test.ts`는 129자 `session_id`가 204·중계 없음·버린 수 `schema: 1`·서버 계속 돎인지 본다
 
 ### 비밀값 가리기 (`apps/server`, 단위) — **가장 촘촘히**
 - 보안 S4의 패턴마다 가려지는가, **규칙마다** "가리면 안 되는 예"(placeholder, 단독 `-p`, `--password-file`, `Cookie:`처럼 값이 없는 경우 등)가 그대로 남는가
@@ -36,6 +38,7 @@
 - `Origin`·`Host` 검사(S2), `Origin` 붙은 이벤트 요청 거절(S3), 큰 이벤트·형식 틀린 이벤트 버림
 - 새로 연결한 화면이 지금 상태를 먼저 받는가
 - 이벤트 → 화면 도착 지연(목표 500ms 이하)
+- 승인 기다림 상태 기계(7단계, `state-permission.test.ts`): `PermissionRequest(AskUserQuestion)` → 질문 말풍선, 다른 이름 도구의 `PostToolUse`·`PostToolUseFailure`는 기다림을 안 지우고 같은 이름 Post는 지움, 이름 없는 가드(Notification 승인 계열)는 아무 Post나 풂(그대로). 60초 sweep을 여러 번 끼워 +5분 뒤에도 가드가 남는지, `Stop`·`UserPromptSubmit`·`SessionEnd` 뒤 sweep을 지나도 가드가 새지 않는지(다음 다른 이름 `PreToolUse`가 막히지 않음). 행 없는 `SubagentStop`은 `agent_id`가 있으면 기억하고, 없으면(메인) 뒤 `UserPromptSubmit`을 막지 않음. `state.test.ts`: `SessionEnd`는 그 세션의 끝난 도구 기억만 지움(`forgetFinishedToolsForSession`), sweep은 grace가 지나도 기다림 중인 가드를 안 지움
 
 ### hook 스크립트 (`hooks/`, 통합)
 - 서버가 꺼져 있을 때: 시간 제한 안에 끝나고, 종료 코드 0, stdout 비어 있음
@@ -87,6 +90,13 @@
   - 리드 이름표: `lead-label.test.ts`·`director-leads.test.ts`(책상 없는·걸어 나가는 리드도 같은 구역 — 실제 감독으로 재현), `overlay-label-fit.test.ts`(44 논리 px 칸, 6글자 묶음 미만이면 `리드 N`), `middle-ellipsis.test.ts`(ZWJ 이모지 묶음을 안 가름).
   - 배치: `office-props.test.ts`(앉으면 동쪽, 책상마다 의자·책상·노트북, 세로 통로에서 막는 발자국·팻말까지 몸 반폭 6px 이상), `zone-rugs.test.ts`(팻말 가운데 = 깔개 가운데), `bubble-layout.test.ts`(최소 간격 4px), 퇴장 중 말풍선 숨김(`overlay-bubbles.test.ts`).
   - CSS 이음새: `app-title-bar-css.test.ts`(칩 컨테이너 쿼리 두 단계, 기다림 칩은 어느 단계에서도 안 숨음), `history-panel-css.test.ts`(창 `max-height`·세로 flex, 몸 스크롤). 에셋 파일 검사는 안 읽는 `computer-screen.glb`·`computer-keyboard.glb`만 manifest 밖에 남는 것을 허용한다(`KEPT_UNUSED`).
+- **7단계(작은 흠 정리 + 리드 자리)**:
+  - 기록 모으기: `agent-history.test.ts`(같은 글이라도 `updatedAt`이 다르면 두 줄, 같은 snapshot 다시 옴은 한 줄, 실제 순서 재생, `destroy` 뒤 store 이벤트가 기록을 안 바꿈), `agent-history-waiting.test.ts`(질문 창 `PreToolUse`+`PermissionRequest`·승인 창 `PermissionRequest`+`Notification`은 한 줄, 같은 명령 working 두 번은 두 줄, waiting → working → 같은 waiting은 세 줄).
+  - 이름표: `overlay-label-zone.test.ts`(같은 구역 하나만 떨어져도 둘 다 `리드 N`, 다른 구역은 그대로, 같은 틱 두 번에 측정 횟수 그대로, 퇴장 중 리드도 묶음, 강제된 이름표의 두 번째 update DOM 쓰기 0 — `MutationObserver`), `overlay-label-fit-overlay.test.ts`(역할 표 밖 이름 44칸), `overlay-label-fit-fallback.test.ts`(넓은 글자 대체 글은 앞 글자 + `…` 하나, `리드 N`은 가운데 줄임), `director-leads.test.ts`(`roleLabelFallback` — 역할 표 밖만 앞 6글자 + `…`, 프레임 `zone`이 퇴장 중 리드에도 채워짐), `overlay-label.test.ts`(같은 프레임 두 번에 `aria-label` 다시 안 씀), `sign-boards.test.ts`(같은 숨은 팀 수면 `+N팀` 판 안 다시 그림). 공통 도우미는 `overlay-label-test-kit.ts`(앱은 import 안 함).
+  - 말풍선이 이름표 피하기: `bubble-layout-labels.test.ts`(이웃 이름표를 덮는 ① 대신 ②, 최소 간격 안쪽도 버림, 다 덮으면 일함은 숨김, 억지 기다림은 ①, 주인 이름표는 장애물 아님, 막힘은 이름표 검사만 풀어 보이고 말풍선끼리 규칙은 그대로), `overlay-bubble-labels.test.ts`(overlay에 실제로 이어짐, 숨은 이름표는 장애물 아님, 같은 틱 두 번 같은 자리), `overlay-css.test.ts`(`.label` 줄 높이 14 = `LABEL_LINE_HEIGHT_PX`).
+  - 기록 창 머리: `history-panel-head.test.tsx`(좁은 칸 가운데 줄임 + `title`, 줄였으면 전체 글은 `aria-hidden` 밖·줄인 글은 `aria-hidden`, 안 줄였으면 글 하나), `history-panel-css.test.ts`(`.srOnly`는 `display: none`이 아닌 눈에만 숨김). `office-view-hidden.test.tsx`: 기록 창이 열린 채 store가 바뀌어 장면을 다시 만들면 선택 테두리가 돌아옴. `app-title-bar-summary.test.tsx`: 칩 `title`은 짧은 글 쪽에만. 에러 경계 테스트(`event-list.test.tsx`)는 그 테스트 안에서만 `console.error`를 막는다.
+  - 배치: `office-layout.test.ts`(쐐기 좌표 표, 구역마다 머리가 가장 서쪽·세로 가운데, 가까운 열 2·먼 열 3·열 안 간격 같음, 팻말 자리), `office-paths.test.ts`(문에서 24자리 모두 도달, 자리는 간선 1개, 남의 간선은 자리에서 6 넘게), `office-desks.test.ts`(리드 책상 모델 조합이 다르고 발자국이 큼, 팻말 가운데 = 책상 묶음 가운데 ±1, 자리로 들어가는 마지막 한 칸 말고는 길이 책상에서 몸 반폭 이상 — 사각형 도우미 `prop-rect-kit.ts`), `office-props.test.ts`(의자·노트북 24, 책상 28), `zone-rugs.test.ts`(깔개 가운데 (55.5, 31), 구역 책상 세로를 덮고 세로 통로는 안 덮음).
+  - **headless 상대 성능 비교** — 설치판 측정이 화면 잠금·창 가림으로 막힐 때 대신 쓴다. 두 빌드(이전 단계 커밋은 따로 worktree에 체크아웃 + `pnpm install --offline`)를 각각 개발 서버로 띄운다(`?demo=all`이 프로덕션 번들에 없어서). headless Chromium(이미 받아 둔 바이너리를 `executablePath`로 — 새로 내려받지 않음)을 `deviceScaleFactor`를 사용자 배율로 맞춰 열고, `?demo=all` → 10초 안정 → CDP `SystemInfo.getProcessInfo`로 모든 프로세스 `cpuTime` 합 → 30초 → 다시 합, 그 차이를 잰다. 크기(960×608·1920×1009)마다 두 빌드를 번갈아 3회씩 직렬로 돌려 평균을 비교한다(+20% 이내). 소프트웨어 GL·개발 모드라 절대값이 아니라 같은 조건 비율로만 읽고, 설치판 GPU 차이는 못 본다.
 - 시간(최소 표시 시간·걷기 속도 등) 관련 단언은 노트북 성능 제한(배터리 낮음·부하 중 CPU 스로틀링) 상태에서는 흔들려 실패할 수 있다 — 충전·부하 없는 상태에서 다시 확인한다(hook 스크립트 시간 테스트와 같은 성격의 한계)
 
 ## 테스트 데이터

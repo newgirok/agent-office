@@ -31,6 +31,8 @@ agent-office는 로컬 전용이지만, 다루는 데이터는 **내 에이전�
 - **설치별 비밀 토큰**을 요구한다(헤더). 없거나 틀리면 버린다 — Host·Origin 검사만으로는 같은 PC의 다른 프로그램이 가짜 이벤트를 넣는 것을 못 막는다. 토큰은 저장소 밖에 둔다.
 - `Content-Type: application/json`만 받는다.
 - 받은 이벤트는 계약(`packages/shared`) 스키마로 검사하고, 맞지 않으면 버린다. 본문 크기 상한은 **1MiB**(hook이 보내는 표준 입력 상한과 같다).
+  - 7단계 구현: `session_id`·`agent_id`는 계약에서 128자 이하다(`HOOK_ID_MAX`). 넘는 이벤트는 다른 계약 위반과 같이 상태를 건드리기 전에 버리고, 버린 수 `schema`로만 센다(내용은 남기지 않음). `tool_use_id`·`cwd`·`agent_type`·`tool_name`에는 길이 상한이 없다(본문 1MiB 상한·화면 표시 자르기가 있음).
+  - 승인 기다림 가드(7단계, [백엔드 규칙](../backend/conventions.md#서버))는 행이 `waiting`인 동안 60초 정리에서도 남는다. 기다림을 벗어나는 길(같은 이름 도구의 Post·막지 못한 `PreToolUse`·`Stop`·`UserPromptSubmit`·`SessionEnd`·`SubagentStop`)이 모두 가드를 지우고, 기다림 세션도 12시간 정리에서 지워진다. 그래서 가짜 이벤트로 기다림을 영영 묶거나 가드를 끝없이 쌓을 길은 없다. 행 없이 온 `SubagentStop`의 끝남 기억(`agent_id`가 있을 때만)은 60초 만료·정리로 지워진다.
 
 ## S4. 비밀값 가리기
 
