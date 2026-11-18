@@ -45,7 +45,7 @@ describe("PARTITION_SEGMENTS — 팀 구역 둘레 낮은 칸막이", () => {
     ZONE_ORIGINS.forEach((origin, zone) => {
       const mine = PARTITION_SEGMENTS.filter((s) => s.zone === zone);
       const north = mine.filter(
-        (s) => s.facing === "south" && s.at.y < origin.y,
+        (s) => s.facing === "south" && !FRONT_PARTITIONS.includes(s),
       );
       const west = mine.filter((s) => s.facing === "east");
       expect(north.length, `zone ${zone} north`).toBeGreaterThanOrEqual(2);
