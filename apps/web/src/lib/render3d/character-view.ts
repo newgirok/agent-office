@@ -6,6 +6,7 @@
  *
  * 앉은 자세는 하체(root·다리) 트랙을 앉은 대기 클립에서 가져와 윗몸 클립과 합친다. 그림자는
  * 드리우지 않고 발밑 블롭(`character-parts.ts`)을 깐다. 복제한 골격(뼈 텍스처)은 dispose에서 놓는다.
+ * 역할 모자(`role-hats.ts`)는 모델이 있을 때만 — 뼈에 기준점을 붙이고 dispose에서 뗀다.
  */
 
 import {
@@ -30,7 +31,11 @@ import {
 } from "three";
 import { clone as cloneSkinned } from "three/addons/utils/SkeletonUtils.js";
 import type { CharacterFrame } from "../render/director.ts";
-import { isSeatedPose, type Pose } from "../render/frame-kinds.ts";
+import {
+  isSeatedPose,
+  type Pose,
+  type RoleIcon,
+} from "../render/frame-kinds.ts";
 import { worldOf } from "../render/view-fit.ts";
 import { CHARACTER_HEIGHT } from "../render/world-heights.ts";
 import { BLOB_Y, blobMesh } from "./character-parts.ts";
@@ -41,6 +46,7 @@ import {
   rootHeight,
   SEATED_IDLE_CLIPS,
 } from "./clip-table.ts";
+import { type HatRack, hatKindOf } from "./role-hats.ts";
 
 export interface CharacterView {
   readonly object: Object3D;
@@ -149,9 +155,19 @@ function clipLibrary(clips: readonly AnimationClip[]) {
 export function createCharacterView(
   source: CharacterSource | null,
   clips: readonly AnimationClip[],
-  options: { readonly reducedMotion: boolean; readonly seed: number },
+  options: {
+    readonly reducedMotion: boolean;
+    readonly seed: number;
+    readonly role?: RoleIcon;
+    readonly hats?: HatRack;
+  },
 ): CharacterView {
   const body = source === null ? capsule(options.seed) : fitted(source);
+  const kind = options.role === undefined ? null : hatKindOf(options.role);
+  const takeOffHat =
+    source === null || kind === null
+      ? null
+      : (options.hats?.wear(body.root, kind) ?? null);
   const shadow = blobMesh();
   const object = new Group();
   object.add(body.root, shadow);
@@ -219,6 +235,7 @@ export function createCharacterView(
     dispose() {
       mixer.stopAllAction();
       mixer.uncacheRoot(body.root);
+      takeOffHat?.();
       body.dispose();
       object.clear();
     },

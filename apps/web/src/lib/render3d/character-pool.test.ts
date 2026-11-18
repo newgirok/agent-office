@@ -7,7 +7,9 @@ import { Group, Object3D } from "three";
 import { describe, expect, it } from "vitest";
 import type { CharacterFrame } from "../render/director.ts";
 import { createCharacterPool } from "./character-pool.ts";
-import type { CharacterView } from "./character-view.ts";
+import { type CharacterView, createCharacterView } from "./character-view.ts";
+import { createHatRack } from "./role-hats.ts";
+import { isInstanced, kenneyLikeModel } from "./role-hats-test-kit.ts";
 
 function frame(key: string, visible = true): CharacterFrame {
   return {
@@ -94,5 +96,41 @@ describe("createCharacterPool", () => {
     expect(counts.dispose).toBe(24);
     expect(pool.size).toBe(0);
     expect(parent.children).toHaveLength(0);
+  });
+});
+
+describe("createCharacterPool — 역할 모자", () => {
+  it("캐릭터가 풀에서 빠지면 그 모자도 떨어지고, 다시 들어오면 새로 쓴다", () => {
+    const parent = new Group();
+    const hats = createHatRack();
+    const pool = createCharacterPool(parent, (f) =>
+      createCharacterView({ model: kenneyLikeModel(), recolor: {} }, [], {
+        reducedMotion: false,
+        seed: f.look,
+        role: f.roleIcon,
+        hats,
+      }),
+    );
+    const worn = () => {
+      hats.sync();
+      return hats.group.children
+        .filter(isInstanced)
+        .reduce((sum, m) => sum + m.count, 0);
+    };
+    const dev = (key: string, visible = true) => ({
+      ...frame(key, visible),
+      roleIcon: "hammer" as const,
+    });
+    pool.sync([dev("a"), dev("b"), frame("c")], 0.1);
+    expect(worn()).toBe(2); // c는 표 밖(ring) — 모자 없음
+    pool.sync([dev("a"), frame("c")], 0.1);
+    expect(worn()).toBe(1);
+    pool.sync([dev("a", false), frame("c")], 0.1);
+    expect(worn()).toBe(0);
+    pool.sync([dev("a"), dev("b")], 0.1);
+    expect(worn()).toBe(2);
+    pool.dispose();
+    expect(worn()).toBe(0);
+    hats.dispose();
   });
 });

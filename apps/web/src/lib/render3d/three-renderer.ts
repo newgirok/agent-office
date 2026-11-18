@@ -4,7 +4,8 @@
  * 가구·캐릭터 에셋은 마운트 뒤 기다리지 않고 읽기 시작한다(로딩 중에도 방·팻말은 그려진다).
  * 90년대 코드 도형 가구(`retro-build.ts` — 문짝 책상·CRT·칸막이 등)와 CRT 뒷면 상태 불빛은
  * 파일이 없어 곧바로 더하고, Kenney 가구(`furniture.ts`)는 에셋이 오면 더한다. 캐릭터(`character-pool.ts`)는 에셋 로딩이
- * 끝난 뒤부터(실패 포함 — 없는 모델은 캡슐) 그린다. 정적 그림자는 굽기 한 번 —
+ * 끝난 뒤부터(실패 포함 — 없는 모델은 캡슐) 그린다. 역할 모자(`role-hats.ts`)는 모양마다
+ * InstancedMesh 하나 — 캐릭터를 맞춘 뒤·그리기 전에 머리 뼈 기준점을 옮겨 적는다. 정적 그림자는 굽기 한 번 —
  * 방·팻말을 더한 뒤, 가구가 오면, 팻말 판이 보이고 숨을 때 한 번 더(매 프레임 그림자 맵 갱신 없음).
  * WebGL이 없는 jsdom에서는 테스트하지 않는다(실제 브라우저 스크린숏으로 확인).
  * WebGL 컨텍스트를 못 만들면 reject — 화면의 에러 경계가 받는다.
@@ -41,6 +42,7 @@ import { PROPS } from "./office-props.ts";
 import { PARTITION_SEGMENTS } from "./partition-layout.ts";
 import { renderPixelRatio } from "./pixel-budget.ts";
 import { buildRetroFurniture } from "./retro-build.ts";
+import { createHatRack } from "./role-hats.ts";
 import { buildRoom, ROOM_BACKGROUND } from "./room.ts";
 import { createSignBoards, domSignCanvas } from "./sign-boards.ts";
 import { buildWallBoards } from "./wall-boards.ts";
@@ -141,7 +143,8 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
   scene.add(retro.group, screens.group);
   let furniture: ReturnType<typeof buildFurniture> | null = null;
   const people = new Group();
-  scene.add(people);
+  const hats = createHatRack();
+  scene.add(people, hats.group);
   let pool: CharacterPool | null = null;
   let lastDraw: number | null = null;
 
@@ -161,6 +164,8 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
       createCharacterView(sourceFor(loaded, frame.look), loaded.clips, {
         reducedMotion,
         seed: frame.look,
+        role: frame.roleIcon,
+        hats,
       }),
     );
     renderer.shadowMap.needsUpdate = true;
@@ -183,6 +188,7 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
       if (Number.isFinite(now)) lastDraw = now;
       screens.set(deskScreens(frames));
       pool?.sync(frames, Math.min(MAX_DRAW_GAP_MS, Math.max(0, gap)) / 1000);
+      hats.sync();
       render();
     },
     setBoard(board) {
@@ -215,6 +221,8 @@ function mount(host: HTMLElement, reducedMotion: boolean): OfficeRenderer {
       scene.remove(screens.group);
       screens.dispose();
       pool?.dispose(); // 모델 복제는 에셋과 모양·재질을 같이 쓴다 — 에셋 쪽에서 놓는다.
+      scene.remove(hats.group);
+      hats.dispose();
       disposeObject(scene);
       if (assets !== null) disposeAssets(assets);
       canvas.removeEventListener("webglcontextrestored", rebakeShadows);
