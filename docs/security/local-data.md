@@ -62,8 +62,9 @@ agent-office는 로컬 전용이지만, 다루는 데이터는 **내 에이전�
 - 말풍선 등 이벤트에서 온 글은 **텍스트로만** 그린다 — `textContent`·캔버스 `fillText`. `innerHTML`·`dangerouslySetInnerHTML` 금지. 명령 안에 `<script>`가 들어올 수 있다.
 - 말풍선 기본 문구(글이 빈 문자열일 때만 보이는 "막혔어요"·"기다리는 중" 같은 상태별 안내)는 받은 글을 덮지 않는 **고정 문자열**이고 `textContent`로만 들어간다 — 이벤트에서 온 글이 아니므로 S5를 어기지 않는다.
 - **팀 팻말**(프로젝트 이름)·구역 넘침 `+N`·팀 넘침 `+N팀`은 5단계부터 DOM이 아니라 3D 판 텍스처다 — 2D 캔버스에 `fillText`로만 그린다(`render3d/sign-face.ts`, HTML로 해석하지 않아 `<b>x</b>`는 글자 그대로). 텍스처는 URL을 만들지 않는다 — `toDataURL`·`toBlob`·`createObjectURL`을 쓰지 않고 `CanvasTexture`로 바로 올린다. 팻말 글은 `folder`(사용자 폴더 이름에서 온 값)라 S4 가리기를 거친 뒤에도 S5가 한 번 더 막는다(4단계 DOM 팻말은 `textContent`였다).
+  - 9단계 구현: 팻말이 앞 칸막이의 검정 각인 명판·`+N` 카드·`+N팀` 판으로 바뀌었고 셋 다 같은 캔버스 `fillText`로만 그린다(`sign-face.ts`·`sign-plate.ts`). 명판 글은 라틴 글자만 대문자로 바꾼 뒤 그린다(`plateText` — `<img src=x>`도 `<IMG SRC=X>` 글자 그대로).
 - **머리 위·역할 아이콘**(5단계, `overlay-icon.ts`)은 SVG를 `createElementNS`·`setAttribute`로만 만든다(`innerHTML` 금지). 그림은 코드 속 고정 줄 배열이라 이벤트에서 온 값이 들어가지 않는다.
-- **역할 이름표**(4단계, `role.ts`)의 글자(`"리드"`·`"구현"` 등 고정 표 값, 못 찾으면 `agentType`의 원래 이름)도 `textContent`만. `agentType`은 서브에이전트를 부른 쪽(플러그인 등)이 주는 이름이라 믿지 않는다. 5단계 리드 이름표의 브랜치 꼬리(`branch` — 서버가 보낸 값)도 같다.
+- **역할 이름표**(4단계, `role.ts`)의 글자(`"팀장"`·`"개발자"` 등 고정 표 값, 못 찾으면 `agentType`의 원래 이름)도 `textContent`만. `agentType`은 서브에이전트를 부른 쪽(플러그인 등)이 주는 이름이라 믿지 않는다. 5단계 리드 이름표의 브랜치 꼬리(`branch` — 서버가 보낸 값)도 같다.
 - 막힘 말풍선 문구 바꾸기(5단계, `failure-text.ts`)는 `막힘: <알려진 오류 종류>`만 고정 표의 한국어로 바꾸고, 표 찾기는 `Object.hasOwn`으로 한다(`__proto__`·`constructor` 같은 프로토타입 키가 표 값으로 읽히지 않게). 모르는 글은 받은 그대로 `textContent`.
 - 앱 모드 제목 표시줄(4단계, `app-title-bar.tsx`)의 제목은 고정 문자열("에이전트 사무실")이고 아이콘은 `<rect>` 좌표로만 그린다(이벤트에서 온 값이 아님) — 그래도 창 안의 글자는 모두 `textContent` 원칙을 따른다. 5단계 상태 칩(`기다림 N`·`막힘 N`·`숨은 팀 N`)도 고정 글 + 수이고 React 텍스트로만 들어간다(6단계 짧은 글 `!N`·`×N`·`+N팀`도 같다).
 - **최근 기록 창**(6단계, `history-panel.tsx`)은 모든 글(말풍선 글·역할·브랜치·폴더)을 React 텍스트로만 그린다. 상태 말·점 이름·빈 상태 안내는 고정 표 값이다. 이름표는 6단계부터 `button`이고, 그 `aria-label`은 `setAttribute`로 넣은 `<이름표 글> · <folder>`(서버가 가린 값)뿐이다.
