@@ -7,16 +7,19 @@
 - agent-office는 **내 PC에서만** 돈다. 가입·로그인·원격 서버가 없다.
 - 에이전트 활동은 **Claude Code hook**으로 받는다. hook 스크립트가 이벤트(JSON)를 표준 입력으로 받아 로컬 서버에 넘긴다.
 - 로컬 서버는 `127.0.0.1`에서만 듣고, 이벤트를 계약으로 검사하고 비밀값을 가린 뒤 **WebSocket**으로 화면에 보낸다.
-- 화면은 브라우저의 픽셀아트 사무실이다. 보기만 하고 에이전트에 아무것도 보내지 않는다.
+- 화면은 3D 사무실이다(브라우저 또는 데스크톱 앱 창 — [ADR 003](./003-stage-3-desktop-stack.md)). 보기만 하고 에이전트에 아무것도 보내지 않는다.
 - 저장소는 example-repo와 같은 꼴의 **pnpm 작업 공간 + Turborepo** 모노레포로 둔다(example-repo ADR 018 참고).
 
 ```
 Claude Code ──hook(표준 입력 JSON)──▶ hooks/ 스크립트 ──HTTP POST──▶ apps/server (127.0.0.1)
                                                                       │ 계약 검사 · 비밀값 가리기
                                                                       ▼
-                                              apps/web (브라우저) ◀──WebSocket──
+                                              apps/web (화면) ◀──WebSocket──
+                                              apps/desktop — 같은 서버를 한 프로세스 안에서 띄우고 화면을 창으로 연다
                                               packages/shared — 이벤트 계약(두 앱의 단일 소스)
 ```
+
+기술 선택은 [ADR 002](./002-stage-0-stack.md)(hook·화면·서버), [ADR 003](./003-stage-3-desktop-stack.md)(데스크톱 앱), [ADR 004](./004-stage-5-three-renderer.md)(렌더러)에 있다.
 
 ## 배경
 
@@ -34,20 +37,8 @@ Claude Code ──hook(표준 입력 JSON)──▶ hooks/ 스크립트 ──HT
 
 → hook이 "지금 이 순간"을 가장 정확하게 준다. 설정을 바꾸는 위험은 보안 S8과 승인 필수 영역으로 다룬다.
 
-## 0단계에서 정할 것
-
-아래는 이 ADR을 Accepted로 바꾸기 전에 사용자와 정한다.
-
-1. **hook 이벤트 목록과 필드** — 지금 Claude Code 버전의 hook 문서로 확인한다(도구 전후, 알림·승인 대기, 서브에이전트 시작/끝, 멈춤, 세션 시작/끝). 서브에이전트 이벤트를 어떤 필드로 구분하는지가 3단계 설계를 정한다.
-2. **hook 전달 방식** — 명령형 hook(작은 Node 스크립트)이 POST하는 방식과, Claude Code가 HTTP hook을 지원하면 그것을 쓰는 방식 중 고른다.
-3. **화면 기술** — Next.js(example-repo와 같음) / Vite + React(로컬 전용이라 서버 렌더링이 필요 없다). 픽셀아트 렌더러는 Canvas 2D 직접 / PixiJS.
-4. **서버 기술** — NestJS(example-repo와 같음) / 가벼운 Node 서버(Fastify·Hono 등) + `ws`.
-5. **포트** — 서버·화면 포트.
-
-→ [ADR 002](./002-stage-0-stack.md)에서 정했다.
-
 ## 결과
 
-- 화면에 보이려면 hook 설치가 필요하다. 설치·수정은 승인 필수 영역이다.
+- 화면에 보이려면 hook 설치(`pnpm hooks:install`)가 필요하다. 설치·수정은 승인 필수 영역이다.
 - 서버가 꺼져 있으면 화면에 아무것도 안 뜰 뿐 Claude Code는 평소대로 돈다.
 - 원격·여러 사용자로 넓히려면 이 ADR을 대신하는 새 ADR이 필요하다(인증·전송 암호화·데이터 보관이 모두 새로 생긴다).
