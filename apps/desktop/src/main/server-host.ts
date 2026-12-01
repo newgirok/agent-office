@@ -6,10 +6,7 @@
  * 폴더의 `token` 파일에서 읽는다(서버의 `createTokenProvider` 그대로).
  */
 
-import {
-  startServer,
-  type RunningServer,
-} from "@agent-office/server";
+import { startServer, type RunningServer } from "@agent-office/server";
 import { createTokenProvider } from "@agent-office/server/token";
 
 export type ServerHostState =
