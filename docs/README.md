@@ -17,4 +17,10 @@ Claude Code 에이전트가 일하는 모습을 3D 사무실로 보여 주는 �
 
 ## 빠른 시작
 
-0단계(골격)에서 정한다.
+```
+pnpm install          # 의존성(pnpm 12, Node 24)
+pnpm hooks:install    # ~/.claude/settings.json에 hook 등록 (승인 필수 영역)
+pnpm dev              # 서버 127.0.0.1:4280 + 화면 http://127.0.0.1:4281
+```
+
+데스크톱 앱 실행·설치 파일 만들기, 검사 명령은 [`CLAUDE.md`](../CLAUDE.md)의 명령어 절에 있다.
