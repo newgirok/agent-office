@@ -9,10 +9,7 @@
  * (`useSyncExternalStore`가 그 동일성으로 다시 그릴지 판단한다).
  */
 
-import type {
-  AgentView,
-  ScreenMessage,
-} from "@agent-office/shared/screen";
+import type { AgentView, ScreenMessage } from "@agent-office/shared/screen";
 import { toScreenMessage } from "./screen-message-guard.ts";
 
 export interface OfficeSnapshot {

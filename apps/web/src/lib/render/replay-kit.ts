@@ -4,10 +4,7 @@
  * `replay.test.ts`만 쓴다.
  */
 
-import type {
-  AgentView,
-  ScreenMessage,
-} from "@agent-office/shared/screen";
+import type { AgentView, ScreenMessage } from "@agent-office/shared/screen";
 import { createOfficeStore } from "../office/office-store.ts";
 import type { CharacterFrame } from "./director.ts";
 import { createDirector } from "./director.ts";

@@ -1,10 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import type {
-  Activity,
-  AgentView,
-  Status,
-} from "@agent-office/shared/screen";
+import type { Activity, AgentView, Status } from "@agent-office/shared/screen";
 import { demoAll } from "./demo-all.ts";
 import { DEMO_CYCLE_LENGTH, demoCycleAt } from "./demo-cycle.ts";
 import { createDemoStore } from "./demo-store.ts";
