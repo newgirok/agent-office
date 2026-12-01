@@ -15,10 +15,7 @@ import { bodyLimit } from "hono/body-limit";
 import { upgradeWebSocket } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { WebSocket } from "ws";
-import {
-  parseHookInput,
-  type ScreenMessage,
-} from "@agent-office/shared";
+import { parseHookInput, type ScreenMessage } from "@agent-office/shared";
 import type { OfficeState } from "./state.ts";
 import type { Hub } from "./ws-hub.ts";
 import { isAllowedHost, isAllowedOrigin } from "./guards.ts";

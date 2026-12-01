@@ -3,11 +3,7 @@ import type { WebSocketServerLike } from "@hono/node-server";
 import { Server as NodeHttpServer } from "node:http";
 import type { Hono } from "hono";
 import { WebSocketServer } from "ws";
-import {
-  DEFAULT_PORTS,
-  HOST,
-  type AgentView,
-} from "@agent-office/shared";
+import { DEFAULT_PORTS, HOST, type AgentView } from "@agent-office/shared";
 import { createApp } from "./app.ts";
 import { createOfficeState } from "./state.ts";
 import { createBranchReader } from "./git-branch.ts";
@@ -63,9 +59,7 @@ function withSubscribers(
     try {
       listener(agents);
     } catch {
-      console.error(
-        "agent-office 상태 구독 리스너 오류(무시하고 계속)",
-      );
+      console.error("agent-office 상태 구독 리스너 오류(무시하고 계속)");
     }
   }
 

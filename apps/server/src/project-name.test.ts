@@ -43,9 +43,7 @@ afterEach(() => {
 describe("worktreeRepoName", () => {
   it("<저장소>/.claude/worktrees/<이름> 꼴이면 <저장소> 이름(①)", () => {
     expect(
-      worktreeRepoName(
-        "C:\\w\\agent-office\\.claude\\worktrees\\stage-4",
-      ),
+      worktreeRepoName("C:\\w\\agent-office\\.claude\\worktrees\\stage-4"),
     ).toBe("agent-office");
   });
 
