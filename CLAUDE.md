@@ -90,5 +90,6 @@ superpowers 플러그인의 흐름을 따르고, 아래 ★ 지점에서는 반�
 
 - `type(scope): 한국어 요약 — 세부` 형식. 예: `feat(server): hook 이벤트 받기 — POST /events, 계약 검사`
 - type: `feat`·`fix`·`refactor`·`test`·`docs`·`chore` / scope: `web`·`server`·`shared`·`hooks`·`desktop`·`docs`
+- 제목·본문 모두 문장(`~한다.`·`~했다.`)으로 끝내지 않고 명사형 어구로 끝낸다. 예: `복원한다.` → `복원`, `테스트를 더했다.` → `테스트 추가`.
 - 커밋 메시지에 `Co-Authored-By` 줄을 넣지 않는다.
 - main 폴더에서 직접 고치지 않는다 — main 폴더는 hook이 실제로 쓰는 앱이다. worktree 작업 브랜치에서 커밋하고, 검수·★승인 ② 뒤 main에 fast-forward로 넣어 push한다(작업 흐름 4). 강제 push(`--force`) 금지.
